@@ -43,6 +43,29 @@ export async function createConversation(
   return data as AiConversationRecord;
 }
 
+export async function renameConversation(conversationId: string, title: string): Promise<void> {
+  const client = requireClient();
+  const clean = title.trim().slice(0, 80);
+  if (!clean) return;
+  const { error } = await client
+    .from('ai_conversations')
+    .update({ title: clean })
+    .eq('id', conversationId);
+  if (error) throw new Error('Không cập nhật được tiêu đề phiên hội thoại.');
+}
+
+export async function getDefaultAiModel(userId: string): Promise<string | null> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('user_settings')
+    .select('default_ai_model')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) return null;
+  const model = typeof data?.default_ai_model === 'string' ? data.default_ai_model.trim() : '';
+  return model || null;
+}
+
 export async function listMessages(conversationId: string): Promise<AiMessageRecord[]> {
   const client = requireClient();
   const { data, error } = await client

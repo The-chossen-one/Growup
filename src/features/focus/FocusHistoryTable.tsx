@@ -2,7 +2,7 @@ import type { FocusSessionWithTask } from './focusService';
 
 export function FocusHistoryTable({ sessions }: { sessions: FocusSessionWithTask[] }) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <section className="glass-panel rounded-2xl p-5">
       <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
         Lịch sử phiên tập trung gần đây
       </h3>

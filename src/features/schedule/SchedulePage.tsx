@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react';
 import { autoPlaceTasksInDay, shiftDateKey } from '../../lib/schedule';
-import { formatLocalDateKey } from '../../lib/timezone';
+import { useTodayKey } from '../../lib/useTodayKey';
 import type { TaskRecord } from '../../lib/types';
 import { useAuth } from '../auth/AuthContext';
 import { startFocusSession } from '../focus/focusService';
@@ -27,7 +27,7 @@ export function SchedulePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const todayKey = formatLocalDateKey(new Date());
+  const todayKey = useTodayKey();
 
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [visibleMonth, setVisibleMonth] = useState(todayKey.slice(0, 7));
@@ -70,8 +70,8 @@ export function SchedulePage() {
     setVisibleMonth(todayKey.slice(0, 7));
   };
 
-  const handleCreate = async (input: CreateTaskInput) => {
-    if (!user) return;
+  const handleCreate = async (input: CreateTaskInput): Promise<boolean> => {
+    if (!user) return false;
     setErrorMsg(null);
     setFeedback(null);
     setBusy(true);
@@ -79,10 +79,22 @@ export function SchedulePage() {
       await createTask(user.id, input);
       await refresh();
       setFeedback('Đã thêm nhiệm vụ mới.');
+      return true;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không thêm được nhiệm vụ.');
+      return false;
     } finally {
       setBusy(false);
+    }
+  };
+
+  const runSafeAction = async (action: () => Promise<void>, fallbackError: string) => {
+    setErrorMsg(null);
+    try {
+      await action();
+      await refresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : fallbackError);
     }
   };
 
@@ -180,7 +192,7 @@ export function SchedulePage() {
       <TaskQuickAddForm selectedDate={selectedDate} busy={busy} onCreate={handleCreate} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <section className="rounded-2xl border border-stone-200/90 bg-white p-5 lg:col-span-2 dark:border-slate-800 dark:bg-[#0E1422]">
+        <section className="glass-panel rounded-2xl p-5 lg:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Lịch trình ngày {selectedDate} ({dayTasksQuery.data?.length ?? 0})
@@ -189,7 +201,7 @@ export function SchedulePage() {
               type="button"
               disabled={busy}
               onClick={() => void handleAutoSchedule()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Tự động xếp lịch ngày này</span>
@@ -208,17 +220,26 @@ export function SchedulePage() {
                   task={task}
                   busy={busy}
                   allowCarryOver
-                  onToggleDone={(t) => void toggleTaskDone(t).then(refresh)}
+                  onToggleDone={(t) =>
+                    void runSafeAction(() => toggleTaskDone(t), 'Không cập nhật được trạng thái.')
+                  }
                   onStartFocus={(t) => void handleStartFocus(t)}
-                  onCarryOver={(t) => void carryOverTask(t, shiftDateKey(selectedDate, 1)).then(refresh)}
-                  onDelete={(id) => void deleteTask(id).then(refresh)}
+                  onCarryOver={(t) =>
+                    void runSafeAction(
+                      () => carryOverTask(t, shiftDateKey(selectedDate, 1)),
+                      'Không dời được nhiệm vụ sang ngày mai.',
+                    )
+                  }
+                  onDelete={(id) =>
+                    void runSafeAction(() => deleteTask(id), 'Không xóa được nhiệm vụ.')
+                  }
                 />
               ))}
             </ul>
           )}
         </section>
 
-        <section className="rounded-2xl border border-stone-200/90 bg-white p-5 dark:border-slate-800 dark:bg-[#0E1422]">
+        <section className="glass-panel rounded-2xl p-5">
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
             Backlog chờ xếp giờ ({backlogQuery.data?.length ?? 0})
           </h2>
@@ -232,9 +253,13 @@ export function SchedulePage() {
                   task={task}
                   busy={busy}
                   allowCarryOver={false}
-                  onToggleDone={(t) => void toggleTaskDone(t).then(refresh)}
+                  onToggleDone={(t) =>
+                    void runSafeAction(() => toggleTaskDone(t), 'Không cập nhật được trạng thái.')
+                  }
                   onStartFocus={(t) => void handleStartFocus(t)}
-                  onDelete={(id) => void deleteTask(id).then(refresh)}
+                  onDelete={(id) =>
+                    void runSafeAction(() => deleteTask(id), 'Không xóa được nhiệm vụ.')
+                  }
                 />
               ))}
             </ul>

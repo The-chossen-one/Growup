@@ -10,7 +10,7 @@ export const NOTE_TYPE_LABELS: Record<NoteType, string> = {
 
 interface NoteComposerFormProps {
   busy: boolean;
-  onCreate: (title: string, content: string, noteType: NoteType, rawTags: string) => Promise<void>;
+  onCreate: (title: string, content: string, noteType: NoteType, rawTags: string) => Promise<boolean>;
 }
 
 export function NoteComposerForm({ busy, onCreate }: NoteComposerFormProps) {
@@ -21,27 +21,26 @@ export function NoteComposerForm({ busy, onCreate }: NoteComposerFormProps) {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    await onCreate(title, content, noteType, rawTags);
-    setTitle('');
-    setContent('');
-    setRawTags('');
+    const ok = await onCreate(title, content, noteType, rawTags);
+    if (ok) {
+      setTitle('');
+      setContent('');
+      setRawTags('');
+    }
   };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
-    >
+    <form onSubmit={handleSubmit} className="glass-panel space-y-3 rounded-2xl p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <BookOpen className="h-4 w-4" aria-hidden="true" />
+          <BookOpen className="h-4 w-4 text-amber-500" aria-hidden="true" />
           <span>Viết Ghi chú / Nhật ký mới</span>
         </h2>
         <select
           aria-label="Phân loại ghi chú"
           value={noteType}
           onChange={(e) => setNoteType(e.target.value as NoteType)}
-          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
+          className="rounded-xl border border-stone-300 bg-white/80 px-2.5 py-1 text-xs dark:border-slate-700 dark:bg-slate-950/80"
         >
           {Object.entries(NOTE_TYPE_LABELS).map(([k, v]) => (
             <option key={k} value={k}>
@@ -58,7 +57,7 @@ export function NoteComposerForm({ busy, onCreate }: NoteComposerFormProps) {
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         placeholder="Tiêu đề ngắn..."
-        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+        className="w-full rounded-xl border border-stone-300 bg-white/80 px-3 py-2 text-sm outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950/80"
       />
 
       <textarea
@@ -67,7 +66,7 @@ export function NoteComposerForm({ busy, onCreate }: NoteComposerFormProps) {
         value={content}
         onChange={(e) => setContent(e.target.value)}
         placeholder="Ghi lại suy nghĩ, tổng kết hoặc ý tưởng. Nội dung này không tự đổ vào lịch trừ khi bạn bấm AI tách việc và duyệt."
-        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+        className="w-full rounded-xl border border-stone-300 bg-white/80 px-3 py-2 text-sm outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950/80"
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -77,12 +76,12 @@ export function NoteComposerForm({ busy, onCreate }: NoteComposerFormProps) {
           value={rawTags}
           onChange={(e) => setRawTags(e.target.value)}
           placeholder="Thẻ cách nhau dấu phẩy (VD: ky-luat, tap-luyen)"
-          className="min-w-[220px] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+          className="min-w-[220px] flex-1 rounded-xl border border-stone-300 bg-white/80 px-3 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950/80"
         />
         <button
           type="submit"
           disabled={busy}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
+          className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-medium text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950"
         >
           Lưu ghi chú
         </button>

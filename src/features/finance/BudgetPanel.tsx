@@ -13,7 +13,7 @@ interface BudgetPanelProps {
   budgets: BudgetRecord[];
   transactions: TransactionRecord[];
   busy: boolean;
-  onSaveBudget: (categoryId: string, limitAmount: number) => Promise<void>;
+  onSaveBudget: (categoryId: string, limitAmount: number) => Promise<boolean>;
 }
 
 export function BudgetPanel({
@@ -35,12 +35,14 @@ export function BudgetPanel({
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!effectiveCatId) return;
-    await onSaveBudget(effectiveCatId, Number(limitAmount));
-    setLimitAmount('');
+    const ok = await onSaveBudget(effectiveCatId, Number(limitAmount));
+    if (ok) {
+      setLimitAmount('');
+    }
   };
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <section className="glass-panel rounded-2xl p-5">
       <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
         Ngân sách tháng {monthKey}
       </h2>
@@ -54,7 +56,7 @@ export function BudgetPanel({
             id="budget-cat"
             value={effectiveCatId}
             onChange={(e) => setCategoryId(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+            className="w-full rounded-xl border border-stone-300 bg-white/80 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950/80"
           >
             {expenseCategories.map((c) => (
               <option key={c.id} value={c.id}>
@@ -76,14 +78,14 @@ export function BudgetPanel({
             value={limitAmount}
             onChange={(e) => setLimitAmount(e.target.value)}
             placeholder="2000000"
-            className="num-tabular w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+            className="num-tabular w-full rounded-xl border border-stone-300 bg-white/80 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950/80"
           />
         </div>
 
         <button
           type="submit"
           disabled={busy || !expenseCategories.length}
-          className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
+          className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950"
         >
           Đặt hạn mức
         </button>
@@ -100,7 +102,7 @@ export function BudgetPanel({
               <div className="flex items-center justify-between text-xs">
                 <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-200">
                   {item.isExceeded && (
-                    <AlertTriangle className="h-3.5 w-3.5 text-rose-600" aria-hidden="true" />
+                    <AlertTriangle className="h-3.5 w-3.5 text-rose-500" aria-hidden="true" />
                   )}
                   {categoryNameById.get(item.categoryId) ?? 'Hạng mục'}
                 </span>
@@ -108,14 +110,14 @@ export function BudgetPanel({
                   {formatCurrency(item.spentAmount)} / {formatCurrency(item.limitAmount)} ({item.usagePct}%)
                 </span>
               </div>
-              <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+              <div className="h-2 overflow-hidden rounded-full bg-stone-200/80 dark:bg-slate-800">
                 <div
-                  className={`h-full transition-all ${
+                  className={`h-full transition-all duration-500 ${
                     item.isExceeded
-                      ? 'bg-rose-600'
+                      ? 'bg-rose-500'
                       : item.usagePct >= 80
                         ? 'bg-amber-500'
-                        : 'bg-slate-900 dark:bg-slate-200'
+                        : 'bg-emerald-500'
                   }`}
                   style={{ width: `${Math.min(100, item.usagePct)}%` }}
                 />

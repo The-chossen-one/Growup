@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Square, Timer } from 'lucide-react';
 import { formatClock } from '../../lib/focus';
-import { formatLocalDateKey } from '../../lib/timezone';
+import { useTodayKey } from '../../lib/useTodayKey';
 import type { FocusMode } from '../../lib/types';
 import { useAuth } from '../auth/AuthContext';
 import { listBacklogTasks, listTasksByDate } from '../schedule/taskService';
@@ -26,7 +26,7 @@ const ABORT_REASONS = [
 export function FocusPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const todayKey = formatLocalDateKey(new Date());
+  const todayKey = useTodayKey();
   const { activeSession, remainingSeconds } = useRealtimeFocus();
 
   const [markTaskDone, setMarkTaskDone] = useState(false);
@@ -127,7 +127,7 @@ export function FocusPage() {
       )}
 
       {activeSession ? (
-        <section className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+        <section className="glass-panel animate-fade-up rounded-2xl p-6">
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-slate-500">
               <Timer className="h-3.5 w-3.5" aria-hidden="true" />

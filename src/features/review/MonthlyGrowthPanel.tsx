@@ -83,7 +83,7 @@ export function MonthlyGrowthPanel() {
     : [];
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <section className="glass-panel rounded-2xl p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -102,7 +102,9 @@ export function MonthlyGrowthPanel() {
             id="growth-month"
             type="month"
             value={monthKey}
-            onChange={(e) => setMonthKey(e.target.value)}
+            onChange={(e) => {
+              if (e.target.value) setMonthKey(e.target.value);
+            }}
             className="num-tabular rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-950"
           />
         </div>

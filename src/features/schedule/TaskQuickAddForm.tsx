@@ -14,7 +14,7 @@ export const CATEGORY_LABELS: Record<TaskCategory, string> = {
 interface TaskQuickAddFormProps {
   selectedDate: string;
   busy: boolean;
-  onCreate: (input: CreateTaskInput) => Promise<void>;
+  onCreate: (input: CreateTaskInput) => Promise<boolean>;
 }
 
 export function TaskQuickAddForm({ selectedDate, busy, onCreate }: TaskQuickAddFormProps) {
@@ -27,7 +27,7 @@ export function TaskQuickAddForm({ selectedDate, busy, onCreate }: TaskQuickAddF
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    await onCreate({
+    const ok = await onCreate({
       title,
       category,
       priority,
@@ -35,14 +35,16 @@ export function TaskQuickAddForm({ selectedDate, busy, onCreate }: TaskQuickAddF
       scheduled_date: putInBacklog ? null : selectedDate,
       start_time_hm: putInBacklog ? undefined : startTimeHm,
     });
-    setTitle('');
-    setStartTimeHm('');
+    if (ok) {
+      setTitle('');
+      setStartTimeHm('');
+    }
   };
 
   return (
     <form
       onSubmit={handleSubmit}
-      className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-12 dark:border-slate-800 dark:bg-slate-900"
+      className="glass-panel grid grid-cols-1 gap-3 rounded-2xl p-4 md:grid-cols-12"
     >
       <div className="md:col-span-4">
         <label htmlFor="task-title" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
@@ -55,7 +57,7 @@ export function TaskQuickAddForm({ selectedDate, busy, onCreate }: TaskQuickAddF
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Ví dụ: Tập thân trên Calisthenics..."
-          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          className="w-full rounded-xl border border-stone-300 bg-white/80 px-3 py-2 text-sm outline-none transition focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950/80"
         />
       </div>
 
@@ -67,7 +69,7 @@ export function TaskQuickAddForm({ selectedDate, busy, onCreate }: TaskQuickAddF
           id="task-cat"
           value={category}
           onChange={(e) => setCategory(e.target.value as TaskCategory)}
-          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          className="w-full rounded-xl border border-stone-300 bg-white/80 px-2.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-950/80"
         >
           {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
             <option key={k} value={k}>
@@ -85,7 +87,7 @@ export function TaskQuickAddForm({ selectedDate, busy, onCreate }: TaskQuickAddF
           id="task-prio"
           value={priority}
           onChange={(e) => setPriority(Number(e.target.value) as 1 | 2 | 3 | 4)}
-          className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          className="w-full rounded-xl border border-stone-300 bg-white/80 px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950/80"
         >
           <option value={1}>P1</option>
           <option value={2}>P2</option>
@@ -105,7 +107,7 @@ export function TaskQuickAddForm({ selectedDate, busy, onCreate }: TaskQuickAddF
           max={360}
           value={estimatedMinutes}
           onChange={(e) => setEstimatedMinutes(Number(e.target.value))}
-          className="num-tabular w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          className="num-tabular w-full rounded-xl border border-stone-300 bg-white/80 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950/80"
         />
       </div>
 
@@ -119,7 +121,7 @@ export function TaskQuickAddForm({ selectedDate, busy, onCreate }: TaskQuickAddF
           disabled={putInBacklog}
           value={startTimeHm}
           onChange={(e) => setStartTimeHm(e.target.value)}
-          className="num-tabular w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950"
+          className="num-tabular w-full rounded-xl border border-stone-300 bg-white/80 px-2.5 py-2 text-sm disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950/80"
         />
       </div>
 
@@ -127,7 +129,7 @@ export function TaskQuickAddForm({ selectedDate, busy, onCreate }: TaskQuickAddF
         <button
           type="submit"
           disabled={busy}
-          className="flex w-full items-center justify-center gap-1 rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
+          className="flex w-full items-center justify-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
         >
           <CalendarPlus className="h-4 w-4" aria-hidden="true" />
           <span className="md:hidden">Thêm</span>

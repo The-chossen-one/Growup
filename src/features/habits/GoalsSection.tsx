@@ -8,7 +8,7 @@ interface GoalsSectionProps {
   goals: GoalRecord[];
   linkedTasks: Pick<TaskRecord, 'goal_id' | 'status'>[];
   busy: boolean;
-  onCreate: (title: string, description: string, targetDate: string | null) => Promise<void>;
+  onCreate: (title: string, description: string, targetDate: string | null) => Promise<boolean>;
   onStatusChange: (goalId: string, status: GoalStatus) => Promise<void>;
   onDelete: (goalId: string) => Promise<void>;
 }
@@ -27,14 +27,16 @@ export function GoalsSection({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    await onCreate(title, description, targetDate || null);
-    setTitle('');
-    setDescription('');
-    setTargetDate('');
+    const ok = await onCreate(title, description, targetDate || null);
+    if (ok) {
+      setTitle('');
+      setDescription('');
+      setTargetDate('');
+    }
   };
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <section className="glass-panel rounded-2xl p-5">
       <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
         <Target className="h-4 w-4" aria-hidden="true" />
         <span>Mục tiêu dài hạn ({goals.length})</span>

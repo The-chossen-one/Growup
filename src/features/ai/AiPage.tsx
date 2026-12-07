@@ -1,15 +1,17 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Globe, Plus, Send, Sparkles } from 'lucide-react';
 import type { ProposedTaskItem } from '../../lib/domainTypes';
-import { formatLocalDateKey } from '../../lib/timezone';
+import { useTodayKey } from '../../lib/useTodayKey';
 import { useAuth } from '../auth/AuthContext';
 import { ProposedTasksCard } from './ProposedTasksCard';
 import {
   createConversation,
+  getDefaultAiModel,
   listConversations,
   listMessages,
   pushProposedTasksToSchedule,
+  renameConversation,
   sendAiPrompt,
 } from './aiService';
 
@@ -22,7 +24,7 @@ const QUICK_PROMPTS = [
 export function AiPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const todayKey = formatLocalDateKey(new Date());
+  const todayKey = useTodayKey();
 
   const [activeConvId, setActiveConvId] = useState<string>('');
   const [modelId, setModelId] = useState('gemini-3.1-pro');
@@ -31,6 +33,23 @@ export function AiPage() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    let mounted = true;
+    void getDefaultAiModel(user.id)
+      .then((saved) => {
+        if (mounted && saved) setModelId(saved);
+      })
+      .catch((err) => {
+        if (mounted) {
+          setErrorMsg(err instanceof Error ? err.message : 'Không tải được cấu hình model AI.');
+        }
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [user]);
 
   const convsQuery = useQuery({
     queryKey: ['ai', 'conversations', user?.id],
@@ -49,14 +68,19 @@ export function AiPage() {
   const handleNewChat = async () => {
     if (!user) return;
     setErrorMsg(null);
-    const created = await createConversation(user.id, 'Phiên trợ lý mới', modelId);
-    setActiveConvId(created.id);
-    await queryClient.invalidateQueries({ queryKey: ['ai', 'conversations'] });
+    try {
+      const created = await createConversation(user.id, 'Phiên trợ lý mới', modelId);
+      setActiveConvId(created.id);
+      await queryClient.invalidateQueries({ queryKey: ['ai', 'conversations'] });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không tạo được phiên hội thoại mới.');
+    }
   };
 
   const handleSend = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!user || !prompt.trim()) return;
+    const trimmed = prompt.trim();
+    if (!user || !trimmed) return;
 
     setErrorMsg(null);
     setFeedback(null);
@@ -64,15 +88,21 @@ export function AiPage() {
     try {
       let convId = currentConvId;
       if (!convId) {
-        const created = await createConversation(user.id, prompt.slice(0, 60), modelId);
+        const created = await createConversation(user.id, trimmed.slice(0, 60), modelId);
         convId = created.id;
         setActiveConvId(convId);
         await queryClient.invalidateQueries({ queryKey: ['ai', 'conversations'] });
+      } else {
+        const activeConv = (convsQuery.data ?? []).find((c) => c.id === convId);
+        if (activeConv && activeConv.title === 'Phiên trợ lý mới') {
+          await renameConversation(convId, trimmed.slice(0, 60));
+          await queryClient.invalidateQueries({ queryKey: ['ai', 'conversations'] });
+        }
       }
 
       await sendAiPrompt({
         conversationId: convId,
-        prompt: prompt.trim(),
+        prompt: trimmed,
         modelId,
         useWebSearch,
       });
@@ -104,7 +134,7 @@ export function AiPage() {
   return (
     <div className="grid grid-cols-1 gap-5 lg:grid-cols-4">
       {/* Left conversation list */}
-      <aside className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      <aside className="glass-panel rounded-2xl p-4">
         <button
           type="button"
           onClick={() => void handleNewChat()}
@@ -134,7 +164,7 @@ export function AiPage() {
       </aside>
 
       {/* Main chat workspace */}
-      <section className="flex flex-col rounded-xl border border-slate-200 bg-white p-5 lg:col-span-3 dark:border-slate-800 dark:bg-slate-900">
+      <section className="glass-panel flex flex-col rounded-2xl p-5 lg:col-span-3">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -149,6 +179,9 @@ export function AiPage() {
             >
               <option value="gemini-3.1-pro">Gemini 3.1 Pro</option>
               <option value="gemini-2.0-flash">Gemini 2.0 Flash (Nhanh)</option>
+              {modelId !== 'gemini-3.1-pro' && modelId !== 'gemini-2.0-flash' && (
+                <option value={modelId}>{modelId} (Cài đặt)</option>
+              )}
             </select>
           </div>
 
@@ -217,6 +250,14 @@ export function AiPage() {
                 )}
               </div>
             ))
+          )}
+          {busy && (
+            <div
+              role="status"
+              className="max-w-[75%] animate-pulse rounded-xl border border-amber-400/30 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200"
+            >
+              Gemini đang phân tích yêu cầu và xây dựng kế hoạch...
+            </div>
           )}
         </div>
 

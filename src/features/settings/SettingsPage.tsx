@@ -104,14 +104,14 @@ export function SettingsPage() {
 
   if (loading) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+      <div className="glass-panel rounded-2xl p-6 text-sm text-slate-500">
         Đang tải cài đặt...
       </div>
     );
   }
 
   return (
-    <section className="max-w-2xl rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+    <section className="glass-panel animate-fade-up max-w-2xl rounded-2xl p-6">
       <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
         Cài đặt Hệ thống Ký chủ
       </h2>

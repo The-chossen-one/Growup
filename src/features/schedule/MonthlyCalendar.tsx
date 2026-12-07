@@ -33,7 +33,7 @@ export function MonthlyCalendar({
   const yearOptions = Array.from({ length: 7 }, (_, i) => year - 2 + i);
 
   return (
-    <section className="rounded-2xl border border-stone-200/90 bg-white p-4 sm:p-5 dark:border-slate-800 dark:bg-[#0E1422]">
+    <section className="glass-panel animate-fade-up rounded-2xl p-4 sm:p-5">
       {/* Calendar Header */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3.5 dark:border-slate-800/80">
         <div className="flex items-center gap-2.5">

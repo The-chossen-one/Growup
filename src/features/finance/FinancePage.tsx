@@ -82,39 +82,45 @@ export function FinancePage() {
     await queryClient.invalidateQueries({ queryKey: ['finance'] });
   };
 
-  const handleAddWallet = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!user) return;
+  const runBusy = async (action: () => Promise<void>, fallback: string): Promise<boolean> => {
     setErrorMsg(null);
     setBusy(true);
     try {
-      await createWallet(user.id, walletName, walletType, Number(walletInitBal));
-      if (!categoriesQuery.data?.length) {
-        await seedDefaultCategories(user.id);
-      }
-      setWalletName('');
-      setWalletInitBal('0');
+      await action();
       await refresh();
+      return true;
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Không tạo được ví.');
+      setErrorMsg(err instanceof Error ? err.message : fallback);
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const handleAddTx = async (input: CreateTransactionInput) => {
+  const handleAddWallet = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     if (!user) return;
-    setErrorMsg(null);
-    setBusy(true);
-    try {
-      await createTransaction(user.id, input);
-      await refresh();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Không lưu được giao dịch.');
-    } finally {
-      setBusy(false);
+    const ok = await runBusy(async () => {
+      await createWallet(user.id, walletName, walletType, Number(walletInitBal));
+      if (!categoriesQuery.data?.length) await seedDefaultCategories(user.id);
+    }, 'Không tạo được ví.');
+    if (ok) {
+      setWalletName('');
+      setWalletInitBal('0');
     }
   };
+
+  const handleAddTx = (input: CreateTransactionInput) =>
+    user ? runBusy(() => createTransaction(user.id, input), 'Không lưu được giao dịch.') : Promise.resolve(false);
+
+  const handleSaveBudget = (catId: string, lim: number) =>
+    user ? runBusy(() => upsertBudget(user.id, catId, monthKey, lim), 'Không lưu được hạn mức ngân sách.') : Promise.resolve(false);
+
+  const handleDeleteTx = (id: string) =>
+    runBusy(() => deleteTransaction(id), 'Không xóa được giao dịch.');
+
+  const handleSeedCats = () =>
+    user ? runBusy(() => seedDefaultCategories(user.id), 'Không khởi tạo được hạng mục mẫu.') : Promise.resolve(false);
 
   const wallets = walletsQuery.data ?? [];
   const categories = categoriesQuery.data ?? [];
@@ -135,16 +141,18 @@ export function FinancePage() {
             id="fin-month"
             type="month"
             value={monthKey}
-            onChange={(e) => setMonthKey(e.target.value)}
-            className="num-tabular rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-900"
+            onChange={(e) => {
+              if (e.target.value) setMonthKey(e.target.value);
+            }}
+            className="num-tabular rounded-xl border border-stone-300 bg-white/80 px-2.5 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-900/80"
           />
         </div>
         {!categories.length && user && (
           <button
             type="button"
             disabled={busy}
-            onClick={() => void seedDefaultCategories(user.id).then(refresh)}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800"
+            onClick={() => void handleSeedCats()}
+            className="rounded-xl border border-stone-300 px-3 py-1.5 text-xs font-medium hover:bg-stone-100 dark:border-slate-700 dark:hover:bg-slate-800"
           >
             Tạo bộ hạng mục mẫu
           </button>
@@ -152,29 +160,29 @@ export function FinancePage() {
       </div>
 
       {errorMsg && (
-        <p role="alert" className="rounded-lg bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+        <p role="alert" className="rounded-xl bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
           {errorMsg}
         </p>
       )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="glass-panel motion-card rounded-2xl p-4">
           <p className="text-xs text-slate-500">Tổng số dư các ví</p>
           <p className="num-tabular mt-1 text-lg font-semibold">{formatCurrency(totalBalance)}</p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="glass-panel motion-card rounded-2xl p-4">
           <p className="text-xs text-slate-500">Tổng thu ({monthKey})</p>
           <p className="num-tabular mt-1 text-lg font-semibold text-emerald-700 dark:text-emerald-400">
             +{formatCurrency(cashflow.totalIncome)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="glass-panel motion-card rounded-2xl p-4">
           <p className="text-xs text-slate-500">Tổng chi ({monthKey})</p>
           <p className="num-tabular mt-1 text-lg font-semibold text-rose-700 dark:text-rose-400">
             -{formatCurrency(cashflow.totalExpense)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <div className="glass-panel motion-card rounded-2xl p-4">
           <p className="text-xs text-slate-500">Dòng tiền ròng</p>
           <p className="num-tabular mt-1 text-lg font-semibold">{formatCurrency(cashflow.netCashflow)}</p>
         </div>
@@ -183,7 +191,7 @@ export function FinancePage() {
       <FinanceQuickAdd wallets={wallets} categories={categories} busy={busy} onAdd={handleAddTx} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <section className="glass-panel rounded-2xl p-5">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
             <Wallet className="h-4 w-4" aria-hidden="true" />
             <span>Ví cá nhân ({wallets.length})</span>
@@ -247,11 +255,7 @@ export function FinancePage() {
             budgets={budgetsQuery.data ?? []}
             transactions={transactions}
             busy={busy}
-            onSaveBudget={async (catId, lim) => {
-              if (!user) return;
-              await upsertBudget(user.id, catId, monthKey, lim);
-              await refresh();
-            }}
+            onSaveBudget={handleSaveBudget}
           />
         </div>
       </div>
@@ -261,7 +265,7 @@ export function FinancePage() {
         transactions={transactions}
         walletNameMap={walletNameMap}
         catNameMap={catNameMap}
-        onDelete={(id) => void deleteTransaction(id).then(refresh)}
+        onDelete={(id) => void handleDeleteTx(id)}
       />
     </div>
   );

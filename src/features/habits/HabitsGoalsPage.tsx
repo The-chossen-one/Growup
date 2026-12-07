@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Flame, Trash2 } from 'lucide-react';
 import { buildRecentDateGrid } from '../../lib/habits';
-import { formatLocalDateKey } from '../../lib/timezone';
+import { useTodayKey } from '../../lib/useTodayKey';
 import { useAuth } from '../auth/AuthContext';
 import { GoalsSection } from './GoalsSection';
 import {
@@ -21,7 +21,7 @@ import {
 export function HabitsGoalsPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const todayKey = formatLocalDateKey(new Date());
+  const todayKey = useTodayKey();
   const gridDays = buildRecentDateGrid(todayKey, 21);
 
   const [habitTitle, setHabitTitle] = useState('');
@@ -59,6 +59,16 @@ export function HabitsGoalsPage() {
     ]);
   };
 
+  const runSafeAction = async (action: () => Promise<void>, fallback: string) => {
+    setErrorMsg(null);
+    try {
+      await action();
+      await refresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : fallback);
+    }
+  };
+
   const handleAddHabit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!user) return;
@@ -94,7 +104,7 @@ export function HabitsGoalsPage() {
         </p>
       )}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <section className="glass-panel rounded-2xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
             <Flame className="h-4 w-4 text-amber-600" aria-hidden="true" />
@@ -135,7 +145,7 @@ export function HabitsGoalsPage() {
               return (
                 <li
                   key={habit.id}
-                  className="rounded-lg border border-slate-200 p-3.5 dark:border-slate-800"
+                  className="motion-card rounded-xl border border-slate-200/80 p-3.5 dark:border-slate-800"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
@@ -144,11 +154,12 @@ export function HabitsGoalsPage() {
                         disabled={busy || !user}
                         onClick={() =>
                           user &&
-                          void toggleHabitForDate(user.id, habit, todayKey, todayKey, doneToday).then(
-                            refresh,
+                          void runSafeAction(
+                            () => toggleHabitForDate(user.id, habit, todayKey, todayKey, doneToday),
+                            'Không cập nhật được trạng thái thói quen.',
                           )
                         }
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
                           doneToday
                             ? 'border-emerald-600 bg-emerald-600 text-white'
                             : 'border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
@@ -170,7 +181,9 @@ export function HabitsGoalsPage() {
                     <button
                       type="button"
                       aria-label="Xóa thói quen"
-                      onClick={() => void archiveHabit(habit.id).then(refresh)}
+                      onClick={() =>
+                        void runSafeAction(() => archiveHabit(habit.id), 'Không xóa được thói quen.')
+                      }
                       className="rounded p-1 text-slate-400 hover:text-rose-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -188,7 +201,10 @@ export function HabitsGoalsPage() {
                           title={`${day}: ${active ? 'Hoàn thành' : 'Chưa xong'}`}
                           onClick={() =>
                             user &&
-                            void toggleHabitForDate(user.id, habit, day, todayKey, active).then(refresh)
+                            void runSafeAction(
+                              () => toggleHabitForDate(user.id, habit, day, todayKey, active),
+                              'Không cập nhật được lịch sử thói quen.',
+                            )
                           }
                           className={`h-4 w-4 rounded-xs border transition ${
                             active
@@ -211,23 +227,24 @@ export function HabitsGoalsPage() {
         linkedTasks={linkedTasksQuery.data ?? []}
         busy={busy}
         onCreate={async (title, desc, target) => {
-          if (!user) return;
+          if (!user) return false;
+          setErrorMsg(null);
           setBusy(true);
           try {
             await createGoal(user.id, title, desc, target);
             await refresh();
+            return true;
+          } catch (err) {
+            setErrorMsg(err instanceof Error ? err.message : 'Không thêm được mục tiêu.');
+            return false;
           } finally {
             setBusy(false);
           }
         }}
-        onStatusChange={async (id, status) => {
-          await updateGoalStatus(id, status);
-          await refresh();
-        }}
-        onDelete={async (id) => {
-          await deleteGoal(id);
-          await refresh();
-        }}
+        onStatusChange={(id, status) =>
+          runSafeAction(() => updateGoalStatus(id, status), 'Không cập nhật được trạng thái mục tiêu.')
+        }
+        onDelete={(id) => runSafeAction(() => deleteGoal(id), 'Không xóa được mục tiêu.')}
       />
     </div>
   );

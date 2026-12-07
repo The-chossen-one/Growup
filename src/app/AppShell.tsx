@@ -93,7 +93,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Desktop Sidebar */}
         <aside
           aria-label="Điều hướng chính"
-          className="hidden w-64 shrink-0 flex-col border-r border-stone-200/90 bg-white md:flex dark:border-slate-800/90 dark:bg-[#0E1422]"
+          className="glass-bar hidden w-64 shrink-0 flex-col border-r border-stone-200/80 md:flex dark:border-slate-800/80"
         >
           <div className="border-b border-stone-200/80 px-5 py-4 dark:border-slate-800/80">
             <div className="flex items-center gap-2.5">
@@ -166,7 +166,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {/* Main Content */}
         <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
-          <header className="sticky top-0 z-20 flex items-center justify-between border-b border-stone-200/90 bg-white/95 px-4 py-3 md:px-6 dark:border-slate-800/90 dark:bg-[#0E1422]/95">
+          <header className="glass-bar sticky top-0 z-20 flex items-center justify-between border-b border-stone-200/80 px-4 py-3 md:px-6 dark:border-slate-800/80">
             <div className="min-w-0">
               <h1 className="truncate text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100">
                 {activeModule.label}
@@ -213,7 +213,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Mobile Bottom Navigation */}
         <nav
           aria-label="Điều hướng di động"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-stone-200 bg-white md:hidden dark:border-slate-800 dark:bg-[#0E1422]"
+          className="glass-bar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-stone-200/80 md:hidden dark:border-slate-800/80"
         >
           {primaryMobileModules.map((mod) => (
             <NavLink

@@ -17,8 +17,8 @@ export function TodaySidebarColumn({
   backlogCount,
 }: TodaySidebarColumnProps) {
   return (
-    <div className="space-y-5 lg:col-span-5">
-      <section className="rounded-2xl border border-stone-200/90 bg-white p-5 dark:border-slate-800 dark:bg-[#0E1422]">
+    <div className="animate-fade-up stagger-2 space-y-5 lg:col-span-5">
+      <section className="glass-panel rounded-2xl p-5">
         <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
           <BookMarked className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Trích dẫn sách thực dụng</span>
@@ -61,7 +61,7 @@ export function TodaySidebarColumn({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-1">
         <Link
           to="/focus"
-          className="flex items-center justify-between rounded-2xl border border-stone-200/90 bg-white p-4 transition hover:border-emerald-400/60 dark:border-slate-800 dark:bg-[#0E1422]"
+          className="glass-panel motion-card flex items-center justify-between rounded-2xl p-4 hover:border-emerald-400/60"
         >
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-300">
@@ -79,7 +79,7 @@ export function TodaySidebarColumn({
 
         <Link
           to="/habits"
-          className="flex items-center justify-between rounded-2xl border border-stone-200/90 bg-white p-4 transition hover:border-amber-400/60 dark:border-slate-800 dark:bg-[#0E1422]"
+          className="glass-panel motion-card flex items-center justify-between rounded-2xl p-4 hover:border-amber-400/60"
         >
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-300">
@@ -98,7 +98,7 @@ export function TodaySidebarColumn({
 
         <Link
           to="/schedule"
-          className="flex items-center justify-between rounded-2xl border border-stone-200/90 bg-white p-4 transition hover:border-sky-400/60 dark:border-slate-800 dark:bg-[#0E1422]"
+          className="glass-panel motion-card flex items-center justify-between rounded-2xl p-4 hover:border-sky-400/60"
         >
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-300">

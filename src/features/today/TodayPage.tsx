@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckSquare, Play, Square } from 'lucide-react';
 import { formatTimeHm } from '../../lib/schedule';
-import { formatLocalDateKey } from '../../lib/timezone';
+import { useTodayKey } from '../../lib/useTodayKey';
 import type { TaskRecord } from '../../lib/types';
 import { getOrSyncDailyQuote } from '../ai/aiService';
 import { useAuth } from '../auth/AuthContext';
@@ -30,7 +31,8 @@ export function TodayPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const todayKey = formatLocalDateKey(new Date());
+  const todayKey = useTodayKey();
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const dayQuery = useQuery({
     queryKey: ['tasks', 'day', user?.id, todayKey],
@@ -73,20 +75,35 @@ export function TodayPage() {
       .sort((a, b) => a.priority - b.priority)[0] ?? null;
 
   const handleToggle = async (task: TaskRecord) => {
-    await toggleTaskDone(task);
-    await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+    setErrorMsg(null);
+    try {
+      await toggleTaskDone(task);
+      await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không cập nhật được trạng thái nhiệm vụ.');
+    }
   };
 
   const handleFocus = async (task: TaskRecord) => {
     if (!user) return;
-    await startFocusSession(user.id, task.id, Math.min(60, Math.max(15, task.estimated_minutes)));
-    await queryClient.invalidateQueries({ queryKey: ['focus'] });
-    await queryClient.invalidateQueries({ queryKey: ['tasks'] });
-    navigate('/focus');
+    setErrorMsg(null);
+    try {
+      await startFocusSession(user.id, task.id, Math.min(60, Math.max(15, task.estimated_minutes)));
+      await queryClient.invalidateQueries({ queryKey: ['focus'] });
+      await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      navigate('/focus');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không khởi tạo được phiên Focus.');
+    }
   };
 
   return (
     <div className="space-y-5">
+      {errorMsg && (
+        <p role="alert" className="rounded-xl bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+          {errorMsg}
+        </p>
+      )}
       <TodayHeroCard
         doneCount={doneCount}
         totalCount={totalCount}
@@ -97,7 +114,7 @@ export function TodayPage() {
       />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <section className="rounded-2xl border border-stone-200/90 bg-white p-5 lg:col-span-7 dark:border-slate-800 dark:bg-[#0E1422]">
+        <section className="glass-panel animate-fade-up stagger-1 rounded-2xl p-5 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3 dark:border-slate-800/80">
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -151,7 +168,7 @@ export function TodayPage() {
                 return (
                   <li
                     key={task.id}
-                    className={`flex items-center justify-between gap-3 rounded-xl border border-stone-200/90 border-l-4 bg-stone-50/50 p-3 transition hover:bg-stone-50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:bg-slate-900/80 ${PRIORITY_RAIL[task.priority]}`}
+                    className={`motion-card flex items-center justify-between gap-3 rounded-xl border border-stone-200/80 border-l-4 bg-white/55 p-3 dark:border-slate-800/80 dark:bg-slate-950/45 ${PRIORITY_RAIL[task.priority]}`}
                   >
                     <div className="flex min-w-0 flex-1 items-start gap-3">
                       <button

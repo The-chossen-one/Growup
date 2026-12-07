@@ -19,7 +19,7 @@ export function TransactionHistoryTable({
   onDelete,
 }: TransactionHistoryTableProps) {
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+    <section className="glass-panel rounded-2xl p-5">
       <h2 className="text-sm font-semibold">
         Lịch sử giao dịch tháng {monthKey} ({transactions.length})
       </h2>

@@ -97,13 +97,14 @@ export async function toggleHabitForDate(
 
   const completedDates = (logs ?? []).map((l) => String(l.log_date));
   const { currentStreak, bestStreak } = computeHabitStreak(completedDates, todayKey);
-  await client
+  const { error: updateErr } = await client
     .from('habits')
     .update({
       current_streak: currentStreak,
-      best_streak: Math.max(habit.best_streak, bestStreak),
+      best_streak: bestStreak,
     })
     .eq('id', habit.id);
+  if (updateErr) throw new Error('Không cập nhật được chuỗi Streak của thói quen.');
 }
 
 export async function listGoals(userId: string): Promise<GoalRecord[]> {

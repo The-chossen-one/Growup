@@ -36,6 +36,17 @@ export function DailyReviewPanel() {
     ]);
   };
 
+  const runSafeTaskAction = async (action: () => Promise<void>, fallback: string) => {
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      await action();
+      await refresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : fallback);
+    }
+  };
+
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!user || !snapshot) return;
@@ -55,7 +66,7 @@ export function DailyReviewPanel() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      <div className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4">
         <div className="flex items-center gap-2">
           <label htmlFor="review-date" className="text-xs font-medium text-slate-600 dark:text-slate-400">
             Ngày đối soát:
@@ -64,7 +75,9 @@ export function DailyReviewPanel() {
             id="review-date"
             type="date"
             value={dateKey}
-            onChange={(e) => setDateKey(e.target.value)}
+            onChange={(e) => {
+              if (e.target.value) setDateKey(e.target.value);
+            }}
             className="num-tabular rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-950"
           />
         </div>
@@ -96,23 +109,23 @@ export function DailyReviewPanel() {
       {snapshot && (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="glass-panel motion-card rounded-2xl p-3.5">
               <p className="text-[11px] text-slate-500">Hoàn thành việc</p>
               <p className="num-tabular mt-1 text-lg font-semibold">
                 {snapshot.completedTasks.length}/{snapshot.completedTasks.length + snapshot.incompleteTasks.length}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="glass-panel motion-card rounded-2xl p-3.5">
               <p className="text-[11px] text-slate-500">Tập trung thực</p>
               <p className="num-tabular mt-1 text-lg font-semibold">{snapshot.focusMinutesTotal} phút</p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="glass-panel motion-card rounded-2xl p-3.5">
               <p className="text-[11px] text-slate-500">Thói quen</p>
               <p className="num-tabular mt-1 text-lg font-semibold">
                 {snapshot.habitsCompleted}/{snapshot.habitsTotal}
               </p>
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+            <div className="glass-panel motion-card rounded-2xl p-3.5">
               <p className="text-[11px] text-slate-500">Chi tiêu ngày</p>
               <p className="num-tabular mt-1 text-lg font-semibold">
                 {formatCurrency(snapshot.dayExpenseTotal)}
@@ -122,7 +135,7 @@ export function DailyReviewPanel() {
 
           {/* Two-column Completed vs Incomplete table */}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <section className="glass-panel rounded-2xl p-5">
               <h3 className="flex items-center gap-2 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
                 <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                 <span>Đã hoàn thành ({snapshot.completedTasks.length})</span>
@@ -141,7 +154,7 @@ export function DailyReviewPanel() {
               )}
             </section>
 
-            <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+            <section className="glass-panel rounded-2xl p-5">
               <h3 className="flex items-center gap-2 text-sm font-semibold text-rose-700 dark:text-rose-400">
                 <XCircle className="h-4 w-4" aria-hidden="true" />
                 <span>Chưa hoàn thành ({snapshot.incompleteTasks.length})</span>
@@ -156,14 +169,24 @@ export function DailyReviewPanel() {
                       <div className="flex shrink-0 gap-1.5">
                         <button
                           type="button"
-                          onClick={() => void toggleTaskDone(t).then(refresh)}
+                          onClick={() =>
+                            void runSafeTaskAction(
+                              () => toggleTaskDone(t),
+                              'Không cập nhật được trạng thái nhiệm vụ.',
+                            )
+                          }
                           className="rounded border border-emerald-300 px-2 py-0.5 text-[11px] text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300"
                         >
                           Xong
                         </button>
                         <button
                           type="button"
-                          onClick={() => void carryOverTask(t, shiftDateKey(dateKey, 1)).then(refresh)}
+                          onClick={() =>
+                            void runSafeTaskAction(
+                              () => carryOverTask(t, shiftDateKey(dateKey, 1)),
+                              'Không dời được nhiệm vụ sang ngày mai.',
+                            )
+                          }
                           className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-0.5 text-[11px] text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
                         >
                           <span>Dời mai</span>
@@ -179,7 +202,7 @@ export function DailyReviewPanel() {
 
           <form
             onSubmit={handleSave}
-            className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
+            className="glass-panel space-y-3 rounded-2xl p-5"
           >
             <label htmlFor="daily-reflection" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
               Nhận xét ngắn cuối ngày (Nguyên nhân trì hoãn & điều cần sửa ngày mai)
