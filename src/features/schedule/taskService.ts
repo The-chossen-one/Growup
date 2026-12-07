@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabase';
+import { getMonthDateRange } from '../../lib/calendar';
 import { buildIsoWithOffset, parseTimeToMinutes } from '../../lib/schedule';
 import { DEFAULT_TIMEZONE } from '../../lib/timezone';
 import type { ScheduledPlacement, TaskCategory, TaskRecord } from '../../lib/types';
@@ -182,4 +183,41 @@ export async function fetchUserScheduleConfig(userId: string): Promise<{
     workEndTime: String(data?.work_end_time ?? '22:00').slice(0, 5),
     defaultFocusMinutes: Number(data?.default_focus_minutes ?? 25),
   };
+}
+
+export interface DayTaskStat {
+  total: number;
+  done: number;
+}
+
+export async function listTaskStatsForMonth(
+  userId: string,
+  monthKey: string,
+): Promise<Record<string, DayTaskStat>> {
+  const client = requireClient();
+  const { startDate, endDate } = getMonthDateRange(monthKey);
+
+  const { data, error } = await client
+    .from('tasks')
+    .select('scheduled_date, status')
+    .eq('user_id', userId)
+    .gte('scheduled_date', startDate)
+    .lte('scheduled_date', endDate);
+
+  if (error) {
+    throw new Error('Không tải được tổng quan nhiệm vụ theo tháng.');
+  }
+
+  const stats: Record<string, DayTaskStat> = {};
+  for (const row of data ?? []) {
+    const dateKey = row.scheduled_date ? String(row.scheduled_date) : null;
+    if (!dateKey) continue;
+    const entry = stats[dateKey] ?? { total: 0, done: 0 };
+    entry.total += 1;
+    if (row.status === 'done') {
+      entry.done += 1;
+    }
+    stats[dateKey] = entry;
+  }
+  return stats;
 }
