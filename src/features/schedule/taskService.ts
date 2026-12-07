@@ -1,0 +1,185 @@
+import { supabase } from '../../lib/supabase';
+import { buildIsoWithOffset, parseTimeToMinutes } from '../../lib/schedule';
+import { DEFAULT_TIMEZONE } from '../../lib/timezone';
+import type { ScheduledPlacement, TaskCategory, TaskRecord } from '../../lib/types';
+
+function requireClient() {
+  if (!supabase) {
+    throw new Error('Chưa cấu hình kết nối Supabase.');
+  }
+  return supabase;
+}
+
+export interface CreateTaskInput {
+  title: string;
+  description?: string;
+  category: TaskCategory;
+  priority: 1 | 2 | 3 | 4;
+  estimated_minutes: number;
+  scheduled_date: string | null;
+  start_time_hm?: string;
+}
+
+export async function listTasksByDate(userId: string, dateKey: string): Promise<TaskRecord[]> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('tasks')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('scheduled_date', dateKey)
+    .order('scheduled_start', { ascending: true, nullsFirst: false })
+    .order('priority', { ascending: true });
+
+  if (error) {
+    throw new Error('Không tải được danh sách nhiệm vụ trong ngày.');
+  }
+  return (data ?? []) as TaskRecord[];
+}
+
+export async function listBacklogTasks(userId: string): Promise<TaskRecord[]> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('tasks')
+    .select('*')
+    .eq('user_id', userId)
+    .in('status', ['backlog', 'carried_over'])
+    .is('scheduled_start', null)
+    .order('priority', { ascending: true })
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    throw new Error('Không tải được danh sách việc chờ xếp lịch.');
+  }
+  return (data ?? []) as TaskRecord[];
+}
+
+export async function createTask(userId: string, input: CreateTaskInput): Promise<TaskRecord> {
+  const client = requireClient();
+  const cleanTitle = input.title.trim();
+  if (!cleanTitle) {
+    throw new Error('Tên nhiệm vụ không được để trống.');
+  }
+
+  const estimated = Math.max(5, Math.min(360, Math.round(input.estimated_minutes)));
+  let scheduledStart: string | null = null;
+  let scheduledEnd: string | null = null;
+
+  if (input.scheduled_date && input.start_time_hm && input.start_time_hm.trim()) {
+    const startMin = parseTimeToMinutes(input.start_time_hm, 8 * 60);
+    const endMin = Math.min(23 * 60 + 55, startMin + estimated);
+    scheduledStart = buildIsoWithOffset(input.scheduled_date, startMin);
+    scheduledEnd = buildIsoWithOffset(input.scheduled_date, endMin);
+  }
+
+  const status = input.scheduled_date ? 'scheduled' : 'backlog';
+
+  const { data, error } = await client
+    .from('tasks')
+    .insert({
+      user_id: userId,
+      title: cleanTitle,
+      description: (input.description ?? '').trim(),
+      category: input.category,
+      priority: input.priority,
+      estimated_minutes: estimated,
+      scheduled_date: input.scheduled_date,
+      scheduled_start: scheduledStart,
+      scheduled_end: scheduledEnd,
+      status,
+    })
+    .select('*')
+    .single();
+
+  if (error || !data) {
+    throw new Error('Không tạo được nhiệm vụ mới.');
+  }
+  return data as TaskRecord;
+}
+
+export async function toggleTaskDone(task: TaskRecord): Promise<void> {
+  const client = requireClient();
+  const markingDone = task.status !== 'done';
+  const nextStatus = markingDone
+    ? 'done'
+    : task.scheduled_date
+      ? 'scheduled'
+      : 'backlog';
+
+  const { error } = await client
+    .from('tasks')
+    .update({
+      status: nextStatus,
+      completed_at: markingDone ? new Date().toISOString() : null,
+    })
+    .eq('id', task.id);
+
+  if (error) {
+    throw new Error('Không cập nhật được trạng thái nhiệm vụ.');
+  }
+}
+
+export async function applySchedulePlacements(placements: ScheduledPlacement[]): Promise<void> {
+  const client = requireClient();
+  for (const item of placements) {
+    const { error } = await client
+      .from('tasks')
+      .update({
+        scheduled_date: item.scheduledDate,
+        scheduled_start: item.scheduledStart,
+        scheduled_end: item.scheduledEnd,
+        status: 'scheduled',
+      })
+      .eq('id', item.taskId);
+
+    if (error) {
+      throw new Error('Lỗi khi lưu khung giờ tự động.');
+    }
+  }
+}
+
+export async function carryOverTask(task: TaskRecord, nextDateKey: string): Promise<void> {
+  const client = requireClient();
+  const { error } = await client
+    .from('tasks')
+    .update({
+      scheduled_date: nextDateKey,
+      scheduled_start: null,
+      scheduled_end: null,
+      status: 'carried_over',
+      missed_count: task.missed_count + 1,
+    })
+    .eq('id', task.id);
+
+  if (error) {
+    throw new Error('Không dời được nhiệm vụ sang ngày tiếp theo.');
+  }
+}
+
+export async function deleteTask(taskId: string): Promise<void> {
+  const client = requireClient();
+  const { error } = await client.from('tasks').delete().eq('id', taskId);
+  if (error) {
+    throw new Error('Không xóa được nhiệm vụ.');
+  }
+}
+
+export async function fetchUserScheduleConfig(userId: string): Promise<{
+  timezone: string;
+  workStartTime: string;
+  workEndTime: string;
+  defaultFocusMinutes: number;
+}> {
+  const client = requireClient();
+  const { data } = await client
+    .from('user_settings')
+    .select('timezone, work_start_time, work_end_time, default_focus_minutes')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  return {
+    timezone: data?.timezone ?? DEFAULT_TIMEZONE,
+    workStartTime: String(data?.work_start_time ?? '08:00').slice(0, 5),
+    workEndTime: String(data?.work_end_time ?? '22:00').slice(0, 5),
+    defaultFocusMinutes: Number(data?.default_focus_minutes ?? 25),
+  };
+}

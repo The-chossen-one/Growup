@@ -1,0 +1,147 @@
+import { useState, type FormEvent } from 'react';
+import { CalendarPlus } from 'lucide-react';
+import type { TaskCategory } from '../../lib/types';
+import type { CreateTaskInput } from './taskService';
+
+export const CATEGORY_LABELS: Record<TaskCategory, string> = {
+  work: 'Công việc',
+  health: 'Sức khỏe / Tập luyện',
+  study: 'Học tập',
+  finance: 'Tài chính',
+  personal: 'Cá nhân',
+};
+
+interface TaskQuickAddFormProps {
+  selectedDate: string;
+  busy: boolean;
+  onCreate: (input: CreateTaskInput) => Promise<void>;
+}
+
+export function TaskQuickAddForm({ selectedDate, busy, onCreate }: TaskQuickAddFormProps) {
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState<TaskCategory>('work');
+  const [priority, setPriority] = useState<1 | 2 | 3 | 4>(2);
+  const [estimatedMinutes, setEstimatedMinutes] = useState(30);
+  const [putInBacklog, setPutInBacklog] = useState(false);
+  const [startTimeHm, setStartTimeHm] = useState('');
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    await onCreate({
+      title,
+      category,
+      priority,
+      estimated_minutes: estimatedMinutes,
+      scheduled_date: putInBacklog ? null : selectedDate,
+      start_time_hm: putInBacklog ? undefined : startTimeHm,
+    });
+    setTitle('');
+    setStartTimeHm('');
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-12 dark:border-slate-800 dark:bg-slate-900"
+    >
+      <div className="md:col-span-4">
+        <label htmlFor="task-title" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+          Nhiệm vụ mới
+        </label>
+        <input
+          id="task-title"
+          type="text"
+          required
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Ví dụ: Tập thân trên Calisthenics..."
+          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+        />
+      </div>
+
+      <div className="md:col-span-2">
+        <label htmlFor="task-cat" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+          Phân loại
+        </label>
+        <select
+          id="task-cat"
+          value={category}
+          onChange={(e) => setCategory(e.target.value as TaskCategory)}
+          className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+        >
+          {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="md:col-span-1">
+        <label htmlFor="task-prio" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+          Ưu tiên
+        </label>
+        <select
+          id="task-prio"
+          value={priority}
+          onChange={(e) => setPriority(Number(e.target.value) as 1 | 2 | 3 | 4)}
+          className="w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+        >
+          <option value={1}>P1</option>
+          <option value={2}>P2</option>
+          <option value={3}>P3</option>
+          <option value={4}>P4</option>
+        </select>
+      </div>
+
+      <div className="md:col-span-2">
+        <label htmlFor="task-min" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+          Dự kiến (phút)
+        </label>
+        <input
+          id="task-min"
+          type="number"
+          min={5}
+          max={360}
+          value={estimatedMinutes}
+          onChange={(e) => setEstimatedMinutes(Number(e.target.value))}
+          className="num-tabular w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+        />
+      </div>
+
+      <div className="md:col-span-2">
+        <label htmlFor="task-start" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+          Giờ bắt đầu (tùy chọn)
+        </label>
+        <input
+          id="task-start"
+          type="time"
+          disabled={putInBacklog}
+          value={startTimeHm}
+          onChange={(e) => setStartTimeHm(e.target.value)}
+          className="num-tabular w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950"
+        />
+      </div>
+
+      <div className="flex items-end md:col-span-1">
+        <button
+          type="submit"
+          disabled={busy}
+          className="flex w-full items-center justify-center gap-1 rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
+        >
+          <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+          <span className="md:hidden">Thêm</span>
+        </button>
+      </div>
+
+      <label className="flex items-center gap-2 text-xs text-slate-600 md:col-span-12 dark:text-slate-400">
+        <input
+          type="checkbox"
+          checked={putInBacklog}
+          onChange={(e) => setPutInBacklog(e.target.checked)}
+        />
+        <span>Đưa vào Backlog (chờ tự động xếp giờ sau)</span>
+      </label>
+    </form>
+  );
+}

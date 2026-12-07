@@ -1,0 +1,248 @@
+import { useState, type FormEvent } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Globe, Plus, Send, Sparkles } from 'lucide-react';
+import type { ProposedTaskItem } from '../../lib/domainTypes';
+import { formatLocalDateKey } from '../../lib/timezone';
+import { useAuth } from '../auth/AuthContext';
+import { ProposedTasksCard } from './ProposedTasksCard';
+import {
+  createConversation,
+  listConversations,
+  listMessages,
+  pushProposedTasksToSchedule,
+  sendAiPrompt,
+} from './aiService';
+
+const QUICK_PROMPTS = [
+  'Cho tôi một buổi lịch tập phần thân trên theo lịch Upper/Lower PPL, dạng tập theo trường phái Calisthenics',
+  'Lập kế hoạch học tập và làm việc 3 khối tập trung cho hôm nay để hết trì hoãn',
+  'Gợi ý quy tắc phân bổ ngân sách cá nhân thực dụng theo thu nhập tháng',
+];
+
+export function AiPage() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const todayKey = formatLocalDateKey(new Date());
+
+  const [activeConvId, setActiveConvId] = useState<string>('');
+  const [modelId, setModelId] = useState('gemini-3.1-pro');
+  const [useWebSearch, setUseWebSearch] = useState(true);
+  const [prompt, setPrompt] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const convsQuery = useQuery({
+    queryKey: ['ai', 'conversations', user?.id],
+    queryFn: () => (user ? listConversations(user.id) : Promise.resolve([])),
+    enabled: Boolean(user),
+  });
+
+  const currentConvId = activeConvId || convsQuery.data?.[0]?.id || '';
+
+  const messagesQuery = useQuery({
+    queryKey: ['ai', 'messages', currentConvId],
+    queryFn: () => (currentConvId ? listMessages(currentConvId) : Promise.resolve([])),
+    enabled: Boolean(currentConvId),
+  });
+
+  const handleNewChat = async () => {
+    if (!user) return;
+    setErrorMsg(null);
+    const created = await createConversation(user.id, 'Phiên trợ lý mới', modelId);
+    setActiveConvId(created.id);
+    await queryClient.invalidateQueries({ queryKey: ['ai', 'conversations'] });
+  };
+
+  const handleSend = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!user || !prompt.trim()) return;
+
+    setErrorMsg(null);
+    setFeedback(null);
+    setBusy(true);
+    try {
+      let convId = currentConvId;
+      if (!convId) {
+        const created = await createConversation(user.id, prompt.slice(0, 60), modelId);
+        convId = created.id;
+        setActiveConvId(convId);
+        await queryClient.invalidateQueries({ queryKey: ['ai', 'conversations'] });
+      }
+
+      await sendAiPrompt({
+        conversationId: convId,
+        prompt: prompt.trim(),
+        modelId,
+        useWebSearch,
+      });
+
+      setPrompt('');
+      await queryClient.invalidateQueries({ queryKey: ['ai', 'messages', convId] });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Lỗi gọi trợ lý Gemini Pro.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePush = async (items: ProposedTaskItem[], asToday: boolean) => {
+    if (!user) return;
+    setErrorMsg(null);
+    setBusy(true);
+    try {
+      const count = await pushProposedTasksToSchedule(user.id, items, asToday ? todayKey : null);
+      await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      setFeedback(`Đã đẩy ${count} đầu việc vào ${asToday ? 'Lịch hôm nay' : 'Backlog'}.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không đưa được vào Lịch.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-4">
+      {/* Left conversation list */}
+      <aside className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+        <button
+          type="button"
+          onClick={() => void handleNewChat()}
+          className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900"
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Phiên mới</span>
+        </button>
+
+        <ul className="mt-3 space-y-1">
+          {(convsQuery.data ?? []).map((conv) => (
+            <li key={conv.id}>
+              <button
+                type="button"
+                onClick={() => setActiveConvId(conv.id)}
+                className={`w-full truncate rounded-lg px-2.5 py-2 text-left text-xs ${
+                  conv.id === currentConvId
+                    ? 'bg-slate-100 font-semibold text-slate-900 dark:bg-slate-800 dark:text-white'
+                    : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/50'
+                }`}
+              >
+                {conv.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </aside>
+
+      {/* Main chat workspace */}
+      <section className="flex flex-col rounded-xl border border-slate-200 bg-white p-5 lg:col-span-3 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3 dark:border-slate-800">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4" aria-hidden="true" />
+            <label htmlFor="ai-model" className="text-xs font-medium text-slate-600 dark:text-slate-300">
+              Model:
+            </label>
+            <select
+              id="ai-model"
+              value={modelId}
+              onChange={(e) => setModelId(e.target.value)}
+              className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
+            >
+              <option value="gemini-3.1-pro">Gemini 3.1 Pro</option>
+              <option value="gemini-2.0-flash">Gemini 2.0 Flash (Nhanh)</option>
+            </select>
+          </div>
+
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+            <input
+              type="checkbox"
+              checked={useWebSearch}
+              onChange={(e) => setUseWebSearch(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300"
+            />
+            <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Tra cứu Web trực tiếp (Google Search)</span>
+          </label>
+        </div>
+
+        {errorMsg && (
+          <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+            {errorMsg}
+          </p>
+        )}
+        {feedback && (
+          <p role="status" className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+            {feedback}
+          </p>
+        )}
+
+        {/* Messages */}
+        <div className="my-4 min-h-[280px] flex-1 space-y-3 overflow-y-auto">
+          {!messagesQuery.data?.length ? (
+            <div className="space-y-3">
+              <p className="text-xs text-slate-500">
+                Chọn nhanh một mẫu câu lệnh thực dụng hoặc gõ yêu cầu của bạn bên dưới:
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {QUICK_PROMPTS.map((sample) => (
+                  <button
+                    key={sample}
+                    type="button"
+                    onClick={() => setPrompt(sample)}
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    {sample}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            messagesQuery.data.map((msg) => (
+              <div
+                key={msg.id}
+                className={`rounded-xl p-3.5 text-xs leading-relaxed ${
+                  msg.role === 'user'
+                    ? 'ml-auto max-w-[85%] bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                    : 'max-w-[95%] border border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200'
+                }`}
+              >
+                <p className="whitespace-pre-wrap">{msg.content}</p>
+                {msg.role === 'assistant' && (
+                  <ProposedTasksCard
+                    tasks={msg.proposed_tasks}
+                    citations={msg.citations}
+                    busy={busy}
+                    onPushToday={(items) => handlePush(items, true)}
+                    onPushBacklog={(items) => handlePush(items, false)}
+                  />
+                )}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Input box */}
+        <form onSubmit={handleSend} className="flex gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+          <label htmlFor="ai-prompt" className="sr-only">
+            Nhập yêu cầu cho Gemini Pro
+          </label>
+          <input
+            id="ai-prompt"
+            type="text"
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            placeholder="Nhập yêu cầu (VD: Lên buổi tập Calisthenics thân trên...)"
+            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+          <button
+            type="submit"
+            disabled={busy || !prompt.trim()}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
+          >
+            <Send className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{busy ? 'Đang xử lý...' : 'Gửi'}</span>
+          </button>
+        </form>
+      </section>
+    </div>
+  );
+}

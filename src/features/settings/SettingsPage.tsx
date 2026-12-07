@@ -1,0 +1,244 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Save } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+import { DEFAULT_TIMEZONE, resolveTimeZone } from '../../lib/timezone';
+import type { UserSettings } from '../../lib/types';
+import { useAuth } from '../auth/AuthContext';
+
+const DEFAULT_FORM: Omit<UserSettings, 'user_id'> = {
+  timezone: DEFAULT_TIMEZONE,
+  currency: 'VND',
+  work_start_time: '08:00',
+  work_end_time: '22:00',
+  default_focus_minutes: 25,
+  default_ai_model: 'gemini-3.1-pro',
+  daily_discipline_target_pct: 70,
+};
+
+export function SettingsPage() {
+  const { user } = useAuth();
+  const [form, setForm] = useState(DEFAULT_FORM);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!supabase || !user) {
+      setLoading(false);
+      return;
+    }
+
+    let active = true;
+    supabase
+      .from('user_settings')
+      .select(
+        'timezone, currency, work_start_time, work_end_time, default_focus_minutes, default_ai_model, daily_discipline_target_pct',
+      )
+      .eq('user_id', user.id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          setErrorMsg('Không tải được cài đặt. Kiểm tra bảng user_settings trên Supabase.');
+        } else if (data) {
+          setForm({
+            timezone: data.timezone ?? DEFAULT_TIMEZONE,
+            currency: data.currency ?? 'VND',
+            work_start_time: String(data.work_start_time ?? '08:00').slice(0, 5),
+            work_end_time: String(data.work_end_time ?? '22:00').slice(0, 5),
+            default_focus_minutes: Number(data.default_focus_minutes ?? 25),
+            default_ai_model: data.default_ai_model ?? 'gemini-3.1-pro',
+            daily_discipline_target_pct: Number(data.daily_discipline_target_pct ?? 70),
+          });
+        }
+        setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const handleSave = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase || !user) return;
+
+    setStatusMsg(null);
+    setErrorMsg(null);
+
+    if (form.work_end_time <= form.work_start_time) {
+      setErrorMsg('Giờ kết thúc làm việc phải lớn hơn giờ bắt đầu.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload: UserSettings = {
+        user_id: user.id,
+        timezone: resolveTimeZone(form.timezone),
+        currency: form.currency.trim().toUpperCase() || 'VND',
+        work_start_time: form.work_start_time,
+        work_end_time: form.work_end_time,
+        default_focus_minutes: Math.min(180, Math.max(5, Math.round(form.default_focus_minutes))),
+        default_ai_model: form.default_ai_model.trim() || 'gemini-3.1-pro',
+        daily_discipline_target_pct: Math.min(
+          100,
+          Math.max(1, Number(form.daily_discipline_target_pct)),
+        ),
+      };
+
+      const { error } = await supabase
+        .from('user_settings')
+        .upsert(payload, { onConflict: 'user_id' });
+
+      if (error) {
+        setErrorMsg('Không lưu được cài đặt. Kiểm tra kết nối và quyền RLS.');
+      } else {
+        setStatusMsg('Đã lưu cài đặt cá nhân thành công.');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">
+        Đang tải cài đặt...
+      </div>
+    );
+  }
+
+  return (
+    <section className="max-w-2xl rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+      <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+        Cài đặt Hệ thống Ký chủ
+      </h2>
+      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+        Các thông số này dùng cho AI xếp lịch tự động, mốc tính Streak và tổng kết ngày/tháng.
+      </p>
+
+      <form onSubmit={handleSave} className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="cfg-tz" className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+            Múi giờ chuẩn
+          </label>
+          <input
+            id="cfg-tz"
+            type="text"
+            value={form.timezone}
+            onChange={(e) => setForm({ ...form, timezone: e.target.value })}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="cfg-currency" className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+            Đơn vị tiền tệ
+          </label>
+          <input
+            id="cfg-currency"
+            type="text"
+            maxLength={6}
+            value={form.currency}
+            onChange={(e) => setForm({ ...form, currency: e.target.value })}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="cfg-start" className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+            Giờ bắt đầu lịch trong ngày
+          </label>
+          <input
+            id="cfg-start"
+            type="time"
+            value={form.work_start_time}
+            onChange={(e) => setForm({ ...form, work_start_time: e.target.value })}
+            className="num-tabular w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="cfg-end" className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+            Giờ kết thúc lịch trong ngày
+          </label>
+          <input
+            id="cfg-end"
+            type="time"
+            value={form.work_end_time}
+            onChange={(e) => setForm({ ...form, work_end_time: e.target.value })}
+            className="num-tabular w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="cfg-focus" className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+            Phiên tập trung mặc định (phút)
+          </label>
+          <input
+            id="cfg-focus"
+            type="number"
+            min={5}
+            max={180}
+            value={form.default_focus_minutes}
+            onChange={(e) => setForm({ ...form, default_focus_minutes: Number(e.target.value) })}
+            className="num-tabular w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="cfg-target" className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+            Ngưỡng giữ Streak ngày (%)
+          </label>
+          <input
+            id="cfg-target"
+            type="number"
+            min={1}
+            max={100}
+            value={form.daily_discipline_target_pct}
+            onChange={(e) => setForm({ ...form, daily_discipline_target_pct: Number(e.target.value) })}
+            className="num-tabular w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label htmlFor="cfg-model" className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
+            Model AI mặc định (Gemini Pro)
+          </label>
+          <input
+            id="cfg-model"
+            type="text"
+            value={form.default_ai_model}
+            onChange={(e) => setForm({ ...form, default_ai_model: e.target.value })}
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+        </div>
+
+        {errorMsg && (
+          <p role="alert" className="sm:col-span-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+            {errorMsg}
+          </p>
+        )}
+
+        {statusMsg && (
+          <p role="status" className="sm:col-span-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
+            {statusMsg}
+          </p>
+        )}
+
+        <div className="sm:col-span-2">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+          >
+            <Save className="h-4 w-4" aria-hidden="true" />
+            <span>{saving ? 'Đang lưu...' : 'Lưu cài đặt'}</span>
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
