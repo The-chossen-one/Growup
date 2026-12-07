@@ -1,14 +1,30 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookMarked, CheckSquare, ExternalLink, Flame, Play, Square } from 'lucide-react';
+import { CheckSquare, Play, Square } from 'lucide-react';
 import { formatTimeHm } from '../../lib/schedule';
 import { formatLocalDateKey } from '../../lib/timezone';
 import type { TaskRecord } from '../../lib/types';
-import { getOrSyncDailyQuote, isSafeHttpUrl } from '../ai/aiService';
+import { getOrSyncDailyQuote } from '../ai/aiService';
 import { useAuth } from '../auth/AuthContext';
 import { startFocusSession } from '../focus/focusService';
 import { listHabits } from '../habits/habitService';
 import { listBacklogTasks, listTasksByDate, toggleTaskDone } from '../schedule/taskService';
+import { TodayHeroCard } from './TodayHeroCard';
+import { TodaySidebarColumn } from './TodaySidebarColumn';
+
+const PRIORITY_RAIL: Record<1 | 2 | 3 | 4, string> = {
+  1: 'border-l-rose-500',
+  2: 'border-l-amber-500',
+  3: 'border-l-teal-500',
+  4: 'border-l-slate-400',
+};
+
+const PRIORITY_BADGE: Record<1 | 2 | 3 | 4, string> = {
+  1: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
+  2: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+  3: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300',
+  4: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+};
 
 export function TodayPage() {
   const { user } = useAuth();
@@ -51,7 +67,10 @@ export function TodayPage() {
     (max, h) => Math.max(max, h.current_streak),
     0,
   );
-  const quote = quoteQuery.data;
+  const nextPriorityTask =
+    [...tasks]
+      .filter((t) => t.status !== 'done')
+      .sort((a, b) => a.priority - b.priority)[0] ?? null;
 
   const handleToggle = async (task: TaskRecord) => {
     await toggleTaskDone(task);
@@ -68,152 +87,137 @@ export function TodayPage() {
 
   return (
     <div className="space-y-5">
-      {/* Practical Daily Book Quote */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-slate-500">
-          <BookMarked className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Trích dẫn thực dụng ngày {todayKey}</span>
-        </div>
-        {quote ? (
-          <div className="mt-2.5 space-y-2">
-            <blockquote className="text-sm font-medium leading-relaxed text-slate-900 dark:text-slate-100">
-              “{quote.quote_text}”
-            </blockquote>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              — <strong>{quote.author}</strong>, <em>{quote.book_or_source}</em>
-              {quote.source_url && isSafeHttpUrl(quote.source_url) && (
-                <>
-                  {' '}
-                  <a
-                    href={quote.source_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-0.5 underline"
-                  >
-                    <span>Nguồn</span>
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                  </a>
-                </>
-              )}
-            </p>
-            {quote.practical_takeaway && (
-              <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:bg-slate-950 dark:text-slate-300">
-                <strong>Hành động hôm nay:</strong> {quote.practical_takeaway}
+      <TodayHeroCard
+        doneCount={doneCount}
+        totalCount={totalCount}
+        completionPct={completionPct}
+        bestCurrentStreak={bestCurrentStreak}
+        nextPriorityTask={nextPriorityTask}
+        onStartNextFocus={(task) => void handleFocus(task)}
+      />
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <section className="rounded-2xl border border-stone-200/90 bg-white p-5 lg:col-span-7 dark:border-slate-800 dark:bg-[#0E1422]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3 dark:border-slate-800/80">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Danh sách thực thi hôm nay
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                Ưu tiên bấm Focus để đo thời gian làm thực chất
               </p>
-            )}
+            </div>
+            <div className="flex items-center gap-3 text-xs font-medium">
+              <Link to="/schedule" className="text-amber-700 hover:underline dark:text-amber-300">
+                Xếp lịch
+              </Link>
+              <Link to="/review" className="text-emerald-700 hover:underline dark:text-emerald-300">
+                Chốt cuối ngày
+              </Link>
+            </div>
           </div>
-        ) : (
-          <p className="mt-2 text-xs text-slate-500">
-            “Bạn không vươn tới tầm mức mục tiêu của mình; bạn rơi xuống tầm mức hệ thống của mình.” — James Clear, Atomic Habits.
-          </p>
-        )}
-      </section>
 
-      {/* Utilitarian summary cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs text-slate-500">Tiến độ hôm nay</p>
-          <p className="num-tabular mt-1 text-xl font-semibold">
-            {doneCount}/{totalCount}{' '}
-            <span className="text-xs font-normal text-slate-500">({completionPct}%)</span>
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs text-slate-500">Tập trung thực tế</p>
-          <p className="num-tabular mt-1 text-xl font-semibold">
-            {focusTotal} <span className="text-xs font-normal text-slate-500">phút</span>
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <p className="flex items-center gap-1 text-xs text-slate-500">
-            <Flame className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
-            <span>Streak đang giữ</span>
-          </p>
-          <p className="num-tabular mt-1 text-xl font-semibold">
-            {bestCurrentStreak} <span className="text-xs font-normal text-slate-500">ngày</span>
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
-          <p className="text-xs text-slate-500">Việc chờ xếp giờ</p>
-          <p className="num-tabular mt-1 text-xl font-semibold">{backlogQuery.data?.length ?? 0}</p>
-        </div>
-      </div>
-
-      {/* Today's schedule execution list */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Danh sách thực thi hôm nay
-          </h2>
-          <div className="flex items-center gap-3 text-xs font-medium">
-            <Link to="/schedule" className="text-slate-600 underline hover:text-slate-900 dark:text-slate-300">
-              Xếp lịch
-            </Link>
-            <Link to="/review" className="text-slate-600 underline hover:text-slate-900 dark:text-slate-300">
-              Đối soát cuối ngày
-            </Link>
-          </div>
-        </div>
-
-        {!tasks.length ? (
-          <p className="mt-4 text-xs text-slate-500">
-            Chưa có lịch trình hôm nay. Chuyển sang phân hệ Lịch & Nhiệm vụ để tạo việc hoặc nhờ Trợ lý Gemini Pro lên lịch.
-          </p>
-        ) : (
-          <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
-            {tasks.map((task) => {
-              const isDone = task.status === 'done';
-              return (
-                <li key={task.id} className="flex items-center justify-between gap-3 py-3">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <button
-                      type="button"
-                      aria-label={isDone ? 'Bỏ hoàn thành' : 'Đánh dấu hoàn thành'}
-                      onClick={() => void handleToggle(task)}
-                      className="text-slate-600 hover:text-slate-900 dark:text-slate-300"
-                    >
-                      {isDone ? (
-                        <CheckSquare className="h-4 w-4 text-emerald-600" />
-                      ) : (
-                        <Square className="h-4 w-4" />
-                      )}
-                    </button>
-                    <div className="min-w-0">
-                      <p
-                        className={`truncate text-sm font-medium ${
-                          isDone ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-slate-100'
-                        }`}
+          {!tasks.length ? (
+            <div className="mt-5 rounded-xl border border-dashed border-stone-300 bg-stone-50/70 p-6 text-center dark:border-slate-700 dark:bg-slate-950/50">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+                Lịch hôm nay đang trống
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Thêm 3 việc quan trọng nhất hoặc để Gemini Pro lên lịch cho bạn.
+              </p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <Link
+                  to="/schedule"
+                  className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950"
+                >
+                  Tạo nhiệm vụ mới
+                </Link>
+                <Link
+                  to="/ai"
+                  className="rounded-lg border border-stone-300 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-stone-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  Nhờ Gemini Pro lên lịch
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <ul className="mt-4 space-y-2.5">
+              {tasks.map((task) => {
+                const isDone = task.status === 'done';
+                const focusPct = Math.min(
+                  100,
+                  Math.round((task.actual_focus_minutes / Math.max(1, task.estimated_minutes)) * 100),
+                );
+                return (
+                  <li
+                    key={task.id}
+                    className={`flex items-center justify-between gap-3 rounded-xl border border-stone-200/90 border-l-4 bg-stone-50/50 p-3 transition hover:bg-stone-50 dark:border-slate-800 dark:bg-slate-950/60 dark:hover:bg-slate-900/80 ${PRIORITY_RAIL[task.priority]}`}
+                  >
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <button
+                        type="button"
+                        aria-label={isDone ? 'Bỏ hoàn thành' : 'Đánh dấu hoàn thành'}
+                        onClick={() => void handleToggle(task)}
+                        className="mt-0.5 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
                       >
-                        {task.title}
-                      </p>
-                      <p className="num-tabular text-[11px] text-slate-500">
-                        {task.scheduled_start
-                          ? `${formatTimeHm(task.scheduled_start)} - ${formatTimeHm(task.scheduled_end)}`
-                          : 'Chưa gắn giờ'}{' '}
-                        | Tập trung: {task.actual_focus_minutes}/{task.estimated_minutes} phút
-                      </p>
+                        {isDone ? (
+                          <CheckSquare className="h-4 w-4 text-emerald-500" />
+                        ) : (
+                          <Square className="h-4 w-4" />
+                        )}
+                      </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${PRIORITY_BADGE[task.priority]}`}>
+                            P{task.priority}
+                          </span>
+                          <p
+                            className={`truncate text-sm font-medium ${
+                              isDone ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-slate-100'
+                            }`}
+                          >
+                            {task.title}
+                          </p>
+                        </div>
+                        <p className="num-tabular mt-1 text-[11px] text-slate-500">
+                          {task.scheduled_start
+                            ? `${formatTimeHm(task.scheduled_start)} - ${formatTimeHm(task.scheduled_end)}`
+                            : 'Chưa gắn giờ'}{' '}
+                          • Tập trung {task.actual_focus_minutes}/{task.estimated_minutes} phút
+                        </p>
+                        <div className="mt-1.5 h-1 w-full max-w-[180px] overflow-hidden rounded-full bg-stone-200 dark:bg-slate-800">
+                          <div
+                            className="h-full bg-emerald-500 transition-all"
+                            style={{ width: `${focusPct}%` }}
+                          />
+                        </div>
+                      </div>
                     </div>
-                  </div>
 
-                  {!isDone && (
-                    <button
-                      type="button"
-                      onClick={() => void handleFocus(task)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                    >
-                      <Play className="h-3 w-3" aria-hidden="true" />
-                      <span>Focus</span>
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+                    {!isDone && (
+                      <button
+                        type="button"
+                        onClick={() => void handleFocus(task)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25"
+                      >
+                        <Play className="h-3 w-3" aria-hidden="true" />
+                        <span>Focus</span>
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        <TodaySidebarColumn
+          quote={quoteQuery.data ?? null}
+          focusTotal={focusTotal}
+          bestCurrentStreak={bestCurrentStreak}
+          backlogCount={backlogQuery.data?.length ?? 0}
+        />
+      </div>
     </div>
   );
 }
