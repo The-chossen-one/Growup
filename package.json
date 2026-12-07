@@ -8,9 +8,15 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4173",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "cap:sync": "npm run build && cap sync android",
+    "cap:open": "cap open android",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
   },
   "dependencies": {
+    "@capacitor/core": "9.1.1",
+    "@capacitor/local-notifications": "9.0.0",
     "@supabase/supabase-js": "2.120.0",
     "@tanstack/react-query": "5.108.6",
     "lucide-react": "1.88.0",
@@ -19,7 +25,10 @@
     "react-router-dom": "7.18.7"
   },
   "devDependencies": {
+    "@capacitor/android": "9.1.1",
+    "@capacitor/cli": "9.1.1",
     "@tailwindcss/vite": "4.3.5",
+    "@tauri-apps/cli": "2.13.0",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",

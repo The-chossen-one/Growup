@@ -1,4 +1,8 @@
 import { computeElapsedMinutes } from '../../lib/focus';
+import {
+  cancelFocusEndNotification,
+  scheduleFocusEndNotification,
+} from '../../lib/notifications';
 import { supabase } from '../../lib/supabase';
 import type { FocusMode, FocusSessionRecord } from '../../lib/types';
 
@@ -112,7 +116,9 @@ export async function startFocusSession(
     .eq('id', taskId)
     .neq('status', 'done');
 
-  return mapSession(data as RawSessionRow);
+  const mapped = mapSession(data as RawSessionRow);
+  await scheduleFocusEndNotification(mapped.task_title, mapped.started_at, mapped.planned_minutes);
+  return mapped;
 }
 
 export async function completeFocusSession(
@@ -135,6 +141,8 @@ export async function completeFocusSession(
   if (error) {
     throw new Error('Không hoàn tất được phiên tập trung.');
   }
+
+  await cancelFocusEndNotification();
 
   if (markTaskDone) {
     await client
@@ -171,6 +179,8 @@ export async function abortFocusSession(
   if (error) {
     throw new Error('Không hủy được phiên tập trung.');
   }
+
+  await cancelFocusEndNotification();
 
   await client
     .from('tasks')

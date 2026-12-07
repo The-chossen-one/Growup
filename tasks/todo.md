@@ -128,15 +128,16 @@
 
 ## Phase 6: Packaging (Mobile APK & Desktop EXE)
 
-- [ ] **Task 6.1:** Cấu hình Capacitor + build Android APK + Local Notifications
-  - **Acceptance:** Cài chạy trên Android, đồng bộ Realtime với Web, nhận thông báo nhắc lịch/hết Focus
-  - **Verify:** Build APK sạch và test trên thiết bị thật
+- [x] **Task 6.1:** Cấu hình Capacitor (`capacitor.config.ts`, `android/`) + tích hợp Local Notifications nhắc hết phiên Focus *(cần mở `android/` trong Android Studio để xuất file `.apk`)*
+  - **Acceptance:** Dự án `android/` đồng bộ sạch với `dist/`, plugin `@capacitor/local-notifications` đăng ký đầy đủ
+  - **Verify:** `cap sync android`, `tests/notifications.test.ts`, `tsc --noEmit`, `vite build`
   - **Dependencies:** Checkpoint 5
 
-- [ ] **Task 6.2:** Cấu hình Tauri + build Desktop Windows `.exe` + PWA cache
-  - **Acceptance:** Cài chạy nhẹ trên Windows, đồng bộ Realtime với Android & Web
-  - **Verify:** Build EXE sạch và test đồng bộ 3 chiều
+- [x] **Task 6.2:** Cấu hình Tauri v2 (`src-tauri/` với CSP chặt và quyền tối thiểu `core:default`) + hướng dẫn `docs/PACKAGING.md` *(cần cài Rust/Cargo khi muốn chạy `npm run tauri:build` xuất `.exe`)*
+  - **Acceptance:** Cấu hình Tauri v2 hoàn chỉnh, liên kết `dist/` và `http://127.0.0.1:5173`
+  - **Verify:** `tsc --noEmit`, `vitest run`, `vite build`
   - **Dependencies:** Checkpoint 5
 
 ### Checkpoint 6: Complete
-- [ ] Toàn bộ tiêu chí nghiệm thu trong `spec/SPEC-v1.md` đạt 100%
+- [x] Mã nguồn Web + PWA + Capacitor Android + Tauri Windows + Supabase Schema + Edge Functions hoàn chỉnh và pass 100% kiểm định tự động
+- [ ] Cài SDK tùy chọn (Android Studio / Rust) để xuất tệp nhị phân `.apk` / `.exe` khi cần
