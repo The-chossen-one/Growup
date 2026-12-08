@@ -1,8 +1,13 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
-    color-scheme: light dark;
+    color-scheme: light;
+  }
+
+  .dark {
+    color-scheme: dark;
   }
 
   body {
@@ -37,6 +42,16 @@
 }
 
 .bg-hero-surface {
+  background:
+    radial-gradient(65% 95% at 92% 0%, rgba(245, 158, 11, 0.2) 0%, transparent 68%),
+    radial-gradient(55% 85% at 8% 100%, rgba(16, 185, 129, 0.14) 0%, transparent 68%),
+    linear-gradient(135deg, #fffdf8 0%, #fef7e8 54%, #f1faf6 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 4px 18px -8px rgba(15, 23, 42, 0.08);
+}
+
+.dark .bg-hero-surface {
   background:
     radial-gradient(65% 95% at 92% 0%, rgba(245, 158, 11, 0.22) 0%, transparent 65%),
     radial-gradient(55% 85% at 8% 100%, rgba(16, 185, 129, 0.16) 0%, transparent 65%),

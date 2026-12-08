@@ -43,51 +43,51 @@ export function LoginPage() {
     <main className="bg-cockpit-grid flex min-h-screen items-center justify-center bg-[#F6F5F0] px-4 py-8 dark:bg-[#090D16]">
       <div className="animate-fade-up grid w-full max-w-4xl grid-cols-1 overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-sm lg:grid-cols-12 dark:border-slate-800 dark:bg-slate-900">
         {/* Left Brand & Momentum Showcase */}
-        <section className="bg-hero-surface flex flex-col justify-between p-6 text-slate-100 sm:p-8 lg:col-span-6">
+        <section className="bg-hero-surface flex flex-col justify-between p-6 text-slate-900 sm:p-8 lg:col-span-6 dark:text-slate-100">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11px] font-medium text-amber-300">
+              <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-white/80 px-3 py-1 text-[11px] font-semibold text-amber-800 dark:border-white/15 dark:bg-white/5 dark:text-amber-300">
                 <Flame className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>KY CHU OS • CÁ NHÂN HÓA</span>
               </div>
-              <span className="num-tabular font-mono text-xs text-slate-300">{clockText} ICT</span>
+              <span className="num-tabular font-mono text-xs text-slate-600 dark:text-slate-300">{clockText} ICT</span>
             </div>
 
-            <h1 className="mt-6 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+            <h1 className="mt-6 text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
               Làm chủ từng giờ.
-              <span className="block text-amber-300">Nhìn rõ từng bước tăng trưởng.</span>
+              <span className="block text-amber-700 dark:text-amber-300">Nhìn rõ từng bước tăng trưởng.</span>
             </h1>
 
-            <p className="mt-3 text-xs leading-relaxed text-slate-300">
+            <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
               Không gian điều hành riêng cho 1 tài khoản duy nhất — kết hợp lịch tự động, đồng hồ
               tập trung thời gian thực, quản lý chi tiêu và trợ lý Gemini Pro.
             </p>
           </div>
 
           <ul className="mt-8 space-y-3 text-xs">
-            <li className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/5 p-3">
-              <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" />
+            <li className="flex items-start gap-3 rounded-xl border border-stone-200/90 bg-white/75 p-3 dark:border-white/10 dark:bg-white/5">
+              <CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
               <div>
-                <p className="font-medium text-white">Lịch tự động & Focus Realtime</p>
-                <p className="text-[11px] text-slate-400">
+                <p className="font-medium text-slate-900 dark:text-white">Lịch tự động & Focus Realtime</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   Đồng bộ từng giây giữa điện thoại và desktop, đo thời gian làm thật.
                 </p>
               </div>
             </li>
-            <li className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/5 p-3">
-              <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
+            <li className="flex items-start gap-3 rounded-xl border border-stone-200/90 bg-white/75 p-3 dark:border-white/10 dark:bg-white/5">
+              <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
               <div>
-                <p className="font-medium text-white">Chi tiêu thực dụng & Tăng trưởng tháng</p>
-                <p className="text-[11px] text-slate-400">
+                <p className="font-medium text-slate-900 dark:text-white">Chi tiêu thực dụng & Tăng trưởng tháng</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   Đối soát hoàn thành cuối ngày, theo dõi Streak và biến động tăng/giảm.
                 </p>
               </div>
             </li>
-            <li className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/5 p-3">
-              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" aria-hidden="true" />
+            <li className="flex items-start gap-3 rounded-xl border border-stone-200/90 bg-white/75 p-3 dark:border-white/10 dark:bg-white/5">
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-300" aria-hidden="true" />
               <div>
-                <p className="font-medium text-white">Trợ lý Gemini Pro + Tra cứu Web</p>
-                <p className="text-[11px] text-slate-400">
+                <p className="font-medium text-slate-900 dark:text-white">Trợ lý Gemini Pro + Tra cứu Web</p>
+                <p className="text-[11px] text-slate-600 dark:text-slate-400">
                   Lên lịch tập luyện, kế hoạch học tập có dẫn nguồn và đẩy 1 chạm vào Lịch.
                 </p>
               </div>

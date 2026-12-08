@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, BookMarked, ExternalLink, Flame, ListTodo, Timer } from 'lucide-react';
 import type { DailyQuoteRecord } from '../../lib/domainTypes';
-import { isSafeHttpUrl } from '../ai/aiService';
+import { isSafeHttpUrl, pickDailyFallbackQuote } from '../ai/aiService';
 
 interface TodaySidebarColumnProps {
   quote: DailyQuoteRecord | null;
+  todayKey: string;
   focusTotal: number;
   bestCurrentStreak: number;
   backlogCount: number;
@@ -12,33 +13,36 @@ interface TodaySidebarColumnProps {
 
 export function TodaySidebarColumn({
   quote,
+  todayKey,
   focusTotal,
   bestCurrentStreak,
   backlogCount,
 }: TodaySidebarColumnProps) {
+  const activeQuote = quote ?? pickDailyFallbackQuote(todayKey);
+
   return (
     <div className="animate-fade-up stagger-2 space-y-5 lg:col-span-5">
       <section className="glass-panel rounded-2xl p-5">
-        <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-          <BookMarked className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>Trích dẫn sách thực dụng</span>
+        <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+          <span className="inline-flex items-center gap-2">
+            <BookMarked className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Trích dẫn sách thực dụng</span>
+          </span>
+          <span className="num-tabular text-[10px] font-medium text-slate-400">{todayKey}</span>
         </div>
 
         <div className="mt-3 border-l-2 border-amber-500 pl-3.5">
           <blockquote className="text-sm font-medium leading-relaxed text-slate-900 dark:text-slate-100">
-            “
-            {quote?.quote_text ??
-              'Bạn không vươn tới tầm mức mục tiêu của mình; bạn rơi xuống tầm mức hệ thống của mình.'}
-            ”
+            “{activeQuote.quote_text}”
           </blockquote>
           <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-            — <strong>{quote?.author ?? 'James Clear'}</strong>,{' '}
-            <em>{quote?.book_or_source ?? 'Atomic Habits'}</em>
-            {quote?.source_url && isSafeHttpUrl(quote.source_url) && (
+            — <strong>{activeQuote.author}</strong>,{' '}
+            <em>{activeQuote.book_or_source}</em>
+            {activeQuote.source_url && isSafeHttpUrl(activeQuote.source_url) && (
               <>
                 {' '}
                 <a
-                  href={quote.source_url}
+                  href={activeQuote.source_url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-0.5 text-amber-700 underline dark:text-amber-300"
@@ -51,9 +55,9 @@ export function TodaySidebarColumn({
           </p>
         </div>
 
-        <p className="mt-3.5 rounded-xl bg-amber-50/70 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700 dark:bg-amber-400/10 dark:text-slate-200">
+        <p className="mt-3.5 rounded-xl bg-amber-50/80 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700 dark:bg-amber-400/10 dark:text-slate-200">
           <strong className="text-amber-800 dark:text-amber-300">Hành động hôm nay:</strong>{' '}
-          {quote?.practical_takeaway ||
+          {activeQuote.practical_takeaway ||
             'Hoàn thành đúng 1 phiên Focus 25 phút cho việc khó nhất trước khi mở mạng xã hội.'}
         </p>
       </section>

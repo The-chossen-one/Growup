@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isSafeHttpUrl } from '../src/features/ai/aiService';
+import { isSafeHttpUrl, pickDailyFallbackQuote } from '../src/features/ai/aiService';
 import {
   buildMonthCalendarCells,
   getMonthDateRange,
@@ -102,5 +102,19 @@ describe('end-to-end simulated personal system workflows', () => {
         { goal_id: 'goal-calisthenics', status: 'in_progress' },
       ]),
     ).toEqual({ total: 2, completed: 1, pct: 50 });
+  });
+
+  it('produces distinct daily quotes across 31 consecutive calendar days including year rollover', () => {
+    const seenQuotes = new Set<string>();
+    const startMs = Date.UTC(2026, 11, 20);
+    for (let i = 0; i < 31; i += 1) {
+      const d = new Date(startMs + i * 86_400_000);
+      const dateKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+      const q = pickDailyFallbackQuote(dateKey);
+      expect(q.quote_date).toBe(dateKey);
+      expect(q.quote_text.length).toBeGreaterThan(10);
+      seenQuotes.add(q.quote_text);
+    }
+    expect(seenQuotes.size).toBe(31);
   });
 });

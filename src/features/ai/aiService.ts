@@ -141,10 +141,67 @@ export async function pushProposedTasksToSchedule(
   return rows.length;
 }
 
+type FallbackQuoteSeed = [quote: string, author: string, book: string, takeaway: string];
+
+const CURATED_DAILY_QUOTES: readonly FallbackQuoteSeed[] = [
+  ['Bạn không vươn tới tầm mức mục tiêu của mình; bạn rơi xuống tầm mức hệ thống của mình.', 'James Clear', 'Atomic Habits', 'Chốt đúng 1 khung giờ cố định hôm nay và làm 5 phút đầu tiên.'],
+  ['Kỷ luật chính là tự do.', 'Jocko Willink', 'Discipline Equals Freedom', 'Làm xong việc khó nhất trong ngày trước khi mở giải trí.'],
+  ['Trở ngại trên con đường trở thành chính con đường.', 'Marcus Aurelius', 'Meditations', 'Tách việc bạn đang ngại nhất thành 1 phiên Focus 25 phút.'],
+  ['Khả năng làm việc sâu đang trở nên hiếm hoi và ngày càng có giá trị.', 'Cal Newport', 'Deep Work', 'Tắt toàn bộ thông báo trong 45 phút cho nhiệm vụ P1.'],
+  ['Nếu bạn không tự ưu tiên cuộc đời mình, người khác sẽ làm điều đó thay bạn.', 'Greg McKeown', 'Essentialism', 'Gạch bỏ 1 việc không thực sự quan trọng khỏi lịch hôm nay.'],
+  ['Nghiệp dư ngồi chờ cảm hứng; người chuyên nghiệp cứ đứng dậy và làm việc.', 'Steven Pressfield', 'The War of Art', 'Bắt đầu bấm đồng hồ Focus ngay cả khi chưa thấy hứng.'],
+  ['Sự giàu có là những gì bạn không nhìn thấy: phần thu nhập chưa bị tiêu đi.', 'Morgan Housel', 'The Psychology of Money', 'Kiểm tra lại chi tiêu hôm nay và giữ vững hạn mức ngân sách.'],
+  ['Đừng cố tối ưu mọi thứ; hãy chọn đúng một điểm nhấn đáng nhớ cho hôm nay.', 'Jake Knapp & John Zeratsky', 'Make Time', 'Khoanh tròn đúng 1 nhiệm vụ bắt buộc hoàn thành trước tối.'],
+  ['Nhiệt huyết thì phổ biến, nhưng bền bỉ mới là thứ hiếm gặp.', 'Angela Duckworth', 'Grit', 'Giữ chuỗi Streak hôm nay dù chỉ hoàn thành phiên bản tối thiểu.'],
+  ['Luyện tập có chủ đích luôn diễn ra ngay ngoài vùng an toàn của bạn.', 'Anders Ericsson', 'Peak', 'Đẩy độ khó của buổi học hoặc buổi tập hôm nay thêm 5%.'],
+  ['Không có đội ngũ yếu, chỉ có người dẫn dắt chưa nhận trách nhiệm trọn vẹn.', 'Jocko Willink & Leif Babin', 'Extreme Ownership', 'Khi đối soát cuối ngày, ghi thẳng lỗi ở mình thay vì đổ hoàn cảnh.'],
+  ['Chúng ta chịu khổ trong tưởng tượng nhiều hơn trong thực tế.', 'Seneca', 'Letters from a Stoic', 'Ngừng suy nghĩ vòng vo và hoàn thành bước đầu tiên trong 10 phút.'],
+  ['Khi tâm trí bảo bạn đã cạn sức, bạn thực ra mới dùng khoảng 40% năng lực.', 'David Goggins', "Can't Hurt Me", 'Đừng hủy phiên Focus giữa chừng khi chỉ còn dưới 10 phút.'],
+  ['Điều quan trọng nhất là giữ cho những việc quan trọng nhất luôn ở vị trí quan trọng nhất.', 'Stephen R. Covey', 'The 7 Habits of Highly Effective People', 'Hoàn thành nhóm việc P1 trước khi đụng tới việc vặt P3-P4.'],
+  ['Nỗ lực chính là thứ biến khả năng thành thành tựu thực sự.', 'Carol S. Dweck', 'Mindset', 'Ghi lại 1 bài học rút ra từ sai sót hôm nay vào mục Ghi chú.'],
+  ['Làm ít việc hơn, làm theo nhịp tự nhiên và đặt chất lượng lên hàng đầu.', 'Cal Newport', 'Slow Productivity', 'Giới hạn tối đa 3 đầu việc trọng tâm trong lịch hôm nay.'],
+  ['Công nghệ nên là công cụ phục vụ mục tiêu, không phải thứ chiếm quyền chú ý của bạn.', 'Cal Newport', 'Digital Minimalism', 'Để điện thoại ra xa tầm tay trong suốt phiên tập trung.'],
+  ['Một việc duy nhất nào nếu làm xong sẽ khiến mọi việc khác dễ dàng hoặc không cần thiết?', 'Gary Keller', 'The ONE Thing', 'Xác định đúng 1 việc đòn bẩy cao nhất và xếp lên đầu ngày.'],
+  ['Những lựa chọn nhỏ, thông minh và lặp lại đều đặn tạo ra kết quả khổng lồ.', 'Darren Hardy', 'The Compound Effect', 'Hoàn thành trọn bộ thói quen nhỏ hôm nay không bỏ sót.'],
+  ['Nếu việc đầu tiên buổi sáng là nuốt một con ếch sống, cả ngày còn lại sẽ nhẹ nhàng.', 'Brian Tracy', 'Eat That Frog!', 'Bắt tay vào đầu việc bạn trì hoãn lâu nhất ngay bây giờ.'],
+  ['Thay đổi bền vững bắt đầu từ những hành vi nhỏ đến mức không thể từ chối.', 'BJ Fogg', 'Tiny Habits', 'Nếu hôm nay quá bận, làm phiên bản rút gọn 5 phút để giữ nhịp.'],
+  ['Trí tuệ không chỉ là khả năng suy nghĩ và học hỏi, mà còn là khả năng suy xét lại.', 'Adam Grant', 'Think Again', 'Rà soát 1 giả định cũ trong kế hoạch tuần này và điều chỉnh.'],
+  ['Bạn không thể gọi một thứ là xao nhãng trừ khi bạn biết rõ nó kéo bạn khỏi điều gì.', 'Nir Eyal', 'Indistractable', 'Gắn khung giờ rõ ràng cho từng việc thay vì để lịch trống.'],
+  ['Kỷ luật thực thi nằm ở bảng điểm trung thực bạn tự nhìn vào mỗi cuối ngày.', 'Chris McChesney', 'The 4 Disciplines of Execution', 'Dành 3 phút tối nay chốt bảng Tổng kết cuối ngày.'],
+  ['Hãy giỏi đến mức không ai có thể phớt lờ năng lực của bạn.', 'Cal Newport', "So Good They Can't Ignore You", 'Tập trung rèn 1 kỹ năng lõi thay vì chạy theo tin tức ngắn hạn.'],
+  ['Mỗi ngày ghi lại một bước tiến nhỏ giúp bạn thấy rõ quãng đường đã đi.', 'Austin Kleon', 'Show Your Work!', 'Viết 3 dòng nhật ký tiến độ vào mục Ghi chú trước khi nghỉ.'],
+  ['Gió dập tắt ngọn nến nhưng lại thổi bùng ngọn lửa lớn.', 'Nassim Nicholas Taleb', 'Antifragile', 'Biến sự cố phát sinh hôm nay thành quy tắc phòng ngừa cho ngày mai.'],
+  ['Chấp nhận rằng thời gian hữu hạn là cách duy nhất để sống trọn vẹn với việc đáng làm.', 'Oliver Burkeman', 'Four Thousand Weeks', 'Chọn làm xong 1 việc có ý nghĩa thay vì cố ôm đồm cả danh sách.'],
+  ['Chất lượng sự chú ý quyết định chất lượng kết quả bạn tạo ra.', 'Chris Bailey', 'Hyperfocus', 'Đóng mọi tab thừa trên trình duyệt trước khi bấm nút Focus.'],
+  ['Bảo vệ sự tập trung là bảo vệ quyền làm chủ tương lai của chính bạn.', 'Johann Hari', 'Stolen Focus', 'Tạo một khoảng lặng 30 phút không mạng xã hội trong ngày.'],
+  ['Chơi những trò chơi dài hạn với những người đáng tin cậy và lặp lại mỗi ngày.', 'Eric Jorgenson', 'The Almanack of Naval Ravikant', 'Kiểm tra tiến độ mục tiêu dài hạn và nối thêm 1 nhiệm vụ cụ thể.'],
+];
+
+export function pickDailyFallbackQuote(localDate: string, userId = ''): DailyQuoteRecord {
+  const [y, m, d] = localDate.split('-').map(Number);
+  const utcDay =
+    Number.isFinite(y) && Number.isFinite(m) && Number.isFinite(d)
+      ? Math.floor(Date.UTC(y, m - 1, d) / 86_400_000)
+      : Math.floor(Date.now() / 86_400_000);
+  const idx = ((utcDay % CURATED_DAILY_QUOTES.length) + CURATED_DAILY_QUOTES.length) % CURATED_DAILY_QUOTES.length;
+  const [quoteText, author, book, takeaway] = CURATED_DAILY_QUOTES[idx];
+  return {
+    id: `local-${localDate}`,
+    user_id: userId,
+    quote_date: localDate,
+    quote_text: quoteText,
+    author,
+    book_or_source: book,
+    source_url: null,
+    practical_takeaway: takeaway,
+    created_at: `${localDate}T00:00:00+07:00`,
+  };
+}
+
 export async function getOrSyncDailyQuote(
   userId: string,
   localDate: string,
-): Promise<DailyQuoteRecord | null> {
+): Promise<DailyQuoteRecord> {
   const client = requireClient();
   const { data: existing } = await client
     .from('daily_quotes')
@@ -162,7 +219,7 @@ export async function getOrSyncDailyQuote(
   });
 
   const quote = (data as { quote?: DailyQuoteRecord } | null)?.quote;
-  return quote ?? null;
+  return quote ?? pickDailyFallbackQuote(localDate, userId);
 }
 
 export function isSafeHttpUrl(url: string): boolean {

@@ -24,6 +24,69 @@ const FALLBACK_QUOTES = [
     source_url: null,
     practical_takeaway: 'Khi gặp việc ngại làm, tách nhỏ thành một phiên Focus 25 phút và bắt đầu ngay.',
   },
+  {
+    quote_text: 'Khả năng làm việc sâu đang trở nên hiếm hoi và ngày càng có giá trị.',
+    author: 'Cal Newport',
+    book_or_source: 'Deep Work',
+    source_url: null,
+    practical_takeaway: 'Tắt mọi thông báo trong 45 phút cho nhiệm vụ ưu tiên cao nhất.',
+  },
+  {
+    quote_text: 'Nếu bạn không tự ưu tiên cuộc đời mình, người khác sẽ làm điều đó thay bạn.',
+    author: 'Greg McKeown',
+    book_or_source: 'Essentialism',
+    source_url: null,
+    practical_takeaway: 'Loại bỏ 1 việc không thật sự quan trọng khỏi lịch hôm nay.',
+  },
+  {
+    quote_text: 'Nghiệp dư ngồi chờ cảm hứng; người chuyên nghiệp cứ đứng dậy và làm việc.',
+    author: 'Steven Pressfield',
+    book_or_source: 'The War of Art',
+    source_url: null,
+    practical_takeaway: 'Bấm đồng hồ Focus ngay lập tức mà không chờ tâm trạng hoàn hảo.',
+  },
+  {
+    quote_text: 'Sự giàu có là những gì bạn không nhìn thấy: phần thu nhập chưa bị tiêu đi.',
+    author: 'Morgan Housel',
+    book_or_source: 'The Psychology of Money',
+    source_url: null,
+    practical_takeaway: 'Rà soát các khoản chi hôm nay và giữ vững hạn mức ngân sách.',
+  },
+  {
+    quote_text: 'Chúng ta chịu khổ trong tưởng tượng nhiều hơn trong thực tế.',
+    author: 'Seneca',
+    book_or_source: 'Letters from a Stoic',
+    source_url: null,
+    practical_takeaway: 'Ngừng lo lắng vòng vo và hoàn thành bước đầu tiên trong 10 phút.',
+  },
+  {
+    quote_text: 'Những lựa chọn nhỏ, thông minh và lặp lại đều đặn tạo ra kết quả khổng lồ.',
+    author: 'Darren Hardy',
+    book_or_source: 'The Compound Effect',
+    source_url: null,
+    practical_takeaway: 'Giữ trọn chuỗi thói quen hôm nay không bỏ lỡ ngày nào.',
+  },
+  {
+    quote_text: 'Thay đổi bền vững bắt đầu từ những hành vi nhỏ đến mức không thể từ chối.',
+    author: 'BJ Fogg',
+    book_or_source: 'Tiny Habits',
+    source_url: null,
+    practical_takeaway: 'Nếu hôm nay quá bận, làm phiên bản tối thiểu 5 phút để giữ nhịp.',
+  },
+  {
+    quote_text: 'Bạn không thể gọi một thứ là xao nhãng trừ khi bạn biết rõ nó kéo bạn khỏi điều gì.',
+    author: 'Nir Eyal',
+    book_or_source: 'Indistractable',
+    source_url: null,
+    practical_takeaway: 'Gắn giờ cụ thể cho từng nhiệm vụ thay vì để lịch bỏ ngỏ.',
+  },
+  {
+    quote_text: 'Chấp nhận thời gian hữu hạn là cách duy nhất để sống trọn vẹn với việc đáng làm.',
+    author: 'Oliver Burkeman',
+    book_or_source: 'Four Thousand Weeks',
+    source_url: null,
+    practical_takeaway: 'Hoàn tất trọn vẹn 1 việc giá trị cao thay vì ôm đồm quá nhiều.',
+  },
 ];
 
 const QUOTE_PROMPT = [
@@ -65,11 +128,48 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ quote: existing, cached: true });
     }
 
-    let selected = FALLBACK_QUOTES[Number(localDate.slice(-2)) % FALLBACK_QUOTES.length];
+    const { data: recentRows } = await supabase
+      .from('daily_quotes')
+      .select('quote_text, author, book_or_source')
+      .eq('user_id', userData.user.id)
+      .order('quote_date', { ascending: false })
+      .limit(30);
+
+    const recentAuthors = new Set(
+      (recentRows ?? []).map((r) => String(r.author ?? '').trim().toLowerCase()),
+    );
+    const recentTexts = new Set(
+      (recentRows ?? []).map((r) => String(r.quote_text ?? '').trim().toLowerCase()),
+    );
+
+    const [y, m, d] = localDate.split('-').map(Number);
+    const utcDay = Math.floor(Date.UTC(y, m - 1, d) / 86_400_000);
+    const orderedFallbacks = FALLBACK_QUOTES.map(
+      (_, i) => FALLBACK_QUOTES[(utcDay + i) % FALLBACK_QUOTES.length],
+    );
+    let selected =
+      orderedFallbacks.find(
+        (q) =>
+          !recentTexts.has(q.quote_text.trim().toLowerCase()) &&
+          !recentAuthors.has(q.author.trim().toLowerCase()),
+      ) ?? orderedFallbacks[0];
+
+    const avoidList = (recentRows ?? [])
+      .slice(0, 15)
+      .map((r) => `${r.author} (${r.book_or_source})`)
+      .filter(Boolean)
+      .join(', ');
 
     try {
       const res = await callGemini({
-        prompt: `Ngày ${localDate}: ${QUOTE_PROMPT}`,
+        prompt: [
+          `Ngày ${localDate}: ${QUOTE_PROMPT}`,
+          avoidList
+            ? `QUAN TRỌNG: KHÔNG ĐƯỢC lặp lại các tác giả/sách đã dùng gần đây: ${avoidList}.`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n'),
         systemInstruction: 'Chỉ trả về JSON hợp lệ bằng tiếng Việt kèm đúng tác giả và tên sách gốc.',
         useWebSearch: true,
       });
@@ -81,20 +181,29 @@ Deno.serve(async (req: Request) => {
           typeof parsed.author === 'string' &&
           typeof parsed.book_or_source === 'string'
         ) {
-          selected = {
-            quote_text: parsed.quote_text.trim(),
-            author: parsed.author.trim(),
-            book_or_source: parsed.book_or_source.trim(),
-            source_url: res.citations[0]?.url ?? null,
-            practical_takeaway:
-              typeof parsed.practical_takeaway === 'string'
-                ? parsed.practical_takeaway.trim()
-                : '',
-          };
+          const nextText = parsed.quote_text.trim();
+          const nextAuthor = parsed.author.trim();
+          if (
+            nextText &&
+            nextAuthor &&
+            !recentTexts.has(nextText.toLowerCase()) &&
+            !recentAuthors.has(nextAuthor.toLowerCase())
+          ) {
+            selected = {
+              quote_text: nextText,
+              author: nextAuthor,
+              book_or_source: parsed.book_or_source.trim(),
+              source_url: res.citations[0]?.url ?? null,
+              practical_takeaway:
+                typeof parsed.practical_takeaway === 'string'
+                  ? parsed.practical_takeaway.trim()
+                  : '',
+            };
+          }
         }
       }
     } catch {
-      // Fall back safely to curated verified book quotes if API quota/key is unavailable
+      // Fall back safely to non-repeating curated verified book quotes if API quota/key is unavailable
     }
 
     const { data: saved, error: insertErr } = await supabase

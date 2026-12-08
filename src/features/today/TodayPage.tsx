@@ -230,6 +230,7 @@ export function TodayPage() {
 
         <TodaySidebarColumn
           quote={quoteQuery.data ?? null}
+          todayKey={todayKey}
           focusTotal={focusTotal}
           bestCurrentStreak={bestCurrentStreak}
           backlogCount={backlogQuery.data?.length ?? 0}
