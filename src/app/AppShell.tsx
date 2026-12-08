@@ -1,24 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3,
-  BookOpen,
-  CalendarClock,
-  CheckCircle2,
-  Compass,
-  Flame,
-  LogOut,
-  Menu,
-  Moon,
-  Settings,
-  Sparkles,
-  Sun,
-  Timer,
-  Wallet,
-  X,
+  BarChart3, BookOpen, CalendarClock, CheckCircle2, Compass, Flame, HelpCircle,
+  LogOut, Menu, Moon, Settings, Sparkles, Sun, Timer, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { APP_MODULES } from './modules';
-import type { ModuleKey } from '../lib/types';
+import type { ModuleDefinition, ModuleKey } from '../lib/types';
 import { DEFAULT_TIMEZONE } from '../lib/timezone';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useAuth } from '../features/auth/AuthContext';
@@ -31,28 +18,15 @@ const SIDEBAR_GROUPS: { label: string; keys: ModuleKey[] }[] = [
   { label: 'AI & Đối soát', keys: ['ai', 'review', 'settings'] },
 ];
 
+const MODULE_ICONS: Record<ModuleKey, LucideIcon> = {
+  today: CheckCircle2, schedule: CalendarClock, focus: Timer,
+  finance: Wallet, habits: Flame, notes: BookOpen,
+  ai: Sparkles, review: BarChart3, settings: Settings,
+};
+
 function ModuleIcon({ moduleKey, className }: { moduleKey: ModuleKey; className?: string }) {
-  const props = { className: className ?? 'h-4 w-4 shrink-0', 'aria-hidden': true as const };
-  switch (moduleKey) {
-    case 'today':
-      return <CheckCircle2 {...props} />;
-    case 'schedule':
-      return <CalendarClock {...props} />;
-    case 'focus':
-      return <Timer {...props} />;
-    case 'finance':
-      return <Wallet {...props} />;
-    case 'habits':
-      return <Flame {...props} />;
-    case 'notes':
-      return <BookOpen {...props} />;
-    case 'ai':
-      return <Sparkles {...props} />;
-    case 'review':
-      return <BarChart3 {...props} />;
-    case 'settings':
-      return <Settings {...props} />;
-  }
+  const Icon = MODULE_ICONS[moduleKey];
+  return <Icon className={className ?? 'h-4 w-4 shrink-0'} aria-hidden="true" />;
 }
 
 function getInitialDarkMode(): boolean {
@@ -63,10 +37,53 @@ function getInitialDarkMode(): boolean {
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
+function ModuleGuideBanner({
+  mod, isCurrentPath, onOpen, onClose,
+}: { mod: ModuleDefinition; isCurrentPath: boolean; onOpen: () => void; onClose: () => void }) {
+  return (
+    <aside aria-label={`Ghi chú hướng dẫn ${mod.label}`} className="glass-panel animate-fade-up mb-5 rounded-2xl border-amber-400/50 p-4 dark:border-amber-400/30">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300">
+            <ModuleIcon moduleKey={mod.key} className="h-4 w-4" />
+          </span>
+          <div>
+            <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">Ghi chú hướng dẫn: {mod.label}</p>
+            <p className="text-[11px] text-slate-600 dark:text-slate-300">{mod.guide.purpose}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5">
+          {!isCurrentPath && (
+            <button type="button" onClick={onOpen} className="rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950">
+              Mở mục này
+            </button>
+          )}
+          <button type="button" onClick={onClose} aria-label="Đóng ghi chú hướng dẫn" className="rounded-lg p-1 text-slate-400 hover:bg-stone-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200">
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      <ol className="mt-3 grid grid-cols-1 gap-2 text-xs text-slate-700 sm:grid-cols-3 dark:text-slate-300">
+        {mod.guide.steps.map((step, idx) => (
+          <li key={step} className="rounded-xl border border-stone-200/80 bg-white/60 px-3 py-2 dark:border-slate-800 dark:bg-slate-950/50">
+            <span className="font-semibold text-amber-700 dark:text-amber-300">Bước {idx + 1}: </span>
+            {step}
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2.5 text-[11px] text-slate-600 dark:text-slate-400">
+        <strong className="text-amber-700 dark:text-amber-300">Mẹo:</strong> {mod.guide.tip}
+      </p>
+    </aside>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, signOut } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [guideKey, setGuideKey] = useState<ModuleKey | null>(null);
   const [darkMode, setDarkMode] = useState<boolean>(getInitialDarkMode);
 
   useEffect(() => {
@@ -74,38 +91,28 @@ export function AppShell({ children }: { children: ReactNode }) {
     window.localStorage.setItem('kychu-theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
 
-  const activeModule =
-    APP_MODULES.find((item) => item.path === location.pathname) ?? APP_MODULES[0];
+  const activeModule = APP_MODULES.find((item) => item.path === location.pathname) ?? APP_MODULES[0];
   const primaryMobileModules = APP_MODULES.filter((item) => item.primaryMobile);
   const secondaryMobileModules = APP_MODULES.filter((item) => !item.primaryMobile);
   const moduleByKey = new Map(APP_MODULES.map((m) => [m.key, m]));
+  const activeGuideMod = guideKey ? moduleByKey.get(guideKey) ?? null : null;
+  const toggleGuide = (key: ModuleKey) => setGuideKey((prev) => (prev === key ? null : key));
 
   const todayDisplay = new Intl.DateTimeFormat('vi-VN', {
-    timeZone: DEFAULT_TIMEZONE,
-    weekday: 'short',
-    day: '2-digit',
-    month: '2-digit',
+    timeZone: DEFAULT_TIMEZONE, weekday: 'short', day: '2-digit', month: '2-digit',
   }).format(new Date());
 
   return (
     <FocusProvider>
       <div className="bg-cockpit-grid flex min-h-screen bg-[#F6F5F0] text-slate-900 dark:bg-[#090D16] dark:text-slate-100">
-        {/* Desktop Sidebar */}
-        <aside
-          aria-label="Điều hướng chính"
-          className="glass-bar hidden w-64 shrink-0 flex-col border-r border-stone-200/80 md:flex dark:border-slate-800/80"
-        >
-          <div className="border-b border-stone-200/80 px-5 py-4 dark:border-slate-800/80">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-amber-300 dark:bg-amber-400/15 dark:text-amber-300">
-                <Compass className="h-4 w-4" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-semibold tracking-tight">Ky Chu OS</p>
-                <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                  {user?.email ?? 'Tài khoản cá nhân'}
-                </p>
-              </div>
+        <aside aria-label="Điều hướng chính" className="glass-bar hidden w-68 shrink-0 flex-col border-r border-stone-200/80 md:flex dark:border-slate-800/80">
+          <div className="flex items-center gap-2.5 border-b border-stone-200/80 px-5 py-4 dark:border-slate-800/80">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-amber-300 dark:bg-amber-400/15">
+              <Compass className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold tracking-tight">Ky Chu OS</p>
+              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{user?.email ?? 'Tài khoản cá nhân'}</p>
             </div>
           </div>
 
@@ -119,22 +126,38 @@ export function AppShell({ children }: { children: ReactNode }) {
                   {group.keys.map((key) => {
                     const mod = moduleByKey.get(key);
                     if (!mod) return null;
+                    const guideActive = guideKey === mod.key;
                     return (
-                      <NavLink
-                        key={mod.key}
-                        to={mod.path}
-                        end={mod.path === '/'}
-                        className={({ isActive }) =>
-                          `flex items-center gap-3 rounded-lg border px-3 py-2 text-xs font-medium transition ${
-                            isActive
-                              ? 'border-amber-500/30 bg-amber-500/12 text-amber-900 dark:border-amber-400/25 dark:bg-amber-400/12 dark:text-amber-200'
-                              : 'border-transparent text-slate-600 hover:bg-stone-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
-                          }`
-                        }
-                      >
-                        <ModuleIcon moduleKey={mod.key} />
-                        <span>{mod.label}</span>
-                      </NavLink>
+                      <div key={mod.key} className="flex items-center gap-1">
+                        <NavLink
+                          to={mod.path}
+                          end={mod.path === '/'}
+                          className={({ isActive }) =>
+                            `flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition ${
+                              isActive
+                                ? 'border-amber-500/30 bg-amber-500/12 text-amber-900 dark:border-amber-400/25 dark:bg-amber-400/12 dark:text-amber-200'
+                                : 'border-transparent text-slate-600 hover:bg-stone-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
+                            }`
+                          }
+                        >
+                          <ModuleIcon moduleKey={mod.key} />
+                          <span className="truncate">{mod.label}</span>
+                        </NavLink>
+                        <button
+                          type="button"
+                          onClick={() => toggleGuide(mod.key)}
+                          aria-label={`Ghi chú hướng dẫn ${mod.label}`}
+                          aria-pressed={guideActive}
+                          title={`Ghi chú hướng dẫn ${mod.label}`}
+                          className={`shrink-0 rounded-lg p-1.5 transition ${
+                            guideActive
+                              ? 'bg-amber-500/20 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300'
+                              : 'text-slate-400 hover:bg-stone-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -143,37 +166,37 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="flex items-center justify-between border-t border-stone-200/80 px-3 py-3 dark:border-slate-800/80">
-            <button
-              type="button"
-              onClick={() => setDarkMode((prev) => !prev)}
-              aria-label="Chuyển giao diện sáng tối"
-              className="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
+            <button type="button" onClick={() => setDarkMode((prev) => !prev)} aria-label="Chuyển giao diện sáng tối" className="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
               {darkMode ? <Sun className="h-4 w-4 text-amber-300" /> : <Moon className="h-4 w-4" />}
               <span>{darkMode ? 'Sáng' : 'Tối'}</span>
             </button>
-
-            <button
-              type="button"
-              onClick={() => void signOut()}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
+            <button type="button" onClick={() => void signOut()} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
               <LogOut className="h-4 w-4" aria-hidden="true" />
               <span>Đăng xuất</span>
             </button>
           </div>
         </aside>
 
-        {/* Main Content */}
         <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
-          <header className="glass-bar sticky top-0 z-20 flex items-center justify-between border-b border-stone-200/80 px-4 py-3 md:px-6 dark:border-slate-800/80">
+          <header className="glass-bar sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-stone-200/80 px-4 py-3 md:px-6 dark:border-slate-800/80">
             <div className="min-w-0">
-              <h1 className="truncate text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100">
-                {activeModule.label}
-              </h1>
-              <p className="hidden truncate text-xs text-slate-500 sm:block dark:text-slate-400">
-                {activeModule.summary}
-              </p>
+              <div className="flex items-center gap-2">
+                <h1 className="truncate text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100">{activeModule.label}</h1>
+                <button
+                  type="button"
+                  onClick={() => toggleGuide(activeModule.key)}
+                  aria-expanded={guideKey === activeModule.key}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition ${
+                    guideKey === activeModule.key
+                      ? 'border-amber-500/50 bg-amber-500/15 text-amber-800 dark:border-amber-400/40 dark:text-amber-300'
+                      : 'border-stone-200 bg-white/70 text-slate-500 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-400 dark:hover:text-slate-100'
+                  }`}
+                >
+                  <HelpCircle className="h-3 w-3" aria-hidden="true" />
+                  <span>Hướng dẫn</span>
+                </button>
+              </div>
+              <p className="hidden truncate text-xs text-slate-500 sm:block dark:text-slate-400">{activeModule.summary}</p>
             </div>
 
             <div className="flex items-center gap-2">
@@ -181,22 +204,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                 <span>{todayDisplay}</span>
               </span>
-
               <div className="flex items-center gap-1 md:hidden">
-                <button
-                  type="button"
-                  onClick={() => setDarkMode((prev) => !prev)}
-                  aria-label="Chuyển giao diện sáng tối"
-                  className="rounded-lg p-2 text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                >
+                <button type="button" onClick={() => setDarkMode((prev) => !prev)} aria-label="Chuyển giao diện sáng tối" className="rounded-lg p-2 text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
                   {darkMode ? <Sun className="h-4 w-4 text-amber-300" /> : <Moon className="h-4 w-4" />}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void signOut()}
-                  aria-label="Đăng xuất"
-                  className="rounded-lg p-2 text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800"
-                >
+                <button type="button" onClick={() => void signOut()} aria-label="Đăng xuất" className="rounded-lg p-2 text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
                   <LogOut className="h-4 w-4" />
                 </button>
               </div>
@@ -206,15 +218,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           <ActiveFocusBar />
 
           <main className="animate-fade-up mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">
+            {activeGuideMod && (
+              <ModuleGuideBanner
+                mod={activeGuideMod}
+                isCurrentPath={activeGuideMod.path === location.pathname}
+                onOpen={() => {
+                  navigate(activeGuideMod.path);
+                  setGuideKey(null);
+                }}
+                onClose={() => setGuideKey(null)}
+              />
+            )}
             <ErrorBoundary key={location.pathname}>{children}</ErrorBoundary>
           </main>
         </div>
 
-        {/* Mobile Bottom Navigation */}
-        <nav
-          aria-label="Điều hướng di động"
-          className="glass-bar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-stone-200/80 md:hidden dark:border-slate-800/80"
-        >
+        <nav aria-label="Điều hướng di động" className="glass-bar fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t border-stone-200/80 md:hidden dark:border-slate-800/80">
           {primaryMobileModules.map((mod) => (
             <NavLink
               key={mod.key}
@@ -223,9 +242,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={() => setDrawerOpen(false)}
               className={({ isActive }) =>
                 `flex flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium ${
-                  isActive
-                    ? 'text-amber-700 dark:text-amber-300'
-                    : 'text-slate-500 dark:text-slate-400'
+                  isActive ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'
                 }`
               }
             >
@@ -233,48 +250,47 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>{mod.shortLabel}</span>
             </NavLink>
           ))}
-
-          <button
-            type="button"
-            onClick={() => setDrawerOpen((prev) => !prev)}
-            aria-expanded={drawerOpen}
-            className="flex flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium text-slate-500 dark:text-slate-400"
-          >
+          <button type="button" onClick={() => setDrawerOpen((prev) => !prev)} aria-expanded={drawerOpen} className="flex flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
             {drawerOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             <span>Thêm</span>
           </button>
         </nav>
 
-        {/* Mobile Secondary Sheet */}
         {drawerOpen && (
-          <div
-            className="fixed inset-0 z-20 flex items-end bg-slate-950/50 md:hidden"
-            onClick={() => setDrawerOpen(false)}
-          >
-            <div
-              className="mb-14 w-full rounded-t-2xl border-t border-stone-200 bg-white p-4 shadow-lg dark:border-slate-800 dark:bg-[#0E1422]"
-              onClick={(e) => e.stopPropagation()}
-            >
+          <div className="fixed inset-0 z-40 flex items-end bg-slate-950/50 md:hidden" onClick={() => setDrawerOpen(false)}>
+            <div className="mb-14 w-full rounded-t-2xl border-t border-stone-200 bg-white p-4 shadow-lg dark:border-slate-800 dark:bg-[#0E1422]" onClick={(e) => e.stopPropagation()}>
               <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Các phân hệ khác
+                Các phân hệ khác (bấm ? để xem ghi chú hướng dẫn)
               </p>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {secondaryMobileModules.map((mod) => (
-                  <NavLink
-                    key={mod.key}
-                    to={mod.path}
-                    onClick={() => setDrawerOpen(false)}
-                    className={({ isActive }) =>
-                      `flex items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-medium ${
-                        isActive
-                          ? 'border-amber-500/40 bg-amber-500/12 text-amber-900 dark:border-amber-400/30 dark:text-amber-200'
-                          : 'border-stone-200 bg-stone-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200'
-                      }`
-                    }
-                  >
-                    <ModuleIcon moduleKey={mod.key} className="h-4 w-4" />
-                    <span>{mod.shortLabel}</span>
-                  </NavLink>
+                  <div key={mod.key} className="flex items-center gap-1.5">
+                    <NavLink
+                      to={mod.path}
+                      onClick={() => setDrawerOpen(false)}
+                      className={({ isActive }) =>
+                        `flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-medium ${
+                          isActive
+                            ? 'border-amber-500/40 bg-amber-500/12 text-amber-900 dark:border-amber-400/30 dark:text-amber-200'
+                            : 'border-stone-200 bg-stone-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200'
+                        }`
+                      }
+                    >
+                      <ModuleIcon moduleKey={mod.key} className="h-4 w-4" />
+                      <span className="truncate">{mod.label}</span>
+                    </NavLink>
+                    <button
+                      type="button"
+                      aria-label={`Ghi chú hướng dẫn ${mod.label}`}
+                      onClick={() => {
+                        setGuideKey(mod.key);
+                        setDrawerOpen(false);
+                      }}
+                      className="rounded-xl border border-stone-200 p-2.5 text-slate-500 hover:text-amber-600 dark:border-slate-800 dark:text-slate-400 dark:hover:text-amber-300"
+                    >
+                      <HelpCircle className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
                 ))}
               </div>
             </div>

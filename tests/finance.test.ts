@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   computeBudgetProgress,
+  formatAmountInput,
   formatCurrency,
+  parseAmountInput,
   summarizeCashflow,
 } from '../src/lib/finance';
 
@@ -53,5 +55,13 @@ describe('finance helpers', () => {
   it('formats VND and handles fallback currency codes safely', () => {
     expect(formatCurrency(125_000, 'VND')).toContain('125.000');
     expect(formatCurrency(100, 'INVALID_CODE')).toContain('100');
+  });
+
+  it('formats and parses grouped VND input numbers cleanly', () => {
+    expect(formatAmountInput('2000000')).toBe('2.000.000');
+    expect(formatAmountInput(500_000)).toBe('500.000');
+    expect(formatAmountInput('')).toBe('');
+    expect(parseAmountInput('2.000.000 đ')).toBe(2_000_000);
+    expect(parseAmountInput('')).toBe(0);
   });
 });

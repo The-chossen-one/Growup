@@ -15,6 +15,25 @@ export interface BudgetProgressItem {
   isExceeded: boolean;
 }
 
+export function parseAmountInput(raw: string): number {
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return 0;
+  const parsed = Number(digits);
+  return Number.isSafeInteger(parsed) ? parsed : 0;
+}
+
+export function formatAmountInput(raw: string | number): string {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw <= 0) return raw === 0 ? '0' : '';
+    return Math.round(raw).toLocaleString('vi-VN');
+  }
+  const digits = raw.replace(/\D/g, '');
+  if (!digits) return '';
+  const parsed = Number(digits);
+  if (!Number.isSafeInteger(parsed)) return '';
+  return parsed.toLocaleString('vi-VN');
+}
+
 export function formatCurrency(amount: number, currency: string = 'VND'): string {
   const safe = Number.isFinite(amount) ? amount : 0;
   const normalizedCurrency = currency.trim().toUpperCase() || 'VND';

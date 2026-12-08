@@ -5,7 +5,16 @@ import type {
   TransactionKind,
   WalletRecord,
 } from '../../lib/domainTypes';
+import { formatAmountInput, parseAmountInput } from '../../lib/finance';
 import type { CreateTransactionInput } from './financeService';
+
+const QUICK_AMOUNTS = [
+  { label: '30K', value: 30_000 },
+  { label: '50K', value: 50_000 },
+  { label: '100K', value: 100_000 },
+  { label: '200K', value: 200_000 },
+  { label: '500K', value: 500_000 },
+];
 
 interface FinanceQuickAddProps {
   wallets: WalletRecord[];
@@ -18,7 +27,7 @@ export function FinanceQuickAdd({ wallets, categories, busy, onAdd }: FinanceQui
   const [kind, setKind] = useState<TransactionKind>('expense');
   const [walletId, setWalletId] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  const [amount, setAmount] = useState('');
+  const [amountText, setAmountText] = useState('');
   const [note, setNote] = useState('');
 
   const filteredCategories = categories.filter((c) => c.kind === kind);
@@ -27,10 +36,11 @@ export function FinanceQuickAdd({ wallets, categories, busy, onAdd }: FinanceQui
     filteredCategories.some((c) => c.id === categoryId)
       ? categoryId
       : filteredCategories[0]?.id || '';
+  const numericAmount = parseAmountInput(amountText);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const numericAmount = Number(amount);
+    if (numericAmount <= 0) return;
     const ok = await onAdd({
       wallet_id: effectiveWalletId,
       category_id: effectiveCategoryId || null,
@@ -39,7 +49,7 @@ export function FinanceQuickAdd({ wallets, categories, busy, onAdd }: FinanceQui
       note,
     });
     if (ok) {
-      setAmount('');
+      setAmountText('');
       setNote('');
     }
   };
@@ -81,17 +91,21 @@ export function FinanceQuickAdd({ wallets, categories, busy, onAdd }: FinanceQui
           <label htmlFor="tx-amount" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
             Số tiền (VND)
           </label>
-          <input
-            id="tx-amount"
-            type="number"
-            min={1}
-            step="any"
-            required
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            placeholder="50000"
-            className="num-tabular w-full rounded-xl border border-stone-300 bg-white/80 px-3 py-2 text-sm outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950/80"
-          />
+          <div className="relative">
+            <input
+              id="tx-amount"
+              type="text"
+              inputMode="numeric"
+              required
+              value={amountText}
+              onChange={(e) => setAmountText(formatAmountInput(e.target.value))}
+              placeholder="50.000"
+              className="num-tabular w-full rounded-xl border border-stone-300 bg-white/85 py-2 pr-8 pl-3 text-sm font-semibold outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950/85"
+            />
+            <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs font-semibold text-slate-400">
+              đ
+            </span>
+          </div>
         </div>
 
         <div className="md:col-span-3">
@@ -153,11 +167,25 @@ export function FinanceQuickAdd({ wallets, categories, busy, onAdd }: FinanceQui
         </div>
       </div>
 
-      <div className="mt-4">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-slate-500">Mốc nhanh:</span>
+          {QUICK_AMOUNTS.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              onClick={() => setAmountText(formatAmountInput(item.value))}
+              className="num-tabular rounded-lg border border-stone-200 bg-stone-50/70 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:border-stone-300 hover:bg-stone-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
         <button
           type="submit"
-          disabled={busy || !wallets.length}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-medium text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+          disabled={busy || !wallets.length || numericAmount <= 0}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
         >
           <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Lưu giao dịch</span>

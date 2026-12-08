@@ -21,6 +21,12 @@ export type ModuleKey =
   | 'review'
   | 'settings';
 
+export interface ModuleGuide {
+  purpose: string;
+  steps: string[];
+  tip: string;
+}
+
 export interface ModuleDefinition {
   key: ModuleKey;
   path: string;
@@ -28,6 +34,7 @@ export interface ModuleDefinition {
   shortLabel: string;
   phase: string;
   summary: string;
+  guide: ModuleGuide;
   primaryMobile?: boolean;
 }
 

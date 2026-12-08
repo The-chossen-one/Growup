@@ -8,6 +8,15 @@ export const APP_MODULES: ModuleDefinition[] = [
     shortLabel: 'Hôm nay',
     phase: 'Giai đoạn 1 - 4',
     summary: 'Trích dẫn sách thực dụng, chuỗi Streak hiện tại, lịch theo giờ và lối tắt vào phiên tập trung.',
+    guide: {
+      purpose: 'Bảng điều khiển trung tâm giúp bạn nắm toàn bộ việc ưu tiên, trích dẫn ngày và tiến độ ngay khi mở app.',
+      steps: [
+        'Xem vòng tiến độ và việc ưu tiên cao nhất (P1) ở đầu trang.',
+        'Bấm nút Focus ngay trên nhiệm vụ để bắt đầu tính giờ tập trung thực tế.',
+        'Đọc trích dẫn ngày kèm hành động cụ thể và chuyển sang Tổng kết vào cuối ngày.',
+      ],
+      tip: 'Mỗi sáng chỉ cần xử lý xong việc P1 đầu tiên trước khi mở mạng xã hội.',
+    },
     primaryMobile: true,
   },
   {
@@ -16,7 +25,16 @@ export const APP_MODULES: ModuleDefinition[] = [
     label: 'Lịch & Nhiệm vụ',
     shortLabel: 'Lịch',
     phase: 'Giai đoạn 1',
-    summary: 'Backlog công việc, timeline theo ngày/tuần và nút AI tự động sắp xếp lịch tránh chồng chéo.',
+    summary: 'Lịch nguyên tháng, backlog công việc và nút tự động sắp xếp lịch tránh chồng chéo.',
+    guide: {
+      purpose: 'Quản lý toàn bộ kế hoạch theo lịch tháng và tự động lấp khung giờ trống thông minh.',
+      steps: [
+        'Bấm trực tiếp vào bất kỳ ngày nào trên quyển lịch tháng để xem hoặc thêm nhiệm vụ.',
+        'Nhập việc mới: chọn ngày cụ thể để vào lịch hoặc để Backlog nếu chưa ấn định giờ.',
+        'Bấm "Tự động xếp lịch ngày này" để hệ thống phân bổ việc ưu tiên vào khung giờ trống.',
+      ],
+      tip: 'Chấm vàng là ngày còn việc chưa xong, chấm xanh là ngày đã hoàn thành 100%.',
+    },
     primaryMobile: true,
   },
   {
@@ -26,6 +44,15 @@ export const APP_MODULES: ModuleDefinition[] = [
     shortLabel: 'Tập trung',
     phase: 'Giai đoạn 1',
     summary: 'Bộ đếm Pomodoro / tùy chỉnh gắn vào nhiệm vụ, đồng bộ thời gian thực giữa điện thoại và desktop.',
+    guide: {
+      purpose: 'Đo thời gian làm việc thực chất và đồng bộ đồng hồ từng giây giữa mọi thiết bị.',
+      steps: [
+        'Chọn đúng 1 nhiệm vụ đang làm và chọn mốc 25, 45, 60 phút hoặc tự nhập phút.',
+        'Bấm "Bắt đầu tập trung" — thanh đếm ngược sẽ tự đồng bộ trên điện thoại và máy tính.',
+        'Xong phiên bấm "Hoàn tất" để cộng phút thực tế; nếu hủy giữa chừng hãy chọn rõ lý do.',
+      ],
+      tip: 'Tích chọn "Đánh dấu hoàn thành luôn nhiệm vụ" khi bạn chắc chắn làm dứt điểm trong phiên này.',
+    },
   },
   {
     key: 'finance',
@@ -34,6 +61,15 @@ export const APP_MODULES: ModuleDefinition[] = [
     shortLabel: 'Chi tiêu',
     phase: 'Giai đoạn 2',
     summary: 'Ví tiền, ghi nhận thu/chi nhanh 2 chạm, ngân sách tháng và tự động cập nhật số dư an toàn.',
+    guide: {
+      purpose: 'Kiểm soát dòng tiền thu/chi, số dư từng ví và cảnh báo ngay khi vượt hạn mức tháng.',
+      steps: [
+        'Tạo ít nhất 1 ví tiền (Tiền mặt/Ngân hàng) và bấm "Tạo bộ hạng mục mẫu" nếu chưa có.',
+        'Ở ô Ghi nhận nhanh: chọn Chi tiêu hoặc Thu nhập, chọn nhanh mốc tiền rồi bấm Lưu.',
+        'Đặt hạn mức tháng cho từng hạng mục chi (Ăn uống, Di chuyển...) để theo dõi thanh cảnh báo.',
+      ],
+      tip: 'Bấm trực tiếp vào một dòng hạn mức đã tạo để sửa lại số tiền ngân sách nhanh chóng.',
+    },
     primaryMobile: true,
   },
   {
@@ -43,6 +79,15 @@ export const APP_MODULES: ModuleDefinition[] = [
     shortLabel: 'Thói quen',
     phase: 'Giai đoạn 3',
     summary: 'Theo dõi thói quen theo ngày (UTC+7), chuỗi Streak / Kỷ lục và mục tiêu dài hạn gắn nhiệm vụ.',
+    guide: {
+      purpose: 'Xây dựng tính kỷ luật lặp lại mỗi ngày và bám sát tiến độ các mục tiêu dài hạn.',
+      steps: [
+        'Thêm thói quen hằng ngày (ví dụ: Đọc 20 trang sách, Tập thể dục 30 phút).',
+        'Bấm "Đánh dấu xong" mỗi ngày hoặc bấm trực tiếp vào các ô lưới 21 ngày để cập nhật Streak.',
+        'Tạo mục tiêu dài hạn kèm ngày hạn và đổi trạng thái theo tiến trình thực tế.',
+      ],
+      tip: 'Nếu ngày quá bận, làm phiên bản rút gọn 5 phút để không bị đứt chuỗi Streak.',
+    },
   },
   {
     key: 'notes',
@@ -51,6 +96,15 @@ export const APP_MODULES: ModuleDefinition[] = [
     shortLabel: 'Ghi chú',
     phase: 'Giai đoạn 3',
     summary: 'Khu ghi chú / nhật ký tách riêng có nút AI bóc tách việc và duyệt 1 chạm sang Lịch.',
+    guide: {
+      purpose: 'Lưu nhanh nhật ký, ghi chú học tập, ý tưởng tách biệt hoàn toàn khỏi danh sách việc.',
+      steps: [
+        'Chọn loại (Nhật ký, Ghi chú, Ý tưởng), nhập nội dung, gắn thẻ #tag và bấm Lưu.',
+        'Khi ghi chú có chứa việc cần làm, bấm nút "AI tách việc" ở góc dưới thẻ ghi chú.',
+        'Xem danh sách đầu việc AI đề xuất rồi duyệt 1 chạm sang Lịch hôm nay hoặc Backlog.',
+      ],
+      tip: 'Dùng bộ lọc phía trên để tách nhanh Nhật ký cuối ngày với Ý tưởng dự án.',
+    },
   },
   {
     key: 'ai',
@@ -59,6 +113,15 @@ export const APP_MODULES: ModuleDefinition[] = [
     shortLabel: 'AI',
     phase: 'Giai đoạn 4',
     summary: 'Trợ lý AI có công tắc tra cứu web trực tiếp (Google Search Grounding) và thẻ lịch đẩy 1 chạm.',
+    guide: {
+      purpose: 'Nhờ Gemini Pro thiết kế lịch tập luyện, kế hoạch học tập, tài chính có dẫn nguồn web thực tế.',
+      steps: [
+        'Chọn model AI và bật "Tra cứu Web trực tiếp" khi cần thông tin cập nhật có link nguồn.',
+        'Chọn câu lệnh mẫu có sẵn hoặc nhập rõ mục tiêu, thời gian rảnh và trình độ hiện tại.',
+        'Khi AI trả về thẻ đề xuất đầu việc, bấm đẩy thẳng vào Lịch hôm nay hoặc Backlog.',
+      ],
+      tip: 'Nêu rõ số phút bạn có trong ngày để AI chia khối thời gian sát thực tế nhất.',
+    },
     primaryMobile: true,
   },
   {
@@ -68,6 +131,15 @@ export const APP_MODULES: ModuleDefinition[] = [
     shortLabel: 'Tổng kết',
     phase: 'Giai đoạn 5',
     summary: 'Bảng Hoàn thành / Chưa hoàn thành cuối ngày và bảng số liệu tăng trưởng (tăng/giảm) cuối tháng.',
+    guide: {
+      purpose: 'Đối soát trung thực việc đã làm/chưa làm cuối ngày và đo tăng trưởng tháng này so với tháng trước.',
+      steps: [
+        'Mở tab Tổng kết cuối ngày để xử lý việc còn tồn (bấm Xong hoặc Dời mai).',
+        'Viết 2-3 dòng nguyên nhân trì hoãn rồi bấm "Chốt & Lưu bảng cuối ngày" để ghi nhận Streak ngày.',
+        'Chuyển sang tab Tăng trưởng tháng để so sánh tỷ lệ hoàn thành, giờ tập trung và tiết kiệm ròng.',
+      ],
+      tip: 'Duy trì thói quen chốt bảng 3 phút lúc 21h30 mỗi tối để bảng tăng trưởng tháng chính xác.',
+    },
   },
   {
     key: 'settings',
@@ -76,5 +148,14 @@ export const APP_MODULES: ModuleDefinition[] = [
     shortLabel: 'Cài đặt',
     phase: 'Giai đoạn 0 (Sẵn sàng)',
     summary: 'Múi giờ, giờ làm việc, phiên tập trung mặc định, ngưỡng giữ Streak và model Gemini Pro.',
+    guide: {
+      purpose: 'Cá nhân hóa các thông số lõi cho tự động xếp lịch, tính điểm kỷ luật và trợ lý AI.',
+      steps: [
+        'Chỉnh giờ bắt đầu và kết thúc ngày làm việc để tính năng Tự động xếp lịch bám đúng nhịp sinh học.',
+        'Đặt Ngưỡng giữ Streak ngày (%) (mặc định 70%) và thời lượng Focus chuẩn.',
+        'Chọn model AI mặc định và bấm "Lưu cài đặt" để đồng bộ tài khoản.',
+      ],
+      tip: 'Giữ múi giờ Asia/Ho_Chi_Minh để mốc qua ngày mới và trích dẫn khớp chính xác giờ Việt Nam.',
+    },
   },
 ];
