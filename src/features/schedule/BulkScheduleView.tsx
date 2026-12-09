@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { CalendarRange, CheckSquare, Layers, StickyNote, Target } from 'lucide-react';
 import {
-  buildMonthCalendarCells, getWeekDays, shiftDateByDays, type GoalTier,
+  buildMonthCalendarCells, getWeekDays, groupMonthWeeks, type GoalTier,
 } from '../../lib/calendar';
 import type { TaskCategory } from '../../lib/types';
 import type { BulkTaskPayload } from './schedulePlannerService';
@@ -29,6 +29,7 @@ export function BulkScheduleView({
   monthKey, todayKey, busy, onBulkCreateTasks, onBulkCreateGoals, onBulkSaveNotes,
 }: BulkScheduleViewProps) {
   const monthCells = buildMonthCalendarCells(monthKey).filter((c) => c.inCurrentMonth);
+  const monthWeeks = groupMonthWeeks(monthKey);
   const [selectedDates, setSelectedDates] = useState<string[]>(() =>
     getWeekDays(todayKey).map((d) => d.dateKey),
   );
@@ -53,14 +54,16 @@ export function BulkScheduleView({
     );
   };
 
-  const applyPreset = (preset: 'week' | 'weekdays' | 'weekend' | 'next7' | 'clear') => {
-    const wk = getWeekDays(todayKey);
-    if (preset === 'week') setSelectedDates(wk.map((d) => d.dateKey));
-    else if (preset === 'weekdays') setSelectedDates(wk.slice(0, 5).map((d) => d.dateKey));
-    else if (preset === 'weekend') setSelectedDates(wk.slice(5).map((d) => d.dateKey));
-    else if (preset === 'next7') {
-      setSelectedDates(Array.from({ length: 7 }, (_, i) => shiftDateByDays(todayKey, i)));
-    } else setSelectedDates([]);
+  const toggleWeekDates = (dates: string[]) => {
+    const allSelected = dates.length > 0 && dates.every((d) => selectedSet.has(d));
+    setSelectedDates((prev) => {
+      if (allSelected) {
+        const drop = new Set(dates);
+        return prev.filter((d) => !drop.has(d));
+      }
+      const merged = new Set([...prev, ...dates]);
+      return [...merged].sort();
+    });
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -98,26 +101,42 @@ export function BulkScheduleView({
               <span>Bước 1: Chọn các ngày cần xếp lịch chung ({selectedDates.length} ngày)</span>
             </h2>
             <p className="text-[11px] text-slate-500">
-              Chọn nhanh theo cụm hoặc bấm tích trực tiếp từng ngày trong tháng {monthKey}
+              Chọn nhanh theo Tuần 1–4 hoặc bấm tích trực tiếp từng ngày trong tháng {monthKey}
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {[
-              { id: 'week', label: 'Cả tuần T2–CN' },
-              { id: 'weekdays', label: 'T2 – T6' },
-              { id: 'weekend', label: 'Cuối tuần' },
-              { id: 'next7', label: '7 ngày tới' },
-              { id: 'clear', label: 'Bỏ chọn' },
-            ].map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => applyPreset(p.id as 'week' | 'weekdays' | 'weekend' | 'next7' | 'clear')}
-                className="rounded-lg border border-stone-300 bg-white/75 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-stone-100 dark:border-slate-700 dark:bg-slate-900/75 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                {p.label}
-              </button>
-            ))}
+            {monthWeeks.map((wk) => {
+              const allIn = wk.dates.length > 0 && wk.dates.every((d) => selectedSet.has(d));
+              return (
+                <button
+                  key={wk.weekIndex}
+                  type="button"
+                  aria-pressed={allIn}
+                  onClick={() => toggleWeekDates(wk.dates)}
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
+                    allIn
+                      ? 'border-amber-500 bg-slate-900 text-white dark:border-amber-400 dark:bg-amber-400 dark:text-slate-950'
+                      : 'border-stone-300 bg-white/75 text-slate-700 hover:bg-stone-100 dark:border-slate-700 dark:bg-slate-900/75 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  Tuần {wk.weekIndex}
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setSelectedDates(monthCells.map((c) => c.dateKey))}
+              className="rounded-lg border border-stone-300 bg-white/75 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-stone-100 dark:border-slate-700 dark:bg-slate-900/75 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Cả tháng
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedDates([])}
+              className="rounded-lg border border-stone-300 bg-white/75 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-stone-100 dark:border-slate-700 dark:bg-slate-900/75 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              Bỏ chọn
+            </button>
           </div>
         </div>
 
@@ -180,52 +199,18 @@ export function BulkScheduleView({
 
         {mode === 'task' && (
           <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-12">
-            <input
-              aria-label="Tên nhiệm vụ xếp chung"
-              type="text"
-              required
-              value={taskTitle}
-              onChange={(e) => setTaskTitle(e.target.value)}
-              placeholder="Ví dụ: Tập Calisthenics 45p, Đọc sách 30p..."
-              className="rounded-xl border border-stone-300 bg-white/85 px-3 py-2 text-xs md:col-span-4 dark:border-slate-700 dark:bg-slate-950/85"
-            />
-            <select
-              aria-label="Phân loại nhiệm vụ"
-              value={category}
-              onChange={(e) => setCategory(e.target.value as TaskCategory)}
-              className="rounded-xl border border-stone-300 bg-white/85 px-2.5 py-2 text-xs md:col-span-2 dark:border-slate-700 dark:bg-slate-950/85"
-            >
-              {Object.entries(CATEGORY_LABELS).map(([k, v]) => (
-                <option key={k} value={k}>{v}</option>
-              ))}
+            <input aria-label="Tên nhiệm vụ xếp chung" type="text" required value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} placeholder="Ví dụ: Tập Calisthenics 45p, Đọc sách 30p..." className="rounded-xl border border-stone-300 bg-white/85 px-3 py-2 text-xs md:col-span-4 dark:border-slate-700 dark:bg-slate-950/85" />
+            <select aria-label="Phân loại nhiệm vụ" value={category} onChange={(e) => setCategory(e.target.value as TaskCategory)} className="rounded-xl border border-stone-300 bg-white/85 px-2.5 py-2 text-xs md:col-span-2 dark:border-slate-700 dark:bg-slate-950/85">
+              {Object.entries(CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
-            <select
-              aria-label="Mức ưu tiên nhiệm vụ"
-              value={priority}
-              onChange={(e) => setPriority(Number(e.target.value) as 1 | 2 | 3 | 4)}
-              className="rounded-xl border border-stone-300 bg-white/85 px-2.5 py-2 text-xs md:col-span-2 dark:border-slate-700 dark:bg-slate-950/85"
-            >
+            <select aria-label="Mức ưu tiên nhiệm vụ" value={priority} onChange={(e) => setPriority(Number(e.target.value) as 1 | 2 | 3 | 4)} className="rounded-xl border border-stone-300 bg-white/85 px-2.5 py-2 text-xs md:col-span-2 dark:border-slate-700 dark:bg-slate-950/85">
               <option value={1}>P1 — Ưu tiên</option>
               <option value={2}>P2 — Chính</option>
               <option value={3}>P3 — Phụ</option>
               <option value={4}>P4 — Sau cùng</option>
             </select>
-            <input
-              aria-label="Thời lượng phút"
-              type="number"
-              min={5}
-              max={360}
-              value={estimatedMinutes}
-              onChange={(e) => setEstimatedMinutes(Number(e.target.value))}
-              className="num-tabular rounded-xl border border-stone-300 bg-white/85 px-3 py-2 text-xs md:col-span-2 dark:border-slate-700 dark:bg-slate-950/85"
-            />
-            <input
-              aria-label="Giờ bắt đầu tùy chọn"
-              type="time"
-              value={startTimeHm}
-              onChange={(e) => setStartTimeHm(e.target.value)}
-              className="num-tabular rounded-xl border border-stone-300 bg-white/85 px-2.5 py-2 text-xs md:col-span-2 dark:border-slate-700 dark:bg-slate-950/85"
-            />
+            <input aria-label="Thời lượng phút" type="number" min={5} max={360} value={estimatedMinutes} onChange={(e) => setEstimatedMinutes(Number(e.target.value))} className="num-tabular rounded-xl border border-stone-300 bg-white/85 px-3 py-2 text-xs md:col-span-2 dark:border-slate-700 dark:bg-slate-950/85" />
+            <input aria-label="Giờ bắt đầu tùy chọn" type="time" value={startTimeHm} onChange={(e) => setStartTimeHm(e.target.value)} className="num-tabular rounded-xl border border-stone-300 bg-white/85 px-2.5 py-2 text-xs md:col-span-2 dark:border-slate-700 dark:bg-slate-950/85" />
           </div>
         )}
 
