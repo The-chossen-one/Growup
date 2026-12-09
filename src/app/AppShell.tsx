@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, BookOpen, CalendarClock, CheckCircle2, Compass, Flame, HelpCircle,
+  BarChart3, CalendarClock, CheckCircle2, Compass, HelpCircle,
   LogOut, Menu, Moon, Settings, Sparkles, Sun, Timer, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { APP_MODULES } from './modules';
@@ -14,14 +14,13 @@ import { FocusProvider } from '../features/focus/useRealtimeFocus';
 
 const SIDEBAR_GROUPS: { label: string; keys: ModuleKey[] }[] = [
   { label: 'Điều hành', keys: ['today', 'schedule', 'focus'] },
-  { label: 'Tài nguyên', keys: ['finance', 'habits', 'notes'] },
-  { label: 'AI & Đối soát', keys: ['ai', 'review', 'settings'] },
+  { label: 'Tài chính & AI', keys: ['finance', 'ai'] },
+  { label: 'Đối soát & Cài đặt', keys: ['review', 'settings'] },
 ];
 
 const MODULE_ICONS: Record<ModuleKey, LucideIcon> = {
   today: CheckCircle2, schedule: CalendarClock, focus: Timer,
-  finance: Wallet, habits: Flame, notes: BookOpen,
-  ai: Sparkles, review: BarChart3, settings: Settings,
+  finance: Wallet, ai: Sparkles, review: BarChart3, settings: Settings,
 };
 
 function ModuleIcon({ moduleKey, className }: { moduleKey: ModuleKey; className?: string }) {

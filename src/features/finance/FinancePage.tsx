@@ -34,6 +34,7 @@ export function FinancePage() {
   const [walletName, setWalletName] = useState('');
   const [walletType, setWalletType] = useState<WalletType>('bank');
   const [walletInitBal, setWalletInitBal] = useState('');
+  const [walletBalFocused, setWalletBalFocused] = useState(false);
   const [showWalletForm, setShowWalletForm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -257,8 +258,21 @@ export function FinancePage() {
                     aria-label="Số dư ban đầu"
                     type="text"
                     inputMode="numeric"
-                    value={walletInitBal}
-                    onChange={(e) => setWalletInitBal(formatAmountInput(e.target.value))}
+                    autoComplete="off"
+                    value={
+                      walletBalFocused
+                        ? walletInitBal
+                        : walletInitBal
+                          ? formatAmountInput(parseAmountInput(walletInitBal))
+                          : ''
+                    }
+                    onFocus={() => {
+                      setWalletBalFocused(true);
+                      const n = parseAmountInput(walletInitBal);
+                      setWalletInitBal(n > 0 ? String(n) : '');
+                    }}
+                    onBlur={() => setWalletBalFocused(false)}
+                    onChange={(e) => setWalletInitBal(e.target.value.replace(/\D/g, ''))}
                     placeholder="Số dư đầu"
                     className="num-tabular w-full min-w-0 rounded-xl border border-stone-300 bg-white/85 py-2 pr-7 pl-2.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-950/85"
                   />

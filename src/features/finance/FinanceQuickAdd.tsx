@@ -28,6 +28,7 @@ export function FinanceQuickAdd({ wallets, categories, busy, onAdd }: FinanceQui
   const [walletId, setWalletId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [amountText, setAmountText] = useState('');
+  const [amountFocused, setAmountFocused] = useState(false);
   const [note, setNote] = useState('');
 
   const filteredCategories = categories.filter((c) => c.kind === kind);
@@ -88,18 +89,31 @@ export function FinanceQuickAdd({ wallets, categories, busy, onAdd }: FinanceQui
 
       <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-12">
         <div className="md:col-span-3">
-          <label htmlFor="tx-amount" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-            Số tiền (VND)
-          </label>
+          <div className="mb-1 flex items-center justify-between gap-1">
+            <label htmlFor="tx-amount" className="text-xs font-medium text-slate-600 dark:text-slate-400">
+              Số tiền (VND)
+            </label>
+            {numericAmount > 0 && (
+              <span className="num-tabular text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                = {formatAmountInput(numericAmount)} đ
+              </span>
+            )}
+          </div>
           <div className="relative">
             <input
               id="tx-amount"
               type="text"
               inputMode="numeric"
+              autoComplete="off"
               required
-              value={amountText}
-              onChange={(e) => setAmountText(formatAmountInput(e.target.value))}
-              placeholder="50.000"
+              value={amountFocused ? amountText : amountText ? formatAmountInput(numericAmount) : ''}
+              onFocus={() => {
+                setAmountFocused(true);
+                setAmountText(numericAmount > 0 ? String(numericAmount) : '');
+              }}
+              onBlur={() => setAmountFocused(false)}
+              onChange={(e) => setAmountText(e.target.value.replace(/\D/g, ''))}
+              placeholder="50000"
               className="num-tabular w-full rounded-xl border border-stone-300 bg-white/85 py-2 pr-8 pl-3 text-sm font-semibold outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950/85"
             />
             <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs font-semibold text-slate-400">
@@ -174,7 +188,10 @@ export function FinanceQuickAdd({ wallets, categories, busy, onAdd }: FinanceQui
             <button
               key={item.value}
               type="button"
-              onClick={() => setAmountText(formatAmountInput(item.value))}
+              onClick={() => {
+                setAmountFocused(false);
+                setAmountText(String(item.value));
+              }}
               className="num-tabular rounded-lg border border-stone-200 bg-stone-50/70 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:border-stone-300 hover:bg-stone-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               {item.label}

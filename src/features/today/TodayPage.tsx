@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckSquare, Play, Square } from 'lucide-react';
+import { CheckSquare, Play, Square, Target } from 'lucide-react';
+import {
+  formatDateDmy, getMonthDateRange, getPriorityTier, parseGoalTier, sortTasksByImportance,
+} from '../../lib/calendar';
+import type { GoalRecord } from '../../lib/domainTypes';
 import { formatTimeHm } from '../../lib/schedule';
 import { useTodayKey } from '../../lib/useTodayKey';
 import type { TaskRecord } from '../../lib/types';
@@ -9,22 +13,23 @@ import { getOrSyncDailyQuote } from '../ai/aiService';
 import { useAuth } from '../auth/AuthContext';
 import { startFocusSession } from '../focus/focusService';
 import { listHabits } from '../habits/habitService';
-import { listBacklogTasks, listTasksByDate, toggleTaskDone } from '../schedule/taskService';
+import { MonthlyCalendar } from '../schedule/MonthlyCalendar';
+import {
+  listDayNotesInRange, listGoalsInRange, listTasksInRange, toggleDatedGoalDone, upsertDayNote,
+  type DayNoteEntry,
+} from '../schedule/schedulePlannerService';
+import { listBacklogTasks, toggleTaskDone } from '../schedule/taskService';
+import { TodayHabitsGoalsWidget } from './TodayHabitsGoalsWidget';
 import { TodayHeroCard } from './TodayHeroCard';
+import { TodayQuickNotesWidget } from './TodayQuickNotesWidget';
 import { TodaySidebarColumn } from './TodaySidebarColumn';
 
-const PRIORITY_RAIL: Record<1 | 2 | 3 | 4, string> = {
-  1: 'border-l-rose-500',
-  2: 'border-l-amber-500',
-  3: 'border-l-teal-500',
-  4: 'border-l-slate-400',
-};
-
-const PRIORITY_BADGE: Record<1 | 2 | 3 | 4, string> = {
-  1: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
-  2: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
-  3: 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300',
-  4: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+const TIER_RAIL = { urgent: 'border-l-rose-500', main: 'border-l-amber-500', sub: 'border-l-slate-400' };
+const TIER_LABEL = { urgent: 'Ưu tiên', main: 'Chính', sub: 'Phụ' };
+const TIER_BADGE = {
+  urgent: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300',
+  main: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
+  sub: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
 };
 
 export function TodayPage() {
@@ -32,26 +37,38 @@ export function TodayPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const todayKey = useTodayKey();
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const dayQuery = useQuery({
-    queryKey: ['tasks', 'day', user?.id, todayKey],
-    queryFn: () => (user ? listTasksByDate(user.id, todayKey) : Promise.resolve([])),
+  const [selectedDate, setSelectedDate] = useState(todayKey);
+  const [visibleMonth, setVisibleMonth] = useState(todayKey.slice(0, 7));
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const monthRange = getMonthDateRange(visibleMonth);
+
+  const monthTasksQuery = useQuery({
+    queryKey: ['tasks', 'range', user?.id, monthRange.startDate, monthRange.endDate],
+    queryFn: () => (user ? listTasksInRange(user.id, monthRange.startDate, monthRange.endDate) : Promise.resolve([])),
     enabled: Boolean(user),
   });
-
+  const monthGoalsQuery = useQuery({
+    queryKey: ['goals', 'range', user?.id, monthRange.startDate, monthRange.endDate],
+    queryFn: () => (user ? listGoalsInRange(user.id, monthRange.startDate, monthRange.endDate) : Promise.resolve([])),
+    enabled: Boolean(user),
+  });
+  const dayNotesQuery = useQuery({
+    queryKey: ['day-notes', user?.id, monthRange.startDate, monthRange.endDate],
+    queryFn: () =>
+      user ? listDayNotesInRange(user.id, monthRange.startDate, monthRange.endDate) : Promise.resolve({} as Record<string, DayNoteEntry>),
+    enabled: Boolean(user),
+  });
   const backlogQuery = useQuery({
     queryKey: ['tasks', 'backlog', user?.id],
     queryFn: () => (user ? listBacklogTasks(user.id) : Promise.resolve([])),
     enabled: Boolean(user),
   });
-
   const habitsQuery = useQuery({
     queryKey: ['habits', 'list', user?.id],
     queryFn: () => (user ? listHabits(user.id) : Promise.resolve([])),
     enabled: Boolean(user),
   });
-
   const quoteQuery = useQuery({
     queryKey: ['quote', 'daily', user?.id, todayKey],
     queryFn: () => (user ? getOrSyncDailyQuote(user.id, todayKey) : Promise.resolve(null)),
@@ -60,27 +77,67 @@ export function TodayPage() {
     retry: 0,
   });
 
-  const tasks = dayQuery.data ?? [];
-  const doneCount = tasks.filter((t) => t.status === 'done').length;
-  const totalCount = tasks.length;
-  const completionPct = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
-  const focusTotal = tasks.reduce((sum, t) => sum + t.actual_focus_minutes, 0);
-  const bestCurrentStreak = (habitsQuery.data ?? []).reduce(
-    (max, h) => Math.max(max, h.current_streak),
-    0,
-  );
-  const nextPriorityTask =
-    [...tasks]
-      .filter((t) => t.status !== 'done')
-      .sort((a, b) => a.priority - b.priority)[0] ?? null;
+  const monthTasks = monthTasksQuery.data ?? [];
+  const monthGoals = monthGoalsQuery.data ?? [];
+  const dayNotes = dayNotesQuery.data ?? {};
 
-  const handleToggle = async (task: TaskRecord) => {
+  const dayStats: Record<string, { total: number; done: number }> = {};
+  for (const t of monthTasks) {
+    if (!t.scheduled_date) continue;
+    const e = dayStats[t.scheduled_date] ?? { total: 0, done: 0 };
+    e.total += 1;
+    if (t.status === 'done') e.done += 1;
+    dayStats[t.scheduled_date] = e;
+  }
+  const goalStats: Record<string, { total: number; done: number }> = {};
+  for (const g of monthGoals) {
+    if (!g.target_date) continue;
+    const e = goalStats[g.target_date] ?? { total: 0, done: 0 };
+    e.total += 1;
+    if (g.status === 'completed') e.done += 1;
+    goalStats[g.target_date] = e;
+  }
+
+  const selectedTasks = sortTasksByImportance(monthTasks.filter((t) => t.scheduled_date === selectedDate));
+  const selectedGoals = monthGoals.filter((g) => g.target_date === selectedDate);
+  const doneCount = selectedTasks.filter((t) => t.status === 'done').length;
+  const totalCount = selectedTasks.length;
+  const completionPct = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
+  const focusTotal = selectedTasks.reduce((sum, t) => sum + t.actual_focus_minutes, 0);
+  const bestCurrentStreak = (habitsQuery.data ?? []).reduce((max, h) => Math.max(max, h.current_streak), 0);
+  const nextPriorityTask = selectedTasks.find((t) => t.status !== 'done') ?? null;
+
+  const handleToggleTask = async (task: TaskRecord) => {
     setErrorMsg(null);
     try {
       await toggleTaskDone(task);
       await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      await queryClient.invalidateQueries({ queryKey: ['review'] });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không cập nhật được trạng thái nhiệm vụ.');
+    }
+  };
+
+  const handleToggleGoal = async (goal: GoalRecord) => {
+    setErrorMsg(null);
+    try {
+      await toggleDatedGoalDone(goal);
+      await queryClient.invalidateQueries({ queryKey: ['goals'] });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không cập nhật được mục tiêu.');
+    }
+  };
+
+  const handleSaveDayNote = async (dateKey: string, text: string): Promise<boolean> => {
+    if (!user) return false;
+    setErrorMsg(null);
+    try {
+      await upsertDayNote(user.id, dateKey, text, dayNotes[dateKey]?.id);
+      await queryClient.invalidateQueries({ queryKey: ['day-notes'] });
+      return true;
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không lưu được lưu ý ngày.');
+      return false;
     }
   };
 
@@ -97,6 +154,12 @@ export function TodayPage() {
     }
   };
 
+  const handleSelectDate = (dateKey: string) => {
+    setSelectedDate(dateKey);
+    const nextMonth = dateKey.slice(0, 7);
+    if (nextMonth !== visibleMonth) setVisibleMonth(nextMonth);
+  };
+
   return (
     <div className="space-y-5">
       {errorMsg && (
@@ -104,6 +167,7 @@ export function TodayPage() {
           {errorMsg}
         </p>
       )}
+
       <TodayHeroCard
         doneCount={doneCount}
         totalCount={totalCount}
@@ -113,110 +177,96 @@ export function TodayPage() {
         onStartNextFocus={(task) => void handleFocus(task)}
       />
 
+      {/* Direct Calendar Board on Main Dashboard */}
+      <MonthlyCalendar
+        monthKey={visibleMonth}
+        selectedDate={selectedDate}
+        todayKey={todayKey}
+        dayStats={dayStats}
+        goalStats={goalStats}
+        dayNotes={dayNotes}
+        onMonthChange={setVisibleMonth}
+        onSelectDate={handleSelectDate}
+        onJumpToday={() => handleSelectDate(todayKey)}
+        onSaveDayNote={handleSaveDayNote}
+      />
+
+      {/* Selected Day Main/Sub Goals + Main/Sub Tasks + Quote/Stats */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <section className="glass-panel animate-fade-up stagger-1 rounded-2xl p-5 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3 dark:border-slate-800/80">
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Danh sách thực thi hôm nay
+                Mục tiêu &amp; Nhiệm vụ ngày {formatDateDmy(selectedDate)}
               </h2>
               <p className="text-[11px] text-slate-500">
-                Ưu tiên bấm Focus để đo thời gian làm thực chất
+                Thứ tự ưu tiên: Ưu tiên (P1) &gt; Chính (P2) &gt; Phụ (P3–P4)
               </p>
             </div>
             <div className="flex items-center gap-3 text-xs font-medium">
-              <Link to="/schedule" className="text-amber-700 hover:underline dark:text-amber-300">
-                Xếp lịch
-              </Link>
-              <Link to="/review" className="text-emerald-700 hover:underline dark:text-emerald-300">
-                Chốt cuối ngày
-              </Link>
+              <Link to="/schedule" className="text-amber-700 hover:underline dark:text-amber-300">Mở Xếp lịch</Link>
+              <Link to="/review" className="text-emerald-700 hover:underline dark:text-emerald-300">Chốt cuối ngày</Link>
             </div>
           </div>
 
-          {!tasks.length ? (
-            <div className="mt-5 rounded-xl border border-dashed border-stone-300 bg-stone-50/70 p-6 text-center dark:border-slate-700 dark:bg-slate-950/50">
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
-                Lịch hôm nay đang trống
+          {selectedGoals.length > 0 && (
+            <div className="mt-3 rounded-xl border border-amber-400/30 bg-amber-500/8 p-3">
+              <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                <Target className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Mục tiêu Chính / Phụ ({selectedGoals.length})</span>
               </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Thêm 3 việc quan trọng nhất hoặc để Gemini Pro lên lịch cho bạn.
+              <ul className="space-y-1">
+                {selectedGoals.map((g) => {
+                  const done = g.status === 'completed';
+                  const { tier } = parseGoalTier(g.description);
+                  return (
+                    <li key={g.id}>
+                      <button type="button" onClick={() => void handleToggleGoal(g)} className="flex w-full items-center gap-2 text-left text-xs">
+                        {done ? <CheckSquare className="h-3.5 w-3.5 text-emerald-500" /> : <Square className="h-3.5 w-3.5 text-amber-600" />}
+                        <span className={done ? 'text-slate-400 line-through' : 'font-medium text-slate-800 dark:text-slate-200'}>
+                          [{tier === 'main' ? 'Chính' : 'Phụ'}] {g.title}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+
+          {!selectedTasks.length ? (
+            <div className="mt-4 rounded-xl border border-dashed border-stone-300 bg-stone-50/70 p-5 text-center dark:border-slate-700 dark:bg-slate-950/50">
+              <p className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                Ngày {formatDateDmy(selectedDate)} chưa có nhiệm vụ nào.
               </p>
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
-                <Link
-                  to="/schedule"
-                  className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950"
-                >
-                  Tạo nhiệm vụ mới
-                </Link>
-                <Link
-                  to="/ai"
-                  className="rounded-lg border border-stone-300 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-stone-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                >
-                  Nhờ Gemini Pro lên lịch
-                </Link>
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                <Link to="/schedule" className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-amber-400 dark:text-slate-950">Thêm nhiệm vụ</Link>
+                <Link to="/ai" className="rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium dark:border-slate-700">Nhờ Gemini Pro</Link>
               </div>
             </div>
           ) : (
-            <ul className="mt-4 space-y-2.5">
-              {tasks.map((task) => {
+            <ul className="mt-3.5 space-y-2.5">
+              {selectedTasks.map((task) => {
                 const isDone = task.status === 'done';
-                const focusPct = Math.min(
-                  100,
-                  Math.round((task.actual_focus_minutes / Math.max(1, task.estimated_minutes)) * 100),
-                );
+                const tier = getPriorityTier(task.priority);
                 return (
-                  <li
-                    key={task.id}
-                    className={`motion-card flex items-center justify-between gap-3 rounded-xl border border-stone-200/80 border-l-4 bg-white/55 p-3 dark:border-slate-800/80 dark:bg-slate-950/45 ${PRIORITY_RAIL[task.priority]}`}
-                  >
-                    <div className="flex min-w-0 flex-1 items-start gap-3">
-                      <button
-                        type="button"
-                        aria-label={isDone ? 'Bỏ hoàn thành' : 'Đánh dấu hoàn thành'}
-                        onClick={() => void handleToggle(task)}
-                        className="mt-0.5 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
-                      >
-                        {isDone ? (
-                          <CheckSquare className="h-4 w-4 text-emerald-500" />
-                        ) : (
-                          <Square className="h-4 w-4" />
-                        )}
+                  <li key={task.id} className={`motion-card flex items-center justify-between gap-3 rounded-xl border border-stone-200/80 border-l-4 bg-white/55 p-3 dark:border-slate-800/80 dark:bg-slate-950/45 ${TIER_RAIL[tier]}`}>
+                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                      <button type="button" aria-label={isDone ? 'Bỏ hoàn thành' : 'Hoàn thành'} onClick={() => void handleToggleTask(task)} className="mt-0.5 text-slate-500 hover:text-slate-900 dark:text-slate-400">
+                        {isDone ? <CheckSquare className="h-4 w-4 text-emerald-500" /> : <Square className="h-4 w-4" />}
                       </button>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${PRIORITY_BADGE[task.priority]}`}>
-                            P{task.priority}
-                          </span>
-                          <p
-                            className={`truncate text-sm font-medium ${
-                              isDone ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-slate-100'
-                            }`}
-                          >
-                            {task.title}
-                          </p>
+                        <div className="flex items-center gap-1.5">
+                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${TIER_BADGE[tier]}`}>{TIER_LABEL[tier]}</span>
+                          <p className={`truncate text-sm font-medium ${isDone ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-slate-100'}`}>{task.title}</p>
                         </div>
-                        <p className="num-tabular mt-1 text-[11px] text-slate-500">
-                          {task.scheduled_start
-                            ? `${formatTimeHm(task.scheduled_start)} - ${formatTimeHm(task.scheduled_end)}`
-                            : 'Chưa gắn giờ'}{' '}
-                          • Tập trung {task.actual_focus_minutes}/{task.estimated_minutes} phút
+                        <p className="num-tabular mt-0.5 text-[11px] text-slate-500">
+                          {task.scheduled_start ? `${formatTimeHm(task.scheduled_start)} - ${formatTimeHm(task.scheduled_end)}` : 'Chưa gắn giờ'} • {task.actual_focus_minutes}/{task.estimated_minutes} phút
                         </p>
-                        <div className="mt-1.5 h-1 w-full max-w-[180px] overflow-hidden rounded-full bg-stone-200 dark:bg-slate-800">
-                          <div
-                            className="h-full bg-emerald-500 transition-all"
-                            style={{ width: `${focusPct}%` }}
-                          />
-                        </div>
                       </div>
                     </div>
-
                     {!isDone && (
-                      <button
-                        type="button"
-                        onClick={() => void handleFocus(task)}
-                        className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800 dark:bg-amber-400/15 dark:text-amber-300 dark:hover:bg-amber-400/25"
-                      >
+                      <button type="button" onClick={() => void handleFocus(task)} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-amber-400/15 dark:text-amber-300">
                         <Play className="h-3 w-3" aria-hidden="true" />
                         <span>Focus</span>
                       </button>
@@ -235,6 +285,12 @@ export function TodayPage() {
           bestCurrentStreak={bestCurrentStreak}
           backlogCount={backlogQuery.data?.length ?? 0}
         />
+      </div>
+
+      {/* Embedded Habits/Goals + Quick Notes/Journal directly on Main Dashboard */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <TodayHabitsGoalsWidget todayKey={todayKey} />
+        <TodayQuickNotesWidget todayKey={todayKey} />
       </div>
     </div>
   );

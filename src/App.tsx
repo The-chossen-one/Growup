@@ -18,12 +18,6 @@ const FocusPage = lazy(() =>
 const FinancePage = lazy(() =>
   import('./features/finance/FinancePage').then((m) => ({ default: m.FinancePage })),
 );
-const HabitsGoalsPage = lazy(() =>
-  import('./features/habits/HabitsGoalsPage').then((m) => ({ default: m.HabitsGoalsPage })),
-);
-const NotesPage = lazy(() =>
-  import('./features/notes/NotesPage').then((m) => ({ default: m.NotesPage })),
-);
 const AiPage = lazy(() =>
   import('./features/ai/AiPage').then((m) => ({ default: m.AiPage })),
 );
@@ -44,10 +38,6 @@ function renderModulePage(key: ModuleKey) {
       return <FocusPage />;
     case 'finance':
       return <FinancePage />;
-    case 'habits':
-      return <HabitsGoalsPage />;
-    case 'notes':
-      return <NotesPage />;
     case 'ai':
       return <AiPage />;
     case 'review':

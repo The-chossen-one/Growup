@@ -166,3 +166,17 @@ export function encodeGoalTier(tier: GoalTier, description: string = ''): string
   const tag = tier === 'sub' ? '[Phụ]' : '[Chính]';
   return clean ? `${tag} ${clean}` : tag;
 }
+
+export function formatDateDmy(dateKey: string): string {
+  const parts = dateKey.split('-');
+  if (parts.length !== 3) return dateKey;
+  return `${parts[2]}-${parts[1]}-${parts[0]}`;
+}
+
+export function getMonthWeekSlots(monthKey: string): { weekIndex: number; anchorDate: string; label: string }[] {
+  return groupMonthWeeks(monthKey).map((wk) => ({
+    weekIndex: wk.weekIndex,
+    anchorDate: wk.startDate,
+    label: `Tuần ${wk.weekIndex}`,
+  }));
+}

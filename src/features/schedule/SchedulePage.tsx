@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, CalendarRange, Clock, Layers } from 'lucide-react';
 import {
-  getMonthDateRange, getWeekDays, shiftDateByDays, type GoalTier,
+  getMonthDateRange, getWeekDays, type GoalTier,
 } from '../../lib/calendar';
 import type { GoalRecord } from '../../lib/domainTypes';
 import { autoPlaceTasksInDay, shiftDateKey } from '../../lib/schedule';
@@ -16,10 +16,11 @@ import { BulkScheduleView } from './BulkScheduleView';
 import { DailyScheduleView } from './DailyScheduleView';
 import { MonthlyScheduleView } from './MonthlyScheduleView';
 import {
-  bulkCreateGoalsForDates, bulkCreateTasksForDates, bulkUpsertDayNotes,
+  buildDateStats, bulkCreateGoalsForDates, bulkCreateTasksForDates, bulkUpsertDayNotes,
   createDatedGoal, listDayNotesInRange, listGoalsInRange, listTasksInRange,
-  toggleDatedGoalDone, upsertDayNote, type BulkTaskPayload, type DayNoteEntry,
+  toggleDatedGoalDone, updateGoalTitle, upsertDayNote, type BulkTaskPayload, type DayNoteEntry,
 } from './schedulePlannerService';
+import { MonthlyCalendar } from './MonthlyCalendar';
 import {
   applySchedulePlacements, carryOverTask, createTask, deleteTask,
   fetchUserScheduleConfig, listBacklogTasks, listTasksByDate, toggleTaskDone,
@@ -128,8 +129,11 @@ export function SchedulePage() {
   const handleCreateTask = (input: CreateTaskInput) =>
     user ? runBusy(async () => { await createTask(user.id, input); return 'Đã thêm nhiệm vụ mới.'; }, 'Không thêm được nhiệm vụ.') : Promise.resolve(false);
 
-  const handleCreateGoal = (title: string, tier: GoalTier) =>
-    user ? runBusy(async () => { await createDatedGoal(user.id, title, tier, selectedDate); return `Đã thêm mục tiêu ${tier === 'main' ? 'chính' : 'phụ'} cho ngày ${selectedDate}.`; }, 'Không thêm được mục tiêu.') : Promise.resolve(false);
+  const handleCreateGoal = (title: string, tier: GoalTier, targetDate = selectedDate) =>
+    user ? runBusy(async () => { await createDatedGoal(user.id, title, tier, targetDate); return `Đã thêm mục tiêu ${tier === 'main' ? 'chính' : 'phụ'} cho ngày ${targetDate}.`; }, 'Không thêm được mục tiêu.') : Promise.resolve(false);
+
+  const handleUpdateGoalTitle = (goalId: string, title: string) =>
+    runBusy(async () => { await updateGoalTitle(goalId, title); return 'Đã cập nhật tên mục tiêu.'; }, 'Không cập nhật được mục tiêu.');
 
   const handleSaveDayNote = (dateKey: string, text: string) =>
     user ? runBusy(async () => {
@@ -180,20 +184,13 @@ export function SchedulePage() {
   const allRangeTasks = rangeTasksQuery.data ?? [];
   const allRangeGoals = rangeGoalsQuery.data ?? [];
   const dayNotes = dayNotesQuery.data ?? {};
-
   const dayGoals = allRangeGoals.filter((g) => g.target_date === selectedDate);
-  const weekTasks = allRangeTasks.filter(
-    (t) => t.scheduled_date && t.scheduled_date >= weekStart && t.scheduled_date <= weekEnd,
-  );
-  const weekGoals = allRangeGoals.filter(
-    (g) => g.target_date && g.target_date >= weekStart && g.target_date <= weekEnd,
-  );
-  const monthTasks = allRangeTasks.filter(
-    (t) => t.scheduled_date && t.scheduled_date >= monthRange.startDate && t.scheduled_date <= monthRange.endDate,
-  );
-  const monthGoals = allRangeGoals.filter(
-    (g) => g.target_date && g.target_date >= monthRange.startDate && g.target_date <= monthRange.endDate,
-  );
+  const weekTasks = allRangeTasks.filter((t) => t.scheduled_date && t.scheduled_date >= weekStart && t.scheduled_date <= weekEnd);
+  const weekGoals = allRangeGoals.filter((g) => g.target_date && g.target_date >= weekStart && g.target_date <= weekEnd);
+  const monthTasks = allRangeTasks.filter((t) => t.scheduled_date && t.scheduled_date >= monthRange.startDate && t.scheduled_date <= monthRange.endDate);
+  const monthGoals = allRangeGoals.filter((g) => g.target_date && g.target_date >= monthRange.startDate && g.target_date <= monthRange.endDate);
+  const monthTaskStats = buildDateStats(monthTasks.map((t) => ({ date: t.scheduled_date, done: t.status === 'done' })));
+  const monthGoalStats = buildDateStats(monthGoals.map((g) => ({ date: g.target_date, done: g.status === 'completed' })));
 
   return (
     <div className="space-y-5">
@@ -222,15 +219,11 @@ export function SchedulePage() {
         })}
       </div>
 
-      {errorMsg && (
-        <p role="alert" className="rounded-xl bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-          {errorMsg}
-        </p>
-      )}
-      {feedback && (
-        <p role="status" className="rounded-xl bg-emerald-50 px-4 py-2 text-xs text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
-          {feedback}
-        </p>
+      {errorMsg && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">{errorMsg}</p>}
+      {feedback && <p role="status" className="rounded-xl bg-emerald-50 px-4 py-2 text-xs text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">{feedback}</p>}
+
+      {(tab === 'day' || tab === 'week') && (
+        <MonthlyCalendar monthKey={visibleMonth} selectedDate={selectedDate} todayKey={todayKey} dayStats={monthTaskStats} goalStats={monthGoalStats} dayNotes={dayNotes} busy={busy} onMonthChange={setVisibleMonth} onSelectDate={handleSelectDate} onJumpToday={handleJumpToday} onSaveDayNote={handleSaveDayNote} />
       )}
 
       {tab === 'day' && (
@@ -250,7 +243,8 @@ export function SchedulePage() {
           onStartFocus={handleStartFocus}
           onCarryOver={(t) => void runBusy(() => carryOverTask(t, shiftDateKey(selectedDate, 1)), 'Không dời được nhiệm vụ.')}
           onDeleteTask={(id) => void runBusy(() => deleteTask(id), 'Không xóa được nhiệm vụ.')}
-          onCreateGoal={handleCreateGoal}
+          onCreateGoal={(title, tier) => handleCreateGoal(title, tier)}
+          onUpdateGoalTitle={handleUpdateGoalTitle}
           onToggleGoalDone={(g: GoalRecord) => void runBusy(() => toggleDatedGoalDone(g), 'Không cập nhật được mục tiêu.')}
           onDeleteGoal={(id) => void runBusy(() => deleteGoal(id), 'Không xóa được mục tiêu.')}
           onSaveDayNote={handleSaveDayNote}
@@ -259,6 +253,7 @@ export function SchedulePage() {
 
       {tab === 'week' && (
         <WeeklyScheduleView
+          monthKey={visibleMonth}
           weekDays={weekDays}
           todayKey={todayKey}
           selectedDate={selectedDate}
@@ -266,14 +261,14 @@ export function SchedulePage() {
           weekGoals={weekGoals}
           dayNotes={dayNotes}
           busy={busy}
-          onShiftWeek={(delta) => handleSelectDate(shiftDateByDays(selectedDate, delta))}
+          onSelectDate={handleSelectDate}
           onJumpThisWeek={handleJumpToday}
-          onOpenDay={(dateKey) => {
-            handleSelectDate(dateKey);
-            setTab('day');
-          }}
           onToggleTaskDone={(t) => void runBusy(() => toggleTaskDone(t), 'Không cập nhật được nhiệm vụ.')}
+          onDeleteTask={(id) => void runBusy(() => deleteTask(id), 'Không xóa được nhiệm vụ.')}
+          onCreateTaskForDate={handleCreateTask}
+          onCreateGoalForDate={(dateKey, title, tier) => handleCreateGoal(title, tier, dateKey)}
           onToggleGoalDone={(g) => void runBusy(() => toggleDatedGoalDone(g), 'Không cập nhật được mục tiêu.')}
+          onDeleteGoal={(id) => void runBusy(() => deleteGoal(id), 'Không xóa được mục tiêu.')}
           onSaveDayNote={handleSaveDayNote}
         />
       )}

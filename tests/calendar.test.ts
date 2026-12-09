@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   buildMonthCalendarCells,
   encodeGoalTier,
+  formatDateDmy,
   formatVietnameseMonthTitle,
   getMonthDateRange,
+  getMonthWeekSlots,
   getPriorityTier,
   getWeekDays,
   groupMonthWeeks,
@@ -70,5 +72,10 @@ describe('monthly calendar grid helpers', () => {
     const encodedSub = encodeGoalTier('sub', 'Đọc thêm tài liệu');
     expect(parseGoalTier(encodedSub)).toEqual({ tier: 'sub', cleanDescription: 'Đọc thêm tài liệu' });
     expect(parseGoalTier(encodeGoalTier('main', ''))).toEqual({ tier: 'main', cleanDescription: '' });
+
+    expect(formatDateDmy('2026-12-09')).toBe('09-12-2026');
+    const slots = getMonthWeekSlots('2026-12');
+    expect(slots[0]).toMatchObject({ weekIndex: 1, label: 'Tuần 1' });
+    expect(slots[3]).toMatchObject({ weekIndex: 4, label: 'Tuần 4' });
   });
 });

@@ -81,8 +81,8 @@ export function TodaySidebarColumn({
           <ArrowUpRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
         </Link>
 
-        <Link
-          to="/habits"
+        <a
+          href="#today-habits"
           className="glass-panel motion-card flex items-center justify-between rounded-2xl p-4 hover:border-amber-400/60"
         >
           <div className="flex items-center gap-3">
@@ -98,7 +98,7 @@ export function TodaySidebarColumn({
             </div>
           </div>
           <ArrowUpRight className="h-4 w-4 text-slate-400" aria-hidden="true" />
-        </Link>
+        </a>
 
         <Link
           to="/schedule"

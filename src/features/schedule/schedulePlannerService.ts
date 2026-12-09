@@ -90,6 +90,14 @@ export async function toggleDatedGoalDone(goal: GoalRecord): Promise<void> {
   if (error) throw new Error('Không cập nhật được trạng thái mục tiêu.');
 }
 
+export async function updateGoalTitle(goalId: string, title: string): Promise<void> {
+  const client = requireClient();
+  const clean = title.trim();
+  if (!clean) throw new Error('Tên mục tiêu không được để trống.');
+  const { error } = await client.from('goals').update({ title: clean }).eq('id', goalId);
+  if (error) throw new Error('Không cập nhật được tên mục tiêu.');
+}
+
 export async function listDayNotesInRange(
   userId: string,
   startDate: string,
@@ -242,4 +250,18 @@ export async function bulkUpsertDayNotes(
     await upsertDayNote(userId, dateKey, rawText, existingNotes[dateKey]?.id);
   }
   return dateKeys.length;
+}
+
+export function buildDateStats(
+  items: { date: string | null; done: boolean }[],
+): Record<string, { total: number; done: number }> {
+  const stats: Record<string, { total: number; done: number }> = {};
+  for (const item of items) {
+    if (!item.date) continue;
+    const entry = stats[item.date] ?? { total: 0, done: 0 };
+    entry.total += 1;
+    if (item.done) entry.done += 1;
+    stats[item.date] = entry;
+  }
+  return stats;
 }

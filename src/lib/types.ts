@@ -15,8 +15,6 @@ export type ModuleKey =
   | 'schedule'
   | 'focus'
   | 'finance'
-  | 'habits'
-  | 'notes'
   | 'ai'
   | 'review'
   | 'settings';

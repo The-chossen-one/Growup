@@ -40,6 +40,7 @@ export function BudgetPanel({
   const expenseCategories = categories.filter((c) => c.kind === 'expense');
   const [categoryId, setCategoryId] = useState('');
   const [limitText, setLimitText] = useState('');
+  const [limitFocused, setLimitFocused] = useState(false);
 
   const effectiveCatId = categoryId || expenseCategories[0]?.id || '';
   const numericLimit = parseAmountInput(limitText);
@@ -94,18 +95,31 @@ export function BudgetPanel({
           </div>
 
           <div className="sm:col-span-5">
-            <label htmlFor="budget-limit" className="mb-1 block text-[11px] font-medium text-slate-500">
-              Số tiền hạn mức
-            </label>
+            <div className="mb-1 flex items-center justify-between gap-1">
+              <label htmlFor="budget-limit" className="text-[11px] font-medium text-slate-500">
+                Số tiền hạn mức
+              </label>
+              {numericLimit > 0 && (
+                <span className="num-tabular text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                  = {formatAmountInput(numericLimit)} đ
+                </span>
+              )}
+            </div>
             <div className="relative">
               <input
                 id="budget-limit"
                 type="text"
                 inputMode="numeric"
+                autoComplete="off"
                 required
-                value={limitText}
-                onChange={(e) => setLimitText(formatAmountInput(e.target.value))}
-                placeholder="2.000.000"
+                value={limitFocused ? limitText : limitText ? formatAmountInput(numericLimit) : ''}
+                onFocus={() => {
+                  setLimitFocused(true);
+                  setLimitText(numericLimit > 0 ? String(numericLimit) : '');
+                }}
+                onBlur={() => setLimitFocused(false)}
+                onChange={(e) => setLimitText(e.target.value.replace(/\D/g, ''))}
+                placeholder="2000000"
                 className="num-tabular w-full rounded-xl border border-stone-300 bg-white/85 py-2 pr-9 pl-3 text-sm font-semibold outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950/85"
               />
               <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs font-semibold text-slate-400">
@@ -135,7 +149,10 @@ export function BudgetPanel({
               <button
                 key={preset.value}
                 type="button"
-                onClick={() => setLimitText(formatAmountInput(preset.value))}
+                onClick={() => {
+                  setLimitFocused(false);
+                  setLimitText(String(preset.value));
+                }}
                 className={`num-tabular rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
                   active
                     ? 'border-amber-500 bg-amber-500/15 text-amber-800 dark:border-amber-400 dark:text-amber-300'
@@ -161,7 +178,8 @@ export function BudgetPanel({
                 type="button"
                 onClick={() => {
                   setCategoryId(item.categoryId);
-                  setLimitText(formatAmountInput(item.limitAmount));
+                  setLimitFocused(false);
+                  setLimitText(String(item.limitAmount));
                 }}
                 title="Bấm để sửa nhanh hạn mức hạng mục này"
                 className="w-full rounded-xl border border-stone-200/80 bg-white/50 p-3 text-left transition hover:border-amber-400/60 dark:border-slate-800/80 dark:bg-slate-950/40"
