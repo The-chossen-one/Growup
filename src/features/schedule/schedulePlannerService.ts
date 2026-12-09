@@ -17,68 +17,35 @@ export interface DayNoteEntry {
 
 export const DAY_NOTE_TAG = 'day-note';
 
-export async function listTasksInRange(
-  userId: string,
-  startDate: string,
-  endDate: string,
-): Promise<TaskRecord[]> {
+export async function listTasksInRange(userId: string, startDate: string, endDate: string): Promise<TaskRecord[]> {
   const client = requireClient();
   const { data, error } = await client
-    .from('tasks')
-    .select('*')
-    .eq('user_id', userId)
-    .gte('scheduled_date', startDate)
-    .lte('scheduled_date', endDate)
-    .order('scheduled_date', { ascending: true })
-    .order('priority', { ascending: true })
+    .from('tasks').select('*').eq('user_id', userId)
+    .gte('scheduled_date', startDate).lte('scheduled_date', endDate)
+    .order('scheduled_date', { ascending: true }).order('priority', { ascending: true })
     .order('scheduled_start', { ascending: true, nullsFirst: false });
-
   if (error) throw new Error('Không tải được danh sách nhiệm vụ theo kỳ.');
   return (data ?? []) as TaskRecord[];
 }
 
-export async function listGoalsInRange(
-  userId: string,
-  startDate: string,
-  endDate: string,
-): Promise<GoalRecord[]> {
+export async function listGoalsInRange(userId: string, startDate: string, endDate: string): Promise<GoalRecord[]> {
   const client = requireClient();
   const { data, error } = await client
-    .from('goals')
-    .select('*')
-    .eq('user_id', userId)
-    .gte('target_date', startDate)
-    .lte('target_date', endDate)
-    .order('target_date', { ascending: true })
-    .order('created_at', { ascending: true });
-
+    .from('goals').select('*').eq('user_id', userId)
+    .gte('target_date', startDate).lte('target_date', endDate)
+    .order('target_date', { ascending: true }).order('created_at', { ascending: true });
   if (error) throw new Error('Không tải được danh sách mục tiêu theo kỳ.');
   return (data ?? []) as GoalRecord[];
 }
 
-export async function createDatedGoal(
-  userId: string,
-  title: string,
-  tier: GoalTier,
-  targetDate: string,
-  description: string = '',
-): Promise<GoalRecord> {
+export async function createDatedGoal(userId: string, title: string, tier: GoalTier, targetDate: string, description: string = ''): Promise<GoalRecord> {
   const client = requireClient();
   const cleanTitle = title.trim();
   if (!cleanTitle) throw new Error('Tên mục tiêu không được để trống.');
-
   const { data, error } = await client
     .from('goals')
-    .insert({
-      user_id: userId,
-      title: cleanTitle,
-      description: encodeGoalTier(tier, description),
-      target_date: targetDate,
-      status: 'active',
-    })
-    .select('*')
-    .single();
-
+    .insert({ user_id: userId, title: cleanTitle, description: encodeGoalTier(tier, description), target_date: targetDate, status: 'active' })
+    .select('*').single();
   if (error || !data) throw new Error('Không thêm được mục tiêu.');
   return data as GoalRecord;
 }
@@ -250,6 +217,71 @@ export async function bulkUpsertDayNotes(
     await upsertDayNote(userId, dateKey, rawText, existingNotes[dateKey]?.id);
   }
   return dateKeys.length;
+}
+
+export interface BulkEditWeekParams {
+  taskIds: string[];
+  goalIds: string[];
+  status?: 'done' | 'active';
+  priority?: 1 | 2 | 3 | 4;
+  targetDate?: string;
+  titleOverride?: string;
+}
+
+export async function bulkDeleteWeekItems(taskIds: string[], goalIds: string[]): Promise<number> {
+  const client = requireClient();
+  if (!taskIds.length && !goalIds.length) throw new Error('Vui lòng tích chọn ít nhất 1 mục để xóa.');
+  if (taskIds.length) {
+    const { error } = await client.from('tasks').delete().in('id', taskIds);
+    if (error) throw new Error('Không xóa hàng loạt được nhiệm vụ.');
+  }
+  if (goalIds.length) {
+    const { error } = await client.from('goals').delete().in('id', goalIds);
+    if (error) throw new Error('Không xóa hàng loạt được mục tiêu.');
+  }
+  return taskIds.length + goalIds.length;
+}
+
+export async function bulkEditWeekItems(params: BulkEditWeekParams): Promise<number> {
+  const client = requireClient();
+  const { taskIds, goalIds, status, priority, targetDate, titleOverride } = params;
+  if (!taskIds.length && !goalIds.length) throw new Error('Vui lòng tích chọn ít nhất 1 mục để sửa.');
+
+  const cleanTitle = titleOverride?.trim();
+  if (taskIds.length) {
+    const taskPatch: Record<string, unknown> = {};
+    if (status === 'done') {
+      taskPatch.status = 'done';
+      taskPatch.completed_at = new Date().toISOString();
+    } else if (status === 'active') {
+      taskPatch.status = 'scheduled';
+      taskPatch.completed_at = null;
+    }
+    if (priority) taskPatch.priority = priority;
+    if (targetDate) {
+      taskPatch.scheduled_date = targetDate;
+      taskPatch.scheduled_start = null;
+      taskPatch.scheduled_end = null;
+    }
+    if (cleanTitle) taskPatch.title = cleanTitle;
+    if (Object.keys(taskPatch).length) {
+      const { error } = await client.from('tasks').update(taskPatch).in('id', taskIds);
+      if (error) throw new Error('Không sửa hàng loạt được nhiệm vụ.');
+    }
+  }
+
+  if (goalIds.length) {
+    const goalPatch: Record<string, unknown> = {};
+    if (status === 'done') goalPatch.status = 'completed';
+    else if (status === 'active') goalPatch.status = 'active';
+    if (targetDate) goalPatch.target_date = targetDate;
+    if (cleanTitle) goalPatch.title = cleanTitle;
+    if (Object.keys(goalPatch).length) {
+      const { error } = await client.from('goals').update(goalPatch).in('id', goalIds);
+      if (error) throw new Error('Không sửa hàng loạt được mục tiêu.');
+    }
+  }
+  return taskIds.length + goalIds.length;
 }
 
 export function buildDateStats(

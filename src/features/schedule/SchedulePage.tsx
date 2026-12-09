@@ -16,9 +16,10 @@ import { BulkScheduleView } from './BulkScheduleView';
 import { DailyScheduleView } from './DailyScheduleView';
 import { MonthlyScheduleView } from './MonthlyScheduleView';
 import {
-  buildDateStats, bulkCreateGoalsForDates, bulkCreateTasksForDates, bulkUpsertDayNotes,
-  createDatedGoal, listDayNotesInRange, listGoalsInRange, listTasksInRange,
-  toggleDatedGoalDone, updateGoalTitle, upsertDayNote, type BulkTaskPayload, type DayNoteEntry,
+  buildDateStats, bulkCreateGoalsForDates, bulkCreateTasksForDates, bulkDeleteWeekItems,
+  bulkEditWeekItems, bulkUpsertDayNotes, createDatedGoal, listDayNotesInRange, listGoalsInRange,
+  listTasksInRange, toggleDatedGoalDone, updateGoalTitle, upsertDayNote,
+  type BulkEditWeekParams, type BulkTaskPayload, type DayNoteEntry,
 } from './schedulePlannerService';
 import { MonthlyCalendar } from './MonthlyCalendar';
 import {
@@ -192,26 +193,28 @@ export function SchedulePage() {
   const monthTaskStats = buildDateStats(monthTasks.map((t) => ({ date: t.scheduled_date, done: t.status === 'done' })));
   const monthGoalStats = buildDateStats(monthGoals.map((g) => ({ date: g.target_date, done: g.status === 'completed' })));
 
+  const handleBulkCreateTasks = (dates: string[], payload: BulkTaskPayload) =>
+    user ? runBusy(async () => `Đã thêm đồng loạt nhiệm vụ cho ${await bulkCreateTasksForDates(user.id, dates, payload)} ngày.`, 'Không thêm đồng loạt được nhiệm vụ.') : Promise.resolve(false);
+  const handleBulkCreateGoals = (dates: string[], title: string, tier: GoalTier) =>
+    user ? runBusy(async () => `Đã thêm đồng loạt mục tiêu cho ${await bulkCreateGoalsForDates(user.id, dates, title, tier)} ngày.`, 'Không thêm đồng loạt được mục tiêu.') : Promise.resolve(false);
+  const handleBulkSaveNotes = (dates: string[], text: string) =>
+    user ? runBusy(async () => {
+      const n = await bulkUpsertDayNotes(user.id, dates, text, dayNotes);
+      return text.trim() ? `Đã gắn lưu ý nhanh cho ${n} ngày.` : `Đã xóa lưu ý cho ${n} ngày.`;
+    }, 'Không gắn lưu ý hàng loạt được.') : Promise.resolve(false);
+  const handleBulkEditWeek = (params: BulkEditWeekParams) =>
+    runBusy(async () => `Đã sửa hàng loạt ${await bulkEditWeekItems(params)} mục.`, 'Không sửa hàng loạt được.');
+  const handleBulkDeleteWeek = (taskIds: string[], goalIds: string[]) =>
+    runBusy(async () => `Đã xóa hàng loạt ${await bulkDeleteWeekItems(taskIds, goalIds)} mục.`, 'Không xóa hàng loạt được.');
+
   return (
     <div className="space-y-5">
-      {/* Sub-module Navigation Bar */}
       <div className="glass-panel flex flex-wrap items-center gap-1.5 rounded-2xl p-2" role="tablist" aria-label="Phân hệ con Lịch và Nhiệm vụ">
         {SCHEDULE_TABS.map((item) => {
           const Icon = item.icon;
           const active = tab === item.key;
           return (
-            <button
-              key={item.key}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setTab(item.key)}
-              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition sm:flex-none ${
-                active
-                  ? 'bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950'
-                  : 'text-slate-600 hover:bg-stone-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70'
-              }`}
-            >
+            <button key={item.key} type="button" role="tab" aria-selected={active} onClick={() => setTab(item.key)} className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition sm:flex-none ${active ? 'bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950' : 'text-slate-600 hover:bg-stone-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70'}`}>
               <Icon className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{item.label}</span>
             </button>
@@ -227,90 +230,19 @@ export function SchedulePage() {
       )}
 
       {tab === 'day' && (
-        <DailyScheduleView
-          selectedDate={selectedDate}
-          todayKey={todayKey}
-          dayTasks={dayTasksQuery.data ?? []}
-          backlogTasks={backlogQuery.data ?? []}
-          dayGoals={dayGoals}
-          dayNote={dayNotes[selectedDate]}
-          busy={busy}
-          onSelectDate={handleSelectDate}
-          onJumpToday={handleJumpToday}
-          onCreateTask={handleCreateTask}
-          onAutoSchedule={handleAutoSchedule}
-          onToggleTaskDone={(t) => void runBusy(() => toggleTaskDone(t), 'Không cập nhật được trạng thái.')}
-          onStartFocus={handleStartFocus}
-          onCarryOver={(t) => void runBusy(() => carryOverTask(t, shiftDateKey(selectedDate, 1)), 'Không dời được nhiệm vụ.')}
-          onDeleteTask={(id) => void runBusy(() => deleteTask(id), 'Không xóa được nhiệm vụ.')}
-          onCreateGoal={(title, tier) => handleCreateGoal(title, tier)}
-          onUpdateGoalTitle={handleUpdateGoalTitle}
-          onToggleGoalDone={(g: GoalRecord) => void runBusy(() => toggleDatedGoalDone(g), 'Không cập nhật được mục tiêu.')}
-          onDeleteGoal={(id) => void runBusy(() => deleteGoal(id), 'Không xóa được mục tiêu.')}
-          onSaveDayNote={handleSaveDayNote}
-        />
+        <DailyScheduleView selectedDate={selectedDate} todayKey={todayKey} dayTasks={dayTasksQuery.data ?? []} backlogTasks={backlogQuery.data ?? []} dayGoals={dayGoals} dayNote={dayNotes[selectedDate]} busy={busy} onSelectDate={handleSelectDate} onJumpToday={handleJumpToday} onCreateTask={handleCreateTask} onAutoSchedule={handleAutoSchedule} onToggleTaskDone={(t) => void runBusy(() => toggleTaskDone(t), 'Không cập nhật được trạng thái.')} onStartFocus={handleStartFocus} onCarryOver={(t) => void runBusy(() => carryOverTask(t, shiftDateKey(selectedDate, 1)), 'Không dời được nhiệm vụ.')} onDeleteTask={(id) => void runBusy(() => deleteTask(id), 'Không xóa được nhiệm vụ.')} onCreateGoal={(title, tier) => handleCreateGoal(title, tier)} onUpdateGoalTitle={handleUpdateGoalTitle} onToggleGoalDone={(g: GoalRecord) => void runBusy(() => toggleDatedGoalDone(g), 'Không cập nhật được mục tiêu.')} onDeleteGoal={(id) => void runBusy(() => deleteGoal(id), 'Không xóa được mục tiêu.')} onSaveDayNote={handleSaveDayNote} />
       )}
 
       {tab === 'week' && (
-        <WeeklyScheduleView
-          monthKey={visibleMonth}
-          weekDays={weekDays}
-          todayKey={todayKey}
-          selectedDate={selectedDate}
-          weekTasks={weekTasks}
-          weekGoals={weekGoals}
-          dayNotes={dayNotes}
-          busy={busy}
-          onSelectDate={handleSelectDate}
-          onJumpThisWeek={handleJumpToday}
-          onToggleTaskDone={(t) => void runBusy(() => toggleTaskDone(t), 'Không cập nhật được nhiệm vụ.')}
-          onDeleteTask={(id) => void runBusy(() => deleteTask(id), 'Không xóa được nhiệm vụ.')}
-          onCreateTaskForDate={handleCreateTask}
-          onCreateGoalForDate={(dateKey, title, tier) => handleCreateGoal(title, tier, dateKey)}
-          onToggleGoalDone={(g) => void runBusy(() => toggleDatedGoalDone(g), 'Không cập nhật được mục tiêu.')}
-          onDeleteGoal={(id) => void runBusy(() => deleteGoal(id), 'Không xóa được mục tiêu.')}
-          onSaveDayNote={handleSaveDayNote}
-        />
+        <WeeklyScheduleView monthKey={visibleMonth} weekDays={weekDays} todayKey={todayKey} selectedDate={selectedDate} weekTasks={weekTasks} weekGoals={weekGoals} dayNotes={dayNotes} busy={busy} onSelectDate={handleSelectDate} onJumpThisWeek={handleJumpToday} onToggleTaskDone={(t) => void runBusy(() => toggleTaskDone(t), 'Không cập nhật được nhiệm vụ.')} onDeleteTask={(id) => void runBusy(() => deleteTask(id), 'Không xóa được nhiệm vụ.')} onCreateTaskForDate={handleCreateTask} onCreateGoalForDate={(dateKey, title, tier) => handleCreateGoal(title, tier, dateKey)} onToggleGoalDone={(g) => void runBusy(() => toggleDatedGoalDone(g), 'Không cập nhật được mục tiêu.')} onDeleteGoal={(id) => void runBusy(() => deleteGoal(id), 'Không xóa được mục tiêu.')} onSaveDayNote={handleSaveDayNote} onBulkAddTasks={handleBulkCreateTasks} onBulkAddGoals={handleBulkCreateGoals} onBulkAddNotes={handleBulkSaveNotes} onBulkEditItems={handleBulkEditWeek} onBulkDeleteItems={handleBulkDeleteWeek} />
       )}
 
       {tab === 'month' && (
-        <MonthlyScheduleView
-          monthKey={visibleMonth}
-          selectedDate={selectedDate}
-          todayKey={todayKey}
-          monthTasks={monthTasks}
-          monthGoals={monthGoals}
-          dayNotes={dayNotes}
-          busy={busy}
-          onMonthChange={setVisibleMonth}
-          onSelectDate={handleSelectDate}
-          onJumpToday={handleJumpToday}
-          onOpenDayDetail={(dateKey) => {
-            handleSelectDate(dateKey);
-            setTab('day');
-          }}
-          onSaveDayNote={handleSaveDayNote}
-        />
+        <MonthlyScheduleView monthKey={visibleMonth} selectedDate={selectedDate} todayKey={todayKey} monthTasks={monthTasks} monthGoals={monthGoals} dayNotes={dayNotes} busy={busy} onMonthChange={setVisibleMonth} onSelectDate={handleSelectDate} onJumpToday={handleJumpToday} onOpenDayDetail={(dateKey) => { handleSelectDate(dateKey); setTab('day'); }} onSaveDayNote={handleSaveDayNote} />
       )}
 
       {tab === 'bulk' && (
-        <BulkScheduleView
-          monthKey={visibleMonth}
-          todayKey={todayKey}
-          busy={busy}
-          onBulkCreateTasks={(dates, payload: BulkTaskPayload) =>
-            user ? runBusy(async () => `Đã xếp đồng loạt nhiệm vụ cho ${await bulkCreateTasksForDates(user.id, dates, payload)} ngày.`, 'Không xếp đồng loạt được nhiệm vụ.') : Promise.resolve(false)
-          }
-          onBulkCreateGoals={(dates, title, tier) =>
-            user ? runBusy(async () => `Đã tạo đồng loạt mục tiêu cho ${await bulkCreateGoalsForDates(user.id, dates, title, tier)} ngày.`, 'Không tạo đồng loạt được mục tiêu.') : Promise.resolve(false)
-          }
-          onBulkSaveNotes={(dates, text) =>
-            user ? runBusy(async () => {
-              const n = await bulkUpsertDayNotes(user.id, dates, text, dayNotes);
-              return text.trim() ? `Đã gắn lưu ý nhanh lên lịch cho ${n} ngày.` : `Đã xóa lưu ý cho ${n} ngày.`;
-            }, 'Không gắn lưu ý hàng loạt được.') : Promise.resolve(false)
-          }
-        />
+        <BulkScheduleView monthKey={visibleMonth} todayKey={todayKey} busy={busy} onBulkCreateTasks={handleBulkCreateTasks} onBulkCreateGoals={handleBulkCreateGoals} onBulkSaveNotes={handleBulkSaveNotes} />
       )}
     </div>
   );
