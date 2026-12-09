@@ -19,6 +19,7 @@ export interface CreateTaskInput {
   estimated_minutes: number;
   scheduled_date: string | null;
   start_time_hm?: string;
+  goal_id?: string | null;
 }
 
 export async function listTasksByDate(userId: string, dateKey: string): Promise<TaskRecord[]> {
@@ -78,6 +79,7 @@ export async function createTask(userId: string, input: CreateTaskInput): Promis
     .from('tasks')
     .insert({
       user_id: userId,
+      goal_id: input.goal_id ?? null,
       title: cleanTitle,
       description: (input.description ?? '').trim(),
       category: input.category,

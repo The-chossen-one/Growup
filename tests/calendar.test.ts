@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildMonthCalendarCells,
+  encodeGoalTier,
   formatVietnameseMonthTitle,
   getMonthDateRange,
+  getPriorityTier,
+  getWeekDays,
+  groupMonthWeeks,
+  parseGoalTier,
   shiftMonthKey,
+  sortTasksByImportance,
 } from '../src/lib/calendar';
 
 describe('monthly calendar grid helpers', () => {
@@ -35,5 +41,34 @@ describe('monthly calendar grid helpers', () => {
     expect(shiftMonthKey('2026-01', -1)).toBe('2025-12');
     expect(formatVietnameseMonthTitle('2026-12')).toBe('Tháng 12, 2026');
     expect(() => shiftMonthKey('2026-99', 1)).toThrow();
+  });
+
+  it('builds Monday-first week days and groups monthly weeks cleanly', () => {
+    const week = getWeekDays('2026-12-09'); // Wednesday
+    expect(week).toHaveLength(7);
+    expect(week[0]).toMatchObject({ dateKey: '2026-12-07', weekdayShort: 'T2', isWeekend: false });
+    expect(week[6]).toMatchObject({ dateKey: '2026-12-13', weekdayShort: 'CN', isWeekend: true });
+
+    const weeks = groupMonthWeeks('2026-12');
+    expect(weeks.length).toBe(5);
+    expect(weeks[0].startDate).toBe('2026-12-01');
+    expect(weeks[weeks.length - 1].endDate).toBe('2026-12-31');
+  });
+
+  it('sorts tasks by importance (urgent -> main -> sub, done last) and encodes goal tiers', () => {
+    const sorted = sortTasksByImportance([
+      { id: 'done-p1', status: 'done', priority: 1, scheduled_start: null },
+      { id: 'sub-p3', status: 'scheduled', priority: 3, scheduled_start: null },
+      { id: 'urgent-p1', status: 'scheduled', priority: 1, scheduled_start: null },
+      { id: 'main-p2', status: 'scheduled', priority: 2, scheduled_start: null },
+    ]);
+    expect(sorted.map((t) => t.id)).toEqual(['urgent-p1', 'main-p2', 'sub-p3', 'done-p1']);
+    expect(getPriorityTier(1)).toBe('urgent');
+    expect(getPriorityTier(2)).toBe('main');
+    expect(getPriorityTier(3)).toBe('sub');
+
+    const encodedSub = encodeGoalTier('sub', 'Đọc thêm tài liệu');
+    expect(parseGoalTier(encodedSub)).toEqual({ tier: 'sub', cleanDescription: 'Đọc thêm tài liệu' });
+    expect(parseGoalTier(encodeGoalTier('main', ''))).toEqual({ tier: 'main', cleanDescription: '' });
   });
 });

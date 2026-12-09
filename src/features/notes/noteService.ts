@@ -14,7 +14,9 @@ export async function listNotes(userId: string): Promise<NoteRecord[]> {
     .eq('user_id', userId)
     .order('updated_at', { ascending: false });
   if (error) throw new Error('Không tải được danh sách ghi chú.');
-  return (data ?? []) as NoteRecord[];
+  return ((data ?? []) as NoteRecord[]).filter(
+    (note) => !Array.isArray(note.tags) || !note.tags.includes('day-note'),
+  );
 }
 
 export async function createNote(

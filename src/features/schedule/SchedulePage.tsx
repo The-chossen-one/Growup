@@ -1,27 +1,40 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Sparkles } from 'lucide-react';
+import { CalendarDays, CalendarRange, Clock, Layers } from 'lucide-react';
+import {
+  getMonthDateRange, getWeekDays, shiftDateByDays, type GoalTier,
+} from '../../lib/calendar';
+import type { GoalRecord } from '../../lib/domainTypes';
 import { autoPlaceTasksInDay, shiftDateKey } from '../../lib/schedule';
 import { useTodayKey } from '../../lib/useTodayKey';
 import type { TaskRecord } from '../../lib/types';
 import { useAuth } from '../auth/AuthContext';
 import { startFocusSession } from '../focus/focusService';
-import { MonthlyCalendar } from './MonthlyCalendar';
-import { TaskQuickAddForm } from './TaskQuickAddForm';
-import { TaskRowItem } from './TaskRowItem';
+import { deleteGoal } from '../habits/habitService';
+import { BulkScheduleView } from './BulkScheduleView';
+import { DailyScheduleView } from './DailyScheduleView';
+import { MonthlyScheduleView } from './MonthlyScheduleView';
 import {
-  applySchedulePlacements,
-  carryOverTask,
-  createTask,
-  deleteTask,
-  fetchUserScheduleConfig,
-  listBacklogTasks,
-  listTasksByDate,
-  listTaskStatsForMonth,
-  toggleTaskDone,
+  bulkCreateGoalsForDates, bulkCreateTasksForDates, bulkUpsertDayNotes,
+  createDatedGoal, listDayNotesInRange, listGoalsInRange, listTasksInRange,
+  toggleDatedGoalDone, upsertDayNote, type BulkTaskPayload, type DayNoteEntry,
+} from './schedulePlannerService';
+import {
+  applySchedulePlacements, carryOverTask, createTask, deleteTask,
+  fetchUserScheduleConfig, listBacklogTasks, listTasksByDate, toggleTaskDone,
   type CreateTaskInput,
 } from './taskService';
+import { WeeklyScheduleView } from './WeeklyScheduleView';
+
+type ScheduleTab = 'day' | 'week' | 'month' | 'bulk';
+
+const SCHEDULE_TABS: { key: ScheduleTab; label: string; icon: typeof Clock }[] = [
+  { key: 'day', label: 'Lịch ngày', icon: Clock },
+  { key: 'week', label: 'Lịch tuần', icon: CalendarRange },
+  { key: 'month', label: 'Lịch tháng', icon: CalendarDays },
+  { key: 'bulk', label: 'Xếp lịch chung', icon: Layers },
+];
 
 export function SchedulePage() {
   const { user } = useAuth();
@@ -29,17 +42,20 @@ export function SchedulePage() {
   const queryClient = useQueryClient();
   const todayKey = useTodayKey();
 
+  const [tab, setTab] = useState<ScheduleTab>('day');
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [visibleMonth, setVisibleMonth] = useState(todayKey.slice(0, 7));
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const monthStatsQuery = useQuery({
-    queryKey: ['tasks', 'month-stats', user?.id, visibleMonth],
-    queryFn: () => (user ? listTaskStatsForMonth(user.id, visibleMonth) : Promise.resolve({})),
-    enabled: Boolean(user),
-  });
+  const weekDays = getWeekDays(selectedDate);
+  const weekStart = weekDays[0]?.dateKey ?? selectedDate;
+  const weekEnd = weekDays[6]?.dateKey ?? selectedDate;
+  const monthRange = getMonthDateRange(visibleMonth);
+
+  const rangeStart = weekStart < monthRange.startDate ? weekStart : monthRange.startDate;
+  const rangeEnd = weekEnd > monthRange.endDate ? weekEnd : monthRange.endDate;
 
   const dayTasksQuery = useQuery({
     queryKey: ['tasks', 'day', user?.id, selectedDate],
@@ -53,16 +69,38 @@ export function SchedulePage() {
     enabled: Boolean(user),
   });
 
-  const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+  const rangeTasksQuery = useQuery({
+    queryKey: ['tasks', 'range', user?.id, rangeStart, rangeEnd],
+    queryFn: () => (user ? listTasksInRange(user.id, rangeStart, rangeEnd) : Promise.resolve([])),
+    enabled: Boolean(user),
+  });
+
+  const rangeGoalsQuery = useQuery({
+    queryKey: ['goals', 'range', user?.id, rangeStart, rangeEnd],
+    queryFn: () => (user ? listGoalsInRange(user.id, rangeStart, rangeEnd) : Promise.resolve([])),
+    enabled: Boolean(user),
+  });
+
+  const dayNotesQuery = useQuery({
+    queryKey: ['day-notes', user?.id, rangeStart, rangeEnd],
+    queryFn: () =>
+      user ? listDayNotesInRange(user.id, rangeStart, rangeEnd) : Promise.resolve({} as Record<string, DayNoteEntry>),
+    enabled: Boolean(user),
+  });
+
+  const refreshAll = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+      queryClient.invalidateQueries({ queryKey: ['goals'] }),
+      queryClient.invalidateQueries({ queryKey: ['day-notes'] }),
+      queryClient.invalidateQueries({ queryKey: ['review'] }),
+    ]);
   };
 
   const handleSelectDate = (dateKey: string) => {
     setSelectedDate(dateKey);
     const nextMonth = dateKey.slice(0, 7);
-    if (nextMonth !== visibleMonth) {
-      setVisibleMonth(nextMonth);
-    }
+    if (nextMonth !== visibleMonth) setVisibleMonth(nextMonth);
   };
 
   const handleJumpToday = () => {
@@ -70,57 +108,50 @@ export function SchedulePage() {
     setVisibleMonth(todayKey.slice(0, 7));
   };
 
-  const handleCreate = async (input: CreateTaskInput): Promise<boolean> => {
-    if (!user) return false;
+  const runBusy = async (action: () => Promise<string | void>, fallbackError: string): Promise<boolean> => {
     setErrorMsg(null);
     setFeedback(null);
     setBusy(true);
     try {
-      await createTask(user.id, input);
-      await refresh();
-      setFeedback('Đã thêm nhiệm vụ mới.');
+      const msg = await action();
+      await refreshAll();
+      if (msg) setFeedback(msg);
       return true;
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Không thêm được nhiệm vụ.');
+      setErrorMsg(err instanceof Error ? err.message : fallbackError);
       return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const runSafeAction = async (action: () => Promise<void>, fallbackError: string) => {
-    setErrorMsg(null);
-    try {
-      await action();
-      await refresh();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : fallbackError);
-    }
-  };
+  const handleCreateTask = (input: CreateTaskInput) =>
+    user ? runBusy(async () => { await createTask(user.id, input); return 'Đã thêm nhiệm vụ mới.'; }, 'Không thêm được nhiệm vụ.') : Promise.resolve(false);
 
-  const handleAutoSchedule = async () => {
+  const handleCreateGoal = (title: string, tier: GoalTier) =>
+    user ? runBusy(async () => { await createDatedGoal(user.id, title, tier, selectedDate); return `Đã thêm mục tiêu ${tier === 'main' ? 'chính' : 'phụ'} cho ngày ${selectedDate}.`; }, 'Không thêm được mục tiêu.') : Promise.resolve(false);
+
+  const handleSaveDayNote = (dateKey: string, text: string) =>
+    user ? runBusy(async () => {
+      await upsertDayNote(user.id, dateKey, text, dayNotesQuery.data?.[dateKey]?.id);
+      return text.trim() ? `Đã lưu lưu ý nhỏ cho ngày ${dateKey}.` : `Đã xóa lưu ý ngày ${dateKey}.`;
+    }, 'Không lưu được lưu ý ngày.') : Promise.resolve(false);
+
+  const handleAutoSchedule = () => {
     if (!user) return;
-    setErrorMsg(null);
-    setFeedback(null);
-    setBusy(true);
-    try {
+    void runBusy(async () => {
       const cfg = await fetchUserScheduleConfig(user.id);
       const dayTasks = dayTasksQuery.data ?? [];
       const backlog = backlogQuery.data ?? [];
-
       const fixedBlocks = dayTasks.filter((t) => t.scheduled_start && t.scheduled_end);
-      const unscheduledInDay = dayTasks.filter((t) => !t.scheduled_start && t.status !== 'done');
+      const unscheduled = dayTasks.filter((t) => !t.scheduled_start && t.status !== 'done');
       const seen = new Set<string>();
-      const candidates = [...unscheduledInDay, ...backlog].filter((t) => {
+      const candidates = [...unscheduled, ...backlog].filter((t) => {
         if (seen.has(t.id)) return false;
         seen.add(t.id);
         return true;
       });
-
-      if (candidates.length === 0) {
-        setFeedback('Không có việc chờ xếp giờ nào để tự động phân bổ.');
-        return;
-      }
+      if (!candidates.length) return 'Không có việc chờ xếp giờ nào để tự động phân bổ.';
 
       const plan = autoPlaceTasksInDay(candidates, fixedBlocks, {
         dateKey: selectedDate,
@@ -129,54 +160,67 @@ export function SchedulePage() {
         timeZone: cfg.timezone,
         bufferMinutes: 5,
       });
-
-      if (plan.placed.length === 0) {
-        setFeedback('Không còn khung giờ trống đủ dài trong ngày đã chọn.');
-        return;
-      }
+      if (!plan.placed.length) return 'Không còn khung giờ trống đủ dài trong ngày đã chọn.';
 
       await applySchedulePlacements(plan.placed);
-      await refresh();
-      setFeedback(
-        `Đã tự động xếp ${plan.placed.length} nhiệm vụ vào các khung giờ trống` +
-          (plan.unplacedIds.length > 0
-            ? ` (${plan.unplacedIds.length} việc giữ lại trong Backlog vì kín lịch).`
-            : '.'),
-      );
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Lỗi khi tự động xếp lịch.');
-    } finally {
-      setBusy(false);
-    }
+      return `Đã tự động xếp ${plan.placed.length} nhiệm vụ vào khung giờ trống` +
+        (plan.unplacedIds.length ? ` (${plan.unplacedIds.length} việc giữ lại trong Backlog).` : '.');
+    }, 'Lỗi khi tự động xếp lịch.');
   };
 
-  const handleStartFocus = async (task: TaskRecord) => {
+  const handleStartFocus = (task: TaskRecord) => {
     if (!user) return;
-    setErrorMsg(null);
-    setBusy(true);
-    try {
+    void runBusy(async () => {
       await startFocusSession(user.id, task.id, Math.min(60, Math.max(15, task.estimated_minutes)));
       await queryClient.invalidateQueries({ queryKey: ['focus'] });
-      await refresh();
       navigate('/focus');
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Không mở được phiên tập trung.');
-    } finally {
-      setBusy(false);
-    }
+    }, 'Không mở được phiên tập trung.');
   };
+
+  const allRangeTasks = rangeTasksQuery.data ?? [];
+  const allRangeGoals = rangeGoalsQuery.data ?? [];
+  const dayNotes = dayNotesQuery.data ?? {};
+
+  const dayGoals = allRangeGoals.filter((g) => g.target_date === selectedDate);
+  const weekTasks = allRangeTasks.filter(
+    (t) => t.scheduled_date && t.scheduled_date >= weekStart && t.scheduled_date <= weekEnd,
+  );
+  const weekGoals = allRangeGoals.filter(
+    (g) => g.target_date && g.target_date >= weekStart && g.target_date <= weekEnd,
+  );
+  const monthTasks = allRangeTasks.filter(
+    (t) => t.scheduled_date && t.scheduled_date >= monthRange.startDate && t.scheduled_date <= monthRange.endDate,
+  );
+  const monthGoals = allRangeGoals.filter(
+    (g) => g.target_date && g.target_date >= monthRange.startDate && g.target_date <= monthRange.endDate,
+  );
 
   return (
     <div className="space-y-5">
-      <MonthlyCalendar
-        monthKey={visibleMonth}
-        selectedDate={selectedDate}
-        todayKey={todayKey}
-        dayStats={monthStatsQuery.data ?? {}}
-        onMonthChange={setVisibleMonth}
-        onSelectDate={handleSelectDate}
-        onJumpToday={handleJumpToday}
-      />
+      {/* Sub-module Navigation Bar */}
+      <div className="glass-panel flex flex-wrap items-center gap-1.5 rounded-2xl p-2" role="tablist" aria-label="Phân hệ con Lịch và Nhiệm vụ">
+        {SCHEDULE_TABS.map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setTab(item.key)}
+              className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition sm:flex-none ${
+                active
+                  ? 'bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950'
+                  : 'text-slate-600 hover:bg-stone-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
 
       {errorMsg && (
         <p role="alert" className="rounded-xl bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
@@ -189,83 +233,90 @@ export function SchedulePage() {
         </p>
       )}
 
-      <TaskQuickAddForm selectedDate={selectedDate} busy={busy} onCreate={handleCreate} />
+      {tab === 'day' && (
+        <DailyScheduleView
+          selectedDate={selectedDate}
+          todayKey={todayKey}
+          dayTasks={dayTasksQuery.data ?? []}
+          backlogTasks={backlogQuery.data ?? []}
+          dayGoals={dayGoals}
+          dayNote={dayNotes[selectedDate]}
+          busy={busy}
+          onSelectDate={handleSelectDate}
+          onJumpToday={handleJumpToday}
+          onCreateTask={handleCreateTask}
+          onAutoSchedule={handleAutoSchedule}
+          onToggleTaskDone={(t) => void runBusy(() => toggleTaskDone(t), 'Không cập nhật được trạng thái.')}
+          onStartFocus={handleStartFocus}
+          onCarryOver={(t) => void runBusy(() => carryOverTask(t, shiftDateKey(selectedDate, 1)), 'Không dời được nhiệm vụ.')}
+          onDeleteTask={(id) => void runBusy(() => deleteTask(id), 'Không xóa được nhiệm vụ.')}
+          onCreateGoal={handleCreateGoal}
+          onToggleGoalDone={(g: GoalRecord) => void runBusy(() => toggleDatedGoalDone(g), 'Không cập nhật được mục tiêu.')}
+          onDeleteGoal={(id) => void runBusy(() => deleteGoal(id), 'Không xóa được mục tiêu.')}
+          onSaveDayNote={handleSaveDayNote}
+        />
+      )}
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <section className="glass-panel rounded-2xl p-5 lg:col-span-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Lịch trình ngày {selectedDate} ({dayTasksQuery.data?.length ?? 0})
-            </h2>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleAutoSchedule()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
-            >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Tự động xếp lịch ngày này</span>
-            </button>
-          </div>
+      {tab === 'week' && (
+        <WeeklyScheduleView
+          weekDays={weekDays}
+          todayKey={todayKey}
+          selectedDate={selectedDate}
+          weekTasks={weekTasks}
+          weekGoals={weekGoals}
+          dayNotes={dayNotes}
+          busy={busy}
+          onShiftWeek={(delta) => handleSelectDate(shiftDateByDays(selectedDate, delta))}
+          onJumpThisWeek={handleJumpToday}
+          onOpenDay={(dateKey) => {
+            handleSelectDate(dateKey);
+            setTab('day');
+          }}
+          onToggleTaskDone={(t) => void runBusy(() => toggleTaskDone(t), 'Không cập nhật được nhiệm vụ.')}
+          onToggleGoalDone={(g) => void runBusy(() => toggleDatedGoalDone(g), 'Không cập nhật được mục tiêu.')}
+          onSaveDayNote={handleSaveDayNote}
+        />
+      )}
 
-          {!dayTasksQuery.data?.length ? (
-            <p className="mt-4 text-xs text-slate-500">
-              Chưa có nhiệm vụ nào cho ngày {selectedDate}. Thêm việc mới ở trên hoặc bấm Tự động xếp lịch từ Backlog.
-            </p>
-          ) : (
-            <ul className="mt-3 space-y-2.5">
-              {dayTasksQuery.data.map((task) => (
-                <TaskRowItem
-                  key={task.id}
-                  task={task}
-                  busy={busy}
-                  allowCarryOver
-                  onToggleDone={(t) =>
-                    void runSafeAction(() => toggleTaskDone(t), 'Không cập nhật được trạng thái.')
-                  }
-                  onStartFocus={(t) => void handleStartFocus(t)}
-                  onCarryOver={(t) =>
-                    void runSafeAction(
-                      () => carryOverTask(t, shiftDateKey(selectedDate, 1)),
-                      'Không dời được nhiệm vụ sang ngày mai.',
-                    )
-                  }
-                  onDelete={(id) =>
-                    void runSafeAction(() => deleteTask(id), 'Không xóa được nhiệm vụ.')
-                  }
-                />
-              ))}
-            </ul>
-          )}
-        </section>
+      {tab === 'month' && (
+        <MonthlyScheduleView
+          monthKey={visibleMonth}
+          selectedDate={selectedDate}
+          todayKey={todayKey}
+          monthTasks={monthTasks}
+          monthGoals={monthGoals}
+          dayNotes={dayNotes}
+          busy={busy}
+          onMonthChange={setVisibleMonth}
+          onSelectDate={handleSelectDate}
+          onJumpToday={handleJumpToday}
+          onOpenDayDetail={(dateKey) => {
+            handleSelectDate(dateKey);
+            setTab('day');
+          }}
+          onSaveDayNote={handleSaveDayNote}
+        />
+      )}
 
-        <section className="glass-panel rounded-2xl p-5">
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Backlog chờ xếp giờ ({backlogQuery.data?.length ?? 0})
-          </h2>
-          {!backlogQuery.data?.length ? (
-            <p className="mt-4 text-xs text-slate-500">Backlog đang trống.</p>
-          ) : (
-            <ul className="mt-3 space-y-2.5">
-              {backlogQuery.data.map((task) => (
-                <TaskRowItem
-                  key={task.id}
-                  task={task}
-                  busy={busy}
-                  allowCarryOver={false}
-                  onToggleDone={(t) =>
-                    void runSafeAction(() => toggleTaskDone(t), 'Không cập nhật được trạng thái.')
-                  }
-                  onStartFocus={(t) => void handleStartFocus(t)}
-                  onDelete={(id) =>
-                    void runSafeAction(() => deleteTask(id), 'Không xóa được nhiệm vụ.')
-                  }
-                />
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
+      {tab === 'bulk' && (
+        <BulkScheduleView
+          monthKey={visibleMonth}
+          todayKey={todayKey}
+          busy={busy}
+          onBulkCreateTasks={(dates, payload: BulkTaskPayload) =>
+            user ? runBusy(async () => `Đã xếp đồng loạt nhiệm vụ cho ${await bulkCreateTasksForDates(user.id, dates, payload)} ngày.`, 'Không xếp đồng loạt được nhiệm vụ.') : Promise.resolve(false)
+          }
+          onBulkCreateGoals={(dates, title, tier) =>
+            user ? runBusy(async () => `Đã tạo đồng loạt mục tiêu cho ${await bulkCreateGoalsForDates(user.id, dates, title, tier)} ngày.`, 'Không tạo đồng loạt được mục tiêu.') : Promise.resolve(false)
+          }
+          onBulkSaveNotes={(dates, text) =>
+            user ? runBusy(async () => {
+              const n = await bulkUpsertDayNotes(user.id, dates, text, dayNotes);
+              return text.trim() ? `Đã gắn lưu ý nhanh lên lịch cho ${n} ngày.` : `Đã xóa lưu ý cho ${n} ngày.`;
+            }, 'Không gắn lưu ý hàng loạt được.') : Promise.resolve(false)
+          }
+        />
+      )}
     </div>
   );
 }

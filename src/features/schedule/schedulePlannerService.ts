@@ -1,0 +1,245 @@
+import { encodeGoalTier, type GoalTier } from '../../lib/calendar';
+import type { GoalRecord } from '../../lib/domainTypes';
+import { buildIsoWithOffset, parseTimeToMinutes } from '../../lib/schedule';
+import { supabase } from '../../lib/supabase';
+import type { TaskCategory, TaskRecord } from '../../lib/types';
+
+function requireClient() {
+  if (!supabase) throw new Error('Chưa cấu hình kết nối Supabase.');
+  return supabase;
+}
+
+export interface DayNoteEntry {
+  id: string;
+  dateKey: string;
+  text: string;
+}
+
+export const DAY_NOTE_TAG = 'day-note';
+
+export async function listTasksInRange(
+  userId: string,
+  startDate: string,
+  endDate: string,
+): Promise<TaskRecord[]> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('tasks')
+    .select('*')
+    .eq('user_id', userId)
+    .gte('scheduled_date', startDate)
+    .lte('scheduled_date', endDate)
+    .order('scheduled_date', { ascending: true })
+    .order('priority', { ascending: true })
+    .order('scheduled_start', { ascending: true, nullsFirst: false });
+
+  if (error) throw new Error('Không tải được danh sách nhiệm vụ theo kỳ.');
+  return (data ?? []) as TaskRecord[];
+}
+
+export async function listGoalsInRange(
+  userId: string,
+  startDate: string,
+  endDate: string,
+): Promise<GoalRecord[]> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('goals')
+    .select('*')
+    .eq('user_id', userId)
+    .gte('target_date', startDate)
+    .lte('target_date', endDate)
+    .order('target_date', { ascending: true })
+    .order('created_at', { ascending: true });
+
+  if (error) throw new Error('Không tải được danh sách mục tiêu theo kỳ.');
+  return (data ?? []) as GoalRecord[];
+}
+
+export async function createDatedGoal(
+  userId: string,
+  title: string,
+  tier: GoalTier,
+  targetDate: string,
+  description: string = '',
+): Promise<GoalRecord> {
+  const client = requireClient();
+  const cleanTitle = title.trim();
+  if (!cleanTitle) throw new Error('Tên mục tiêu không được để trống.');
+
+  const { data, error } = await client
+    .from('goals')
+    .insert({
+      user_id: userId,
+      title: cleanTitle,
+      description: encodeGoalTier(tier, description),
+      target_date: targetDate,
+      status: 'active',
+    })
+    .select('*')
+    .single();
+
+  if (error || !data) throw new Error('Không thêm được mục tiêu.');
+  return data as GoalRecord;
+}
+
+export async function toggleDatedGoalDone(goal: GoalRecord): Promise<void> {
+  const client = requireClient();
+  const nextStatus = goal.status === 'completed' ? 'active' : 'completed';
+  const { error } = await client.from('goals').update({ status: nextStatus }).eq('id', goal.id);
+  if (error) throw new Error('Không cập nhật được trạng thái mục tiêu.');
+}
+
+export async function listDayNotesInRange(
+  userId: string,
+  startDate: string,
+  endDate: string,
+): Promise<Record<string, DayNoteEntry>> {
+  const client = requireClient();
+  const { data, error } = await client
+    .from('notes')
+    .select('id, content, tags')
+    .eq('user_id', userId)
+    .contains('tags', [DAY_NOTE_TAG])
+    .order('updated_at', { ascending: false });
+
+  if (error) throw new Error('Không tải được lưu ý theo ngày.');
+
+  const result: Record<string, DayNoteEntry> = {};
+  for (const row of data ?? []) {
+    const tags = Array.isArray(row.tags) ? (row.tags as string[]) : [];
+    const dateTag = tags.find((t) => t.startsWith('date:'));
+    if (!dateTag) continue;
+    const dateKey = dateTag.slice(5);
+    if (dateKey < startDate || dateKey > endDate) continue;
+    if (!result[dateKey]) {
+      result[dateKey] = {
+        id: String(row.id),
+        dateKey,
+        text: String(row.content ?? '').trim(),
+      };
+    }
+  }
+  return result;
+}
+
+export async function upsertDayNote(
+  userId: string,
+  dateKey: string,
+  rawText: string,
+  existingId?: string,
+): Promise<void> {
+  const client = requireClient();
+  const cleanText = rawText.trim().slice(0, 180);
+
+  if (!cleanText) {
+    if (existingId) {
+      const { error } = await client.from('notes').delete().eq('id', existingId);
+      if (error) throw new Error('Không xóa được lưu ý ngày.');
+    }
+    return;
+  }
+
+  if (existingId) {
+    const { error } = await client
+      .from('notes')
+      .update({ content: cleanText, title: `Lưu ý ${dateKey}` })
+      .eq('id', existingId);
+    if (error) throw new Error('Không cập nhật được lưu ý ngày.');
+    return;
+  }
+
+  const { error } = await client.from('notes').insert({
+    user_id: userId,
+    title: `Lưu ý ${dateKey}`,
+    content: cleanText,
+    note_type: 'note',
+    tags: [DAY_NOTE_TAG, `date:${dateKey}`],
+  });
+  if (error) throw new Error('Không lưu được lưu ý ngày.');
+}
+
+export interface BulkTaskPayload {
+  title: string;
+  category: TaskCategory;
+  priority: 1 | 2 | 3 | 4;
+  estimatedMinutes: number;
+  startTimeHm?: string;
+}
+
+export async function bulkCreateTasksForDates(
+  userId: string,
+  dateKeys: string[],
+  payload: BulkTaskPayload,
+): Promise<number> {
+  const client = requireClient();
+  const cleanTitle = payload.title.trim();
+  if (!cleanTitle) throw new Error('Tên nhiệm vụ không được để trống.');
+  if (!dateKeys.length) throw new Error('Vui lòng chọn ít nhất 1 ngày.');
+
+  const estimated = Math.max(5, Math.min(360, Math.round(payload.estimatedMinutes || 30)));
+  const rows = dateKeys.map((dateKey) => {
+    let scheduledStart: string | null = null;
+    let scheduledEnd: string | null = null;
+    if (payload.startTimeHm && payload.startTimeHm.trim()) {
+      const startMin = parseTimeToMinutes(payload.startTimeHm, 8 * 60);
+      const endMin = Math.min(23 * 60 + 55, startMin + estimated);
+      scheduledStart = buildIsoWithOffset(dateKey, startMin);
+      scheduledEnd = buildIsoWithOffset(dateKey, endMin);
+    }
+    return {
+      user_id: userId,
+      title: cleanTitle,
+      description: '',
+      category: payload.category,
+      priority: payload.priority,
+      estimated_minutes: estimated,
+      scheduled_date: dateKey,
+      scheduled_start: scheduledStart,
+      scheduled_end: scheduledEnd,
+      status: 'scheduled',
+    };
+  });
+
+  const { error } = await client.from('tasks').insert(rows);
+  if (error) throw new Error('Không xếp đồng loạt được nhiệm vụ.');
+  return rows.length;
+}
+
+export async function bulkCreateGoalsForDates(
+  userId: string,
+  dateKeys: string[],
+  title: string,
+  tier: GoalTier,
+  description: string = '',
+): Promise<number> {
+  const client = requireClient();
+  const cleanTitle = title.trim();
+  if (!cleanTitle) throw new Error('Tên mục tiêu không được để trống.');
+  if (!dateKeys.length) throw new Error('Vui lòng chọn ít nhất 1 ngày.');
+
+  const rows = dateKeys.map((dateKey) => ({
+    user_id: userId,
+    title: cleanTitle,
+    description: encodeGoalTier(tier, description),
+    target_date: dateKey,
+    status: 'active',
+  }));
+
+  const { error } = await client.from('goals').insert(rows);
+  if (error) throw new Error('Không tạo đồng loạt được mục tiêu.');
+  return rows.length;
+}
+
+export async function bulkUpsertDayNotes(
+  userId: string,
+  dateKeys: string[],
+  rawText: string,
+  existingNotes: Record<string, DayNoteEntry>,
+): Promise<number> {
+  if (!dateKeys.length) throw new Error('Vui lòng chọn ít nhất 1 ngày.');
+  for (const dateKey of dateKeys) {
+    await upsertDayNote(userId, dateKey, rawText, existingNotes[dateKey]?.id);
+  }
+  return dateKeys.length;
+}
