@@ -63,6 +63,59 @@ export function computeGoalProgress(
   return { total: linked.length, completed, pct };
 }
 
-export function canEditHabitLog(isCompleted: boolean): boolean {
-  return !isCompleted;
+export function canCheckInHabitDate(
+  dateKey: string,
+  todayKey: string,
+  isCompleted: boolean,
+): boolean {
+  return dateKey === todayKey && !isCompleted;
+}
+
+export type StreakFlameStatus = 'lit' | 'at_risk' | 'extinguished';
+export type StreakTierColor = 'slate' | 'amber' | 'orange' | 'rose' | 'violet' | 'gold';
+
+export interface StreakBadgeInfo {
+  status: StreakFlameStatus;
+  tierColor: StreakTierColor;
+  milestoneLabel: string;
+}
+
+export function getStreakBadgeInfo(currentStreak: number, doneToday: boolean): StreakBadgeInfo {
+  const status: StreakFlameStatus = doneToday
+    ? 'lit'
+    : currentStreak > 0
+      ? 'at_risk'
+      : 'extinguished';
+
+  if (currentStreak >= 100) {
+    return { status, tierColor: 'gold', milestoneLabel: 'Huyền thoại 100+' };
+  }
+  if (currentStreak >= 30) {
+    return { status, tierColor: 'violet', milestoneLabel: 'Kỷ luật thép 30+' };
+  }
+  if (currentStreak >= 10) {
+    return { status, tierColor: 'rose', milestoneLabel: 'Bền bỉ 10+' };
+  }
+  if (currentStreak >= 3) {
+    return { status, tierColor: 'orange', milestoneLabel: 'Giữ nhịp 3+' };
+  }
+  if (currentStreak >= 1) {
+    return { status, tierColor: 'amber', milestoneLabel: 'Khởi động' };
+  }
+  return { status, tierColor: 'slate', milestoneLabel: 'Chưa đốt lửa' };
+}
+
+export function formatRemainingUntilMidnight(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+  const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+  const remainingMinutes = Math.max(1, 24 * 60 - (hour * 60 + minute));
+  const h = Math.floor(remainingMinutes / 60);
+  const m = remainingMinutes % 60;
+  return `${h}g ${String(m).padStart(2, '0')}p`;
 }

@@ -1,14 +1,26 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Flame, Lock, Plus, Target, Trash2 } from 'lucide-react';
+import { Clock, Flame, Lock, Plus, Target, Trash2 } from 'lucide-react';
 import { encodeGoalTier, parseGoalTier, type GoalTier } from '../../lib/calendar';
 import type { GoalStatus } from '../../lib/domainTypes';
-import { buildRecentDateGrid, canEditHabitLog, computeGoalProgress } from '../../lib/habits';
+import {
+  buildRecentDateGrid, canCheckInHabitDate, computeGoalProgress,
+  formatRemainingUntilMidnight, getStreakBadgeInfo, type StreakTierColor,
+} from '../../lib/habits';
 import { useAuth } from '../auth/AuthContext';
 import {
   archiveHabit, createGoal, createHabit, deleteGoal, listGoals, listHabits,
   listRecentHabitLogs, listTasksLinkedToGoals, toggleHabitForDate, updateGoalStatus,
 } from '../habits/habitService';
+
+const FLAME_STYLE: Record<StreakTierColor, string> = {
+  slate: 'bg-slate-200/80 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
+  amber: 'bg-amber-500/15 text-amber-600 dark:text-amber-300',
+  orange: 'bg-orange-500/20 text-orange-600 dark:text-orange-300',
+  rose: 'bg-rose-500/20 text-rose-600 dark:text-rose-300',
+  violet: 'bg-violet-500/20 text-violet-600 dark:text-violet-300',
+  gold: 'bg-yellow-400/25 text-yellow-700 dark:text-yellow-300',
+};
 
 export function TodayHabitsGoalsWidget({ todayKey }: { todayKey: string }) {
   const { user } = useAuth();
@@ -22,6 +34,12 @@ export function TodayHabitsGoalsWidget({ todayKey }: { todayKey: string }) {
   const [goalDate, setGoalDate] = useState(todayKey);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [countdown, setCountdown] = useState(() => formatRemainingUntilMidnight());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setCountdown(formatRemainingUntilMidnight()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const habitsQuery = useQuery({
     queryKey: ['habits', 'list', user?.id],
@@ -169,63 +187,68 @@ export function TodayHabitsGoalsWidget({ todayKey }: { todayKey: string }) {
               {habits.map((h) => {
                 const doneSet = logsByHabit.get(h.id) ?? new Set<string>();
                 const doneToday = doneSet.has(todayKey);
+                const canCheckToday = canCheckInHabitDate(todayKey, todayKey, doneToday);
+                const badge = getStreakBadgeInfo(h.current_streak, doneToday);
                 return (
-                  <li key={h.id} className="rounded-xl border border-stone-200/80 bg-white/50 p-3 dark:border-slate-800 dark:bg-slate-950/40">
+                  <li key={h.id} className={`rounded-xl border p-3 transition ${badge.status === 'at_risk' ? 'border-amber-400/70 bg-amber-50/50 dark:border-amber-500/40 dark:bg-amber-950/15' : 'border-stone-200/80 bg-white/50 dark:border-slate-800 dark:bg-slate-950/40'}`}>
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <button
-                          type="button"
-                          disabled={busy || !user || !canEditHabitLog(doneToday)}
-                          title={doneToday ? 'Streak hôm nay đã khóa sau khi hoàn thành' : 'Đánh dấu hoàn thành hôm nay (sẽ khóa sau khi tích)'}
-                          onClick={() =>
-                            user && canEditHabitLog(doneToday) && void runAction(() => toggleHabitForDate(user.id, h, todayKey, todayKey, doneToday), 'Không cập nhật được thói quen.')
-                          }
-                          className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
-                            doneToday
-                              ? 'cursor-not-allowed border-emerald-600 bg-emerald-600 text-white opacity-95'
-                              : 'border-stone-300 text-slate-700 hover:bg-stone-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
-                          }`}
-                        >
-                          {doneToday ? <Lock className="h-3 w-3" aria-hidden="true" /> : <Check className="h-3 w-3" aria-hidden="true" />}
-                          <span>{doneToday ? 'Đã khóa' : 'Tích'}</span>
-                        </button>
+                        <div className={`flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl ${doneToday ? FLAME_STYLE[badge.tierColor] : badge.status === 'at_risk' ? 'animate-pulse bg-amber-500/15 text-amber-600 dark:text-amber-300' : FLAME_STYLE.slate}`}>
+                          <Flame className="h-4 w-4" aria-hidden="true" />
+                          <span className="num-tabular text-[10px] leading-none font-bold">{h.current_streak}</span>
+                        </div>
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">{h.title}</p>
-                          <p className="num-tabular text-[10px] text-slate-500">
-                            Streak: <strong>{h.current_streak}</strong> ngày | Kỷ lục: {h.best_streak}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">{h.title}</p>
+                            <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${FLAME_STYLE[badge.tierColor]}`}>
+                              {badge.milestoneLabel}
+                            </span>
+                          </div>
+                          <p className="num-tabular mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
+                            <span>Kỷ lục: <strong>{h.best_streak}</strong> ngày</span>
+                            {badge.status === 'at_risk' && (
+                              <span className="inline-flex items-center gap-0.5 font-semibold text-amber-700 dark:text-amber-300">
+                                <Clock className="h-3 w-3" aria-hidden="true" /> Sắp mất chuỗi • Còn {countdown}
+                              </span>
+                            )}
+                            {badge.status === 'lit' && (
+                              <span className="font-medium text-emerald-700 dark:text-emerald-400">Đã giữ lửa hôm nay</span>
+                            )}
                           </p>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        aria-label="Xóa thói quen"
-                        onClick={() => void runAction(() => archiveHabit(h.id), 'Không xóa được thói quen.')}
-                        className="rounded p-1 text-slate-400 hover:text-rose-500"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busy || !user || !canCheckToday}
+                          title={doneToday ? 'Đã chốt Streak hôm nay và khóa tới 00:00 ngày mai' : 'Đốt lửa Streak hôm nay (khóa ngay sau khi tích)'}
+                          onClick={() => user && canCheckToday && void runAction(() => toggleHabitForDate(user.id, h, todayKey, todayKey, doneToday), 'Không đốt lửa Streak được.')}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${doneToday ? 'cursor-not-allowed border-emerald-600 bg-emerald-600 text-white' : 'border-orange-500 bg-orange-500 text-white hover:bg-orange-600'}`}
+                        >
+                          {doneToday ? <Lock className="h-3 w-3" aria-hidden="true" /> : <Flame className="h-3 w-3" aria-hidden="true" />}
+                          <span>{doneToday ? 'Đã khóa' : 'Đốt lửa'}</span>
+                        </button>
+                        <button type="button" aria-label="Xóa thói quen" onClick={() => void runAction(() => archiveHabit(h.id), 'Không xóa được thói quen.')} className="rounded p-1 text-slate-400 hover:text-rose-500">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="mt-2 flex flex-wrap gap-1" aria-label="14 ngày gần nhất">
-                      {gridDays.map((day) => {
-                        const active = doneSet.has(day);
-                        const editable = canEditHabitLog(active);
-                        return (
-                          <button
-                            key={day}
-                            type="button"
-                            disabled={busy || !user || !editable}
-                            title={`${day}: ${active ? 'Đã hoàn thành (Đã khóa)' : 'Chưa xong — bấm để tích'}`}
-                            onClick={() =>
-                              user && editable && void runAction(() => toggleHabitForDate(user.id, h, day, todayKey, active), 'Không cập nhật được ngày thói quen.')
-                            }
-                            className={`h-3.5 w-3.5 rounded-xs border transition ${
-                              active
-                                ? 'cursor-not-allowed border-emerald-700 bg-emerald-500'
-                                : 'border-stone-200 bg-stone-100 hover:border-amber-400 dark:border-slate-700 dark:bg-slate-800'
-                            }`}
-                          />
-                        );
-                      })}
+                    {/* Read-only 14-day TikTok-style streak history strip (no past backdating) */}
+                    <div className="mt-2.5 flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap gap-1" aria-label="Lịch sử giữ lửa 14 ngày gần nhất (chỉ xem)">
+                        {gridDays.map((day) => {
+                          const lit = doneSet.has(day);
+                          const isToday = day === todayKey;
+                          return (
+                            <span
+                              key={day}
+                              title={`${day}: ${lit ? 'Đã giữ lửa (Khóa)' : isToday ? 'Hôm nay chưa đốt lửa' : 'Bỏ lỡ (Đã khóa)'}`}
+                              className={`h-3.5 w-3.5 rounded-xs border ${lit ? 'border-orange-600 bg-orange-500' : isToday ? 'border-amber-500 bg-amber-500/20' : 'border-stone-200 bg-stone-100 opacity-60 dark:border-slate-700 dark:bg-slate-800'}`}
+                            />
+                          );
+                        })}
+                      </div>
+                      <span className="text-[10px] text-slate-400">1 lần/ngày • Khóa lịch sử</span>
                     </div>
                   </li>
                 );

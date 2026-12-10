@@ -4,7 +4,7 @@ import type {
   HabitLogRecord,
   HabitRecord,
 } from '../../lib/domainTypes';
-import { canEditHabitLog, computeHabitStreak } from '../../lib/habits';
+import { canCheckInHabitDate, computeHabitStreak } from '../../lib/habits';
 import { shiftDateKey } from '../../lib/schedule';
 import { supabase } from '../../lib/supabase';
 import type { TaskRecord } from '../../lib/types';
@@ -67,8 +67,11 @@ export async function toggleHabitForDate(
   todayKey: string,
   currentlyCompleted: boolean,
 ): Promise<void> {
-  if (!canEditHabitLog(currentlyCompleted)) {
-    throw new Error('Streak ngày này đã khóa sau khi hoàn thành, không thể chỉnh sửa.');
+  if (dateKey !== todayKey) {
+    throw new Error('Chỉ được đốt lửa Streak cho đúng ngày hôm nay (không tích bù ngày cũ).');
+  }
+  if (!canCheckInHabitDate(dateKey, todayKey, currentlyCompleted)) {
+    throw new Error('Streak hôm nay đã đốt lửa và khóa, không thể chỉnh sửa.');
   }
 
   const client = requireClient();
@@ -77,18 +80,18 @@ export async function toggleHabitForDate(
     .from('habit_logs')
     .select('completed')
     .eq('habit_id', habit.id)
-    .eq('log_date', dateKey)
+    .eq('log_date', todayKey)
     .maybeSingle();
 
   if (existingLog?.completed) {
-    throw new Error('Streak ngày này đã khóa sau khi hoàn thành, không thể chỉnh sửa.');
+    throw new Error('Streak hôm nay đã đốt lửa và khóa, không thể chỉnh sửa.');
   }
 
   const { error } = await client.from('habit_logs').upsert(
     {
       user_id: userId,
       habit_id: habit.id,
-      log_date: dateKey,
+      log_date: todayKey,
       completed: true,
     },
     { onConflict: 'habit_id,log_date' },

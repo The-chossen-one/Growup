@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildRecentDateGrid,
-  canEditHabitLog,
+  canCheckInHabitDate,
   computeGoalProgress,
   computeHabitStreak,
+  formatRemainingUntilMidnight,
+  getStreakBadgeInfo,
 } from '../src/lib/habits';
 
 describe('habit streak and goal helpers', () => {
@@ -51,8 +53,18 @@ describe('habit streak and goal helpers', () => {
     expect(progress).toEqual({ total: 3, completed: 2, pct: 67 });
   });
 
-  it('locks habit streak entries after completion so they cannot be edited', () => {
-    expect(canEditHabitLog(false)).toBe(true);
-    expect(canEditHabitLog(true)).toBe(false);
+  it('enforces TikTok-style streak rules: today-only check-in, locked after done, flame tiers and countdown', () => {
+    expect(canCheckInHabitDate('2026-12-10', '2026-12-10', false)).toBe(true);
+    expect(canCheckInHabitDate('2026-12-10', '2026-12-10', true)).toBe(false);
+    expect(canCheckInHabitDate('2026-12-09', '2026-12-10', false)).toBe(false);
+    expect(canCheckInHabitDate('2026-12-11', '2026-12-10', false)).toBe(false);
+
+    expect(getStreakBadgeInfo(0, false)).toEqual({ status: 'extinguished', tierColor: 'slate', milestoneLabel: 'Chưa đốt lửa' });
+    expect(getStreakBadgeInfo(5, false)).toEqual({ status: 'at_risk', tierColor: 'orange', milestoneLabel: 'Giữ nhịp 3+' });
+    expect(getStreakBadgeInfo(35, true)).toEqual({ status: 'lit', tierColor: 'violet', milestoneLabel: 'Kỷ luật thép 30+' });
+    expect(getStreakBadgeInfo(105, true)).toEqual({ status: 'lit', tierColor: 'gold', milestoneLabel: 'Huyền thoại 100+' });
+
+    // 10:30 UTC+7 (03:30 UTC) -> 13h 30m until 24:00 UTC+7
+    expect(formatRemainingUntilMidnight(new Date('2026-12-10T03:30:00.000Z'))).toBe('13g 30p');
   });
 });
