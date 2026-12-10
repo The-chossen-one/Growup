@@ -1,0 +1,273 @@
+import type { GoalTier } from './calendar';
+import type { GoalRecord, HabitRecord, NoteType, TransactionKind } from './domainTypes';
+import type { StorageLike } from './offlineCache';
+import type { FocusMode, FocusSessionRecord, TaskCategory, TaskRecord } from './types';
+
+export interface OfflineCreateTaskPayload {
+  userId: string;
+  input: {
+    title: string; description?: string; category: TaskCategory; priority: 1 | 2 | 3 | 4;
+    estimated_minutes: number; scheduled_date: string | null; start_time_hm?: string; goal_id?: string | null;
+  };
+}
+
+export interface OfflineCreateTransactionPayload {
+  userId: string;
+  input: { wallet_id: string; category_id: string | null; kind: TransactionKind; amount: number; note: string; occurred_at: string };
+}
+
+export interface OfflineFocusSavePayload {
+  userId: string; taskId: string; mode: FocusMode; plannedMinutes: number; actualMinutes: number;
+  startedAt: string; endedAt: string; status: 'completed' | 'aborted'; abortReason?: string; markTaskDone?: boolean;
+}
+
+export type OfflineAction =
+  | { type: 'create_task'; payload: OfflineCreateTaskPayload }
+  | { type: 'toggle_task_done'; payload: { task: TaskRecord } }
+  | { type: 'carry_over_task'; payload: { task: TaskRecord; nextDateKey: string } }
+  | { type: 'delete_task'; payload: { taskId: string } }
+  | { type: 'create_dated_goal'; payload: { userId: string; title: string; tier: GoalTier; targetDate: string; description: string } }
+  | { type: 'toggle_dated_goal'; payload: { goal: GoalRecord } }
+  | { type: 'update_goal_title'; payload: { goalId: string; title: string } }
+  | { type: 'delete_goal'; payload: { goalId: string } }
+  | { type: 'upsert_day_note'; payload: { userId: string; dateKey: string; rawText: string; existingId?: string } }
+  | { type: 'create_habit'; payload: { userId: string; title: string } }
+  | { type: 'checkin_habit'; payload: { userId: string; habit: HabitRecord; dateKey: string; todayKey: string } }
+  | { type: 'create_transaction'; payload: OfflineCreateTransactionPayload }
+  | { type: 'delete_transaction'; payload: { transactionId: string } }
+  | { type: 'create_note'; payload: { userId: string; title: string; content: string; noteType: NoteType; rawTags: string } }
+  | { type: 'delete_note'; payload: { noteId: string } }
+  | { type: 'save_offline_focus'; payload: OfflineFocusSavePayload };
+
+export interface OfflineQueueItem {
+  id: string; createdAt: string; label: string; action: OfflineAction; attempts: number; lastError?: string;
+}
+
+export interface FlushQueueResult {
+  synced: number; remaining: number; failed: number; stoppedOffline: boolean;
+}
+
+export interface LocalOfflineFocusSession extends FocusSessionRecord {
+  task_title: string;
+}
+
+const QUEUE_KEY_PREFIX = 'kychu-offline-queue:v1:';
+const LOCAL_FOCUS_PREFIX = 'kychu-offline-focus:v1:';
+export const OFFLINE_QUEUE_EVENT = 'kychu-offline-queue-changed';
+
+function getStorage(override?: StorageLike): StorageLike | null {
+  if (override) return override;
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+let fallbackIdCounter = 0;
+
+function makeQueueId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `offline-${crypto.randomUUID()}`;
+  }
+  fallbackIdCounter += 1;
+  return `offline-${Date.now()}-${fallbackIdCounter}`;
+}
+
+function notifyQueueChanged(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(OFFLINE_QUEUE_EVENT));
+  }
+}
+
+export function isNavigatorOnline(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  return navigator.onLine !== false;
+}
+
+export function isLikelyOfflineError(error: unknown): boolean {
+  if (!isNavigatorOnline()) return true;
+  const msg =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'object' && error !== null && 'message' in error
+        ? String((error as { message: unknown }).message)
+        : String(error ?? '');
+  return /failed to fetch|networkerror|load failed|fetch failed|network request failed|err_internet_disconnected|offline|timeout/i.test(
+    msg,
+  );
+}
+
+export function getOfflineQueueKey(userId: string): string {
+  return `${QUEUE_KEY_PREFIX}${userId}`;
+}
+
+export function listOfflineQueue(
+  userId: string,
+  storageOverride?: StorageLike,
+): OfflineQueueItem[] {
+  const storage = getStorage(storageOverride);
+  if (!storage || !userId) return [];
+  try {
+    const raw = storage.getItem(getOfflineQueueKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as OfflineQueueItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeOfflineQueue(
+  userId: string,
+  items: OfflineQueueItem[],
+  storageOverride?: StorageLike,
+): void {
+  const storage = getStorage(storageOverride);
+  if (!storage || !userId) return;
+  try {
+    if (items.length === 0) {
+      storage.removeItem(getOfflineQueueKey(userId));
+    } else {
+      storage.setItem(getOfflineQueueKey(userId), JSON.stringify(items));
+    }
+    notifyQueueChanged();
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+export function enqueueOfflineAction(
+  userId: string,
+  action: OfflineAction,
+  label: string,
+  storageOverride?: StorageLike,
+): OfflineQueueItem {
+  const item: OfflineQueueItem = {
+    id: makeQueueId(),
+    createdAt: new Date().toISOString(),
+    label,
+    action,
+    attempts: 0,
+  };
+  const current = listOfflineQueue(userId, storageOverride);
+  writeOfflineQueue(userId, [...current, item], storageOverride);
+  return item;
+}
+
+export function removeOfflineQueueItem(
+  userId: string,
+  itemId: string,
+  storageOverride?: StorageLike,
+): void {
+  const current = listOfflineQueue(userId, storageOverride);
+  writeOfflineQueue(
+    userId,
+    current.filter((item) => item.id !== itemId),
+    storageOverride,
+  );
+}
+
+export function clearOfflineQueue(userId?: string, storageOverride?: StorageLike): void {
+  const storage = getStorage(storageOverride);
+  if (!storage) return;
+  try {
+    if (userId) {
+      storage.removeItem(getOfflineQueueKey(userId));
+      storage.removeItem(`${LOCAL_FOCUS_PREFIX}${userId}`);
+      notifyQueueChanged();
+      return;
+    }
+    if (typeof storage.length === 'number' && typeof storage.key === 'function') {
+      const toRemove: string[] = [];
+      for (let i = 0; i < storage.length; i += 1) {
+        const k = storage.key(i);
+        if (k && (k.startsWith(QUEUE_KEY_PREFIX) || k.startsWith(LOCAL_FOCUS_PREFIX))) {
+          toRemove.push(k);
+        }
+      }
+      for (const k of toRemove) storage.removeItem(k);
+      notifyQueueChanged();
+    }
+  } catch {
+    // Ignore restricted storage errors
+  }
+}
+
+export async function flushOfflineQueue(
+  userId: string,
+  executor: (item: OfflineQueueItem) => Promise<void>,
+  storageOverride?: StorageLike,
+): Promise<FlushQueueResult> {
+  const items = listOfflineQueue(userId, storageOverride);
+  if (items.length === 0) {
+    return { synced: 0, remaining: 0, failed: 0, stoppedOffline: false };
+  }
+
+  let synced = 0;
+  let failed = 0;
+  let stoppedOffline = false;
+  const remaining: OfflineQueueItem[] = [];
+
+  for (let i = 0; i < items.length; i += 1) {
+    const item = items[i];
+    if (stoppedOffline) {
+      remaining.push(item);
+      continue;
+    }
+    try {
+      await executor(item);
+      synced += 1;
+    } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        stoppedOffline = true;
+        remaining.push(item);
+      } else {
+        failed += 1;
+        remaining.push({
+          ...item,
+          attempts: item.attempts + 1,
+          lastError: err instanceof Error ? err.message : 'Lỗi đồng bộ mục này.',
+        });
+      }
+    }
+  }
+
+  writeOfflineQueue(userId, remaining, storageOverride);
+  return { synced, remaining: remaining.length, failed, stoppedOffline };
+}
+
+export function getLocalOfflineFocusSession(
+  userId: string,
+  storageOverride?: StorageLike,
+): LocalOfflineFocusSession | null {
+  const storage = getStorage(storageOverride);
+  if (!storage || !userId) return null;
+  try {
+    const raw = storage.getItem(`${LOCAL_FOCUS_PREFIX}${userId}`);
+    if (!raw) return null;
+    return JSON.parse(raw) as LocalOfflineFocusSession;
+  } catch {
+    return null;
+  }
+}
+
+export function setLocalOfflineFocusSession(
+  userId: string,
+  session: LocalOfflineFocusSession | null,
+  storageOverride?: StorageLike,
+): void {
+  const storage = getStorage(storageOverride);
+  if (!storage || !userId) return;
+  try {
+    if (!session) {
+      storage.removeItem(`${LOCAL_FOCUS_PREFIX}${userId}`);
+    } else {
+      storage.setItem(`${LOCAL_FOCUS_PREFIX}${userId}`, JSON.stringify(session));
+    }
+    notifyQueueChanged();
+  } catch {
+    // Ignore storage errors
+  }
+}

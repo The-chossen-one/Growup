@@ -6,6 +6,13 @@ import {
   type ReactNode,
 } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  clearUserOfflineCache,
+  hydrateQueryCache,
+  subscribeQueryCachePersistence,
+} from '../../lib/offlineCache';
+import { clearOfflineQueue, isNavigatorOnline } from '../../lib/offlineSync';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 interface AuthContextValue {
@@ -20,6 +27,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
 
@@ -34,10 +42,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     supabase.auth
       .getSession()
       .then(({ data }) => {
-        if (active) {
-          setSession(data.session ?? null);
-          setLoading(false);
+        if (!active) return;
+        const nextSession = data.session ?? null;
+        if (nextSession?.user?.id) {
+          hydrateQueryCache(queryClient, nextSession.user.id);
         }
+        setSession(nextSession);
+        setLoading(false);
       })
       .catch(() => {
         if (active) {
@@ -46,22 +57,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (active) {
-        setSession(nextSession ?? null);
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (!active) return;
+      if (event === 'SIGNED_OUT') {
+        setSession(null);
         setLoading(false);
+        return;
       }
+      if (nextSession?.user?.id) {
+        hydrateQueryCache(queryClient, nextSession.user.id);
+        setSession(nextSession);
+      } else if (isNavigatorOnline()) {
+        setSession(null);
+      }
+      setLoading(false);
     });
 
     return () => {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [queryClient]);
+
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) return;
+    hydrateQueryCache(queryClient, userId);
+    return subscribeQueryCachePersistence(queryClient, userId);
+  }, [queryClient, session?.user?.id]);
 
   const signIn = async (email: string, password: string): Promise<string | null> => {
     if (!supabase) {
       return 'Chưa cấu hình kết nối Supabase trong tệp .env.';
+    }
+    if (!isNavigatorOnline()) {
+      return 'Đang ngoại tuyến. Cần kết nối Internet để đăng nhập lần đầu.';
     }
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !password) {
@@ -80,10 +110,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async (): Promise<void> => {
+    const userId = session?.user?.id;
+    clearUserOfflineCache(userId);
+    clearOfflineQueue(userId);
+    queryClient.clear();
     if (!supabase) {
       return;
     }
-    await supabase.auth.signOut();
+    try {
+      if (!isNavigatorOnline()) {
+        await supabase.auth.signOut({ scope: 'local' });
+      } else {
+        await supabase.auth.signOut();
+      }
+    } catch {
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    }
+    setSession(null);
   };
 
   return (

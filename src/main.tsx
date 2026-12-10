@@ -4,6 +4,8 @@ import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App } from './App';
 import { AuthProvider } from './features/auth/AuthContext';
+import { registerOfflineServiceWorker, setOfflineQueryClient } from './lib/offlineCache';
+import { isLikelyOfflineError } from './lib/offlineSync';
 import './index.css';
 
 if (typeof window !== 'undefined') {
@@ -14,14 +16,26 @@ if (typeof window !== 'undefined') {
   document.documentElement.classList.toggle('dark', shouldUseDark);
 }
 
+registerOfflineServiceWorker();
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      retry: 1,
+      gcTime: 1000 * 60 * 60 * 24,
+      networkMode: 'online',
+      retry: (failureCount, error) => {
+        if (isLikelyOfflineError(error)) return false;
+        return failureCount < 1;
+      },
+    },
+    mutations: {
+      networkMode: 'offlineFirst',
     },
   },
 });
+
+setOfflineQueryClient(queryClient);
 
 const rootEl = document.getElementById('root');
 if (!rootEl) {

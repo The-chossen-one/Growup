@@ -5,6 +5,7 @@ import type {
   DailyQuoteRecord,
   ProposedTaskItem,
 } from '../../lib/domainTypes';
+import { isNavigatorOnline } from '../../lib/offlineSync';
 import { supabase } from '../../lib/supabase';
 
 function requireClient() {
@@ -202,24 +203,31 @@ export async function getOrSyncDailyQuote(
   userId: string,
   localDate: string,
 ): Promise<DailyQuoteRecord> {
-  const client = requireClient();
-  const { data: existing } = await client
-    .from('daily_quotes')
-    .select('*')
-    .eq('user_id', userId)
-    .eq('quote_date', localDate)
-    .maybeSingle();
-
-  if (existing) {
-    return existing as DailyQuoteRecord;
+  if (!isNavigatorOnline()) {
+    return pickDailyFallbackQuote(localDate, userId);
   }
+  const client = requireClient();
+  try {
+    const { data: existing } = await client
+      .from('daily_quotes')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('quote_date', localDate)
+      .maybeSingle();
 
-  const { data } = await client.functions.invoke('daily-quote-sync', {
-    body: { local_date: localDate },
-  });
+    if (existing) {
+      return existing as DailyQuoteRecord;
+    }
 
-  const quote = (data as { quote?: DailyQuoteRecord } | null)?.quote;
-  return quote ?? pickDailyFallbackQuote(localDate, userId);
+    const { data } = await client.functions.invoke('daily-quote-sync', {
+      body: { local_date: localDate },
+    });
+
+    const quote = (data as { quote?: DailyQuoteRecord } | null)?.quote;
+    return quote ?? pickDailyFallbackQuote(localDate, userId);
+  } catch {
+    return pickDailyFallbackQuote(localDate, userId);
+  }
 }
 
 export function isSafeHttpUrl(url: string): boolean {

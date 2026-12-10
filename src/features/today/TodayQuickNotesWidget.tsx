@@ -64,7 +64,7 @@ export function TodayQuickNotesWidget({ todayKey }: { todayKey: string }) {
   const handleDelete = async (id: string) => {
     setErrorMsg(null);
     try {
-      await deleteNote(id);
+      await deleteNote(id, user?.id);
       await refresh();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không xóa được ghi chú.');

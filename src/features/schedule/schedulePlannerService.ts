@@ -1,5 +1,7 @@
 import { encodeGoalTier, type GoalTier } from '../../lib/calendar';
 import type { GoalRecord } from '../../lib/domainTypes';
+import { patchOfflineQueries } from '../../lib/offlineCache';
+import { enqueueOfflineAction, isLikelyOfflineError, isNavigatorOnline } from '../../lib/offlineSync';
 import { buildIsoWithOffset, parseTimeToMinutes } from '../../lib/schedule';
 import { supabase } from '../../lib/supabase';
 import type { TaskCategory, TaskRecord } from '../../lib/types';
@@ -42,44 +44,76 @@ export async function createDatedGoal(userId: string, title: string, tier: GoalT
   const client = requireClient();
   const cleanTitle = title.trim();
   if (!cleanTitle) throw new Error('Tên mục tiêu không được để trống.');
+  const encoded = encodeGoalTier(tier, description);
+  const saveOffline = (): GoalRecord => {
+    const queued = enqueueOfflineAction(
+      userId,
+      { type: 'create_dated_goal', payload: { userId, title: cleanTitle, tier, targetDate, description } },
+      `Thêm mục tiêu: ${cleanTitle}`,
+    );
+    const nowIso = new Date().toISOString();
+    const local: GoalRecord = {
+      id: queued.id, user_id: userId, title: cleanTitle, description: encoded,
+      target_date: targetDate, status: 'active', created_at: nowIso, updated_at: nowIso,
+    };
+    patchOfflineQueries<GoalRecord[]>(['goals'], (old) => (Array.isArray(old) ? [...old, local] : old));
+    return local;
+  };
+  if (!isNavigatorOnline()) return saveOffline();
   const { data, error } = await client
     .from('goals')
-    .insert({ user_id: userId, title: cleanTitle, description: encodeGoalTier(tier, description), target_date: targetDate, status: 'active' })
+    .insert({ user_id: userId, title: cleanTitle, description: encoded, target_date: targetDate, status: 'active' })
     .select('*').single();
-  if (error || !data) throw new Error('Không thêm được mục tiêu.');
+  if (error || !data) {
+    if (isLikelyOfflineError(error)) return saveOffline();
+    throw new Error('Không thêm được mục tiêu.');
+  }
   return data as GoalRecord;
 }
 
 export async function toggleDatedGoalDone(goal: GoalRecord): Promise<void> {
   const client = requireClient();
   const nextStatus = goal.status === 'completed' ? 'active' : 'completed';
+  const saveOffline = () => {
+    enqueueOfflineAction(goal.user_id, { type: 'toggle_dated_goal', payload: { goal } }, `Cập nhật mục tiêu: ${goal.title}`);
+    patchOfflineQueries<GoalRecord[]>(['goals'], (old) =>
+      Array.isArray(old) ? old.map((g) => (g.id === goal.id ? { ...g, status: nextStatus } : g)) : old,
+    );
+  };
+  if (!isNavigatorOnline() || goal.id.startsWith('offline-')) { saveOffline(); return; }
   const { error } = await client.from('goals').update({ status: nextStatus }).eq('id', goal.id);
-  if (error) throw new Error('Không cập nhật được trạng thái mục tiêu.');
+  if (error) {
+    if (isLikelyOfflineError(error)) { saveOffline(); return; }
+    throw new Error('Không cập nhật được trạng thái mục tiêu.');
+  }
 }
 
-export async function updateGoalTitle(goalId: string, title: string): Promise<void> {
+export async function updateGoalTitle(goalId: string, title: string, userId?: string): Promise<void> {
   const client = requireClient();
   const clean = title.trim();
   if (!clean) throw new Error('Tên mục tiêu không được để trống.');
+  const saveOffline = () => {
+    if (userId && !goalId.startsWith('offline-')) {
+      enqueueOfflineAction(userId, { type: 'update_goal_title', payload: { goalId, title: clean } }, `Đổi tên mục tiêu: ${clean}`);
+    }
+    patchOfflineQueries<GoalRecord[]>(['goals'], (old) =>
+      Array.isArray(old) ? old.map((g) => (g.id === goalId ? { ...g, title: clean } : g)) : old,
+    );
+  };
+  if (!isNavigatorOnline() || goalId.startsWith('offline-')) { saveOffline(); return; }
   const { error } = await client.from('goals').update({ title: clean }).eq('id', goalId);
-  if (error) throw new Error('Không cập nhật được tên mục tiêu.');
+  if (error) {
+    if (isLikelyOfflineError(error) && userId) { saveOffline(); return; }
+    throw new Error('Không cập nhật được tên mục tiêu.');
+  }
 }
 
-export async function listDayNotesInRange(
-  userId: string,
-  startDate: string,
-  endDate: string,
-): Promise<Record<string, DayNoteEntry>> {
+export async function listDayNotesInRange(userId: string, startDate: string, endDate: string): Promise<Record<string, DayNoteEntry>> {
   const client = requireClient();
   const { data, error } = await client
-    .from('notes')
-    .select('id, content, tags')
-    .eq('user_id', userId)
-    .contains('tags', [DAY_NOTE_TAG])
-    .order('updated_at', { ascending: false });
-
+    .from('notes').select('id, content, tags').eq('user_id', userId)
+    .contains('tags', [DAY_NOTE_TAG]).order('updated_at', { ascending: false });
   if (error) throw new Error('Không tải được lưu ý theo ngày.');
-
   const result: Record<string, DayNoteEntry> = {};
   for (const row of data ?? []) {
     const tags = Array.isArray(row.tags) ? (row.tags as string[]) : [];
@@ -88,130 +122,99 @@ export async function listDayNotesInRange(
     const dateKey = dateTag.slice(5);
     if (dateKey < startDate || dateKey > endDate) continue;
     if (!result[dateKey]) {
-      result[dateKey] = {
-        id: String(row.id),
-        dateKey,
-        text: String(row.content ?? '').trim(),
-      };
+      result[dateKey] = { id: String(row.id), dateKey, text: String(row.content ?? '').trim() };
     }
   }
   return result;
 }
 
-export async function upsertDayNote(
-  userId: string,
-  dateKey: string,
-  rawText: string,
-  existingId?: string,
-): Promise<void> {
+export async function upsertDayNote(userId: string, dateKey: string, rawText: string, existingId?: string): Promise<void> {
   const client = requireClient();
   const cleanText = rawText.trim().slice(0, 180);
-
+  const saveOffline = () => {
+    const queued = enqueueOfflineAction(
+      userId,
+      { type: 'upsert_day_note', payload: { userId, dateKey, rawText: cleanText, existingId } },
+      `Lưu ý lịch ngày ${dateKey}`,
+    );
+    patchOfflineQueries<Record<string, DayNoteEntry>>(['day-notes'], (old) => {
+      const next = { ...old };
+      if (!cleanText) { delete next[dateKey]; }
+      else { next[dateKey] = { id: existingId ?? queued.id, dateKey, text: cleanText }; }
+      return next;
+    });
+  };
+  if (!isNavigatorOnline()) { saveOffline(); return; }
   if (!cleanText) {
-    if (existingId) {
+    if (existingId && !existingId.startsWith('offline-')) {
       const { error } = await client.from('notes').delete().eq('id', existingId);
-      if (error) throw new Error('Không xóa được lưu ý ngày.');
+      if (error) {
+        if (isLikelyOfflineError(error)) { saveOffline(); return; }
+        throw new Error('Không xóa được lưu ý ngày.');
+      }
     }
     return;
   }
-
-  if (existingId) {
-    const { error } = await client
-      .from('notes')
-      .update({ content: cleanText, title: `Lưu ý ${dateKey}` })
-      .eq('id', existingId);
-    if (error) throw new Error('Không cập nhật được lưu ý ngày.');
+  if (existingId && !existingId.startsWith('offline-')) {
+    const { error } = await client.from('notes').update({ content: cleanText, title: `Lưu ý ${dateKey}` }).eq('id', existingId);
+    if (error) {
+      if (isLikelyOfflineError(error)) { saveOffline(); return; }
+      throw new Error('Không cập nhật được lưu ý ngày.');
+    }
     return;
   }
-
   const { error } = await client.from('notes').insert({
-    user_id: userId,
-    title: `Lưu ý ${dateKey}`,
-    content: cleanText,
-    note_type: 'note',
-    tags: [DAY_NOTE_TAG, `date:${dateKey}`],
+    user_id: userId, title: `Lưu ý ${dateKey}`, content: cleanText, note_type: 'note', tags: [DAY_NOTE_TAG, `date:${dateKey}`],
   });
-  if (error) throw new Error('Không lưu được lưu ý ngày.');
+  if (error) {
+    if (isLikelyOfflineError(error)) { saveOffline(); return; }
+    throw new Error('Không lưu được lưu ý ngày.');
+  }
 }
 
 export interface BulkTaskPayload {
-  title: string;
-  category: TaskCategory;
-  priority: 1 | 2 | 3 | 4;
-  estimatedMinutes: number;
-  startTimeHm?: string;
+  title: string; category: TaskCategory; priority: 1 | 2 | 3 | 4; estimatedMinutes: number; startTimeHm?: string;
 }
 
-export async function bulkCreateTasksForDates(
-  userId: string,
-  dateKeys: string[],
-  payload: BulkTaskPayload,
-): Promise<number> {
+export async function bulkCreateTasksForDates(userId: string, dateKeys: string[], payload: BulkTaskPayload): Promise<number> {
   const client = requireClient();
   const cleanTitle = payload.title.trim();
   if (!cleanTitle) throw new Error('Tên nhiệm vụ không được để trống.');
   if (!dateKeys.length) throw new Error('Vui lòng chọn ít nhất 1 ngày.');
-
   const estimated = Math.max(5, Math.min(360, Math.round(payload.estimatedMinutes || 30)));
   const rows = dateKeys.map((dateKey) => {
     let scheduledStart: string | null = null;
     let scheduledEnd: string | null = null;
-    if (payload.startTimeHm && payload.startTimeHm.trim()) {
+    if (payload.startTimeHm?.trim()) {
       const startMin = parseTimeToMinutes(payload.startTimeHm, 8 * 60);
       const endMin = Math.min(23 * 60 + 55, startMin + estimated);
       scheduledStart = buildIsoWithOffset(dateKey, startMin);
       scheduledEnd = buildIsoWithOffset(dateKey, endMin);
     }
     return {
-      user_id: userId,
-      title: cleanTitle,
-      description: '',
-      category: payload.category,
-      priority: payload.priority,
-      estimated_minutes: estimated,
-      scheduled_date: dateKey,
-      scheduled_start: scheduledStart,
-      scheduled_end: scheduledEnd,
-      status: 'scheduled',
+      user_id: userId, title: cleanTitle, description: '', category: payload.category, priority: payload.priority,
+      estimated_minutes: estimated, scheduled_date: dateKey, scheduled_start: scheduledStart, scheduled_end: scheduledEnd, status: 'scheduled',
     };
   });
-
   const { error } = await client.from('tasks').insert(rows);
   if (error) throw new Error('Không xếp đồng loạt được nhiệm vụ.');
   return rows.length;
 }
 
-export async function bulkCreateGoalsForDates(
-  userId: string,
-  dateKeys: string[],
-  title: string,
-  tier: GoalTier,
-  description: string = '',
-): Promise<number> {
+export async function bulkCreateGoalsForDates(userId: string, dateKeys: string[], title: string, tier: GoalTier, description: string = ''): Promise<number> {
   const client = requireClient();
   const cleanTitle = title.trim();
   if (!cleanTitle) throw new Error('Tên mục tiêu không được để trống.');
   if (!dateKeys.length) throw new Error('Vui lòng chọn ít nhất 1 ngày.');
-
   const rows = dateKeys.map((dateKey) => ({
-    user_id: userId,
-    title: cleanTitle,
-    description: encodeGoalTier(tier, description),
-    target_date: dateKey,
-    status: 'active',
+    user_id: userId, title: cleanTitle, description: encodeGoalTier(tier, description), target_date: dateKey, status: 'active',
   }));
-
   const { error } = await client.from('goals').insert(rows);
   if (error) throw new Error('Không tạo đồng loạt được mục tiêu.');
   return rows.length;
 }
 
-export async function bulkUpsertDayNotes(
-  userId: string,
-  dateKeys: string[],
-  rawText: string,
-  existingNotes: Record<string, DayNoteEntry>,
-): Promise<number> {
+export async function bulkUpsertDayNotes(userId: string, dateKeys: string[], rawText: string, existingNotes: Record<string, DayNoteEntry>): Promise<number> {
   if (!dateKeys.length) throw new Error('Vui lòng chọn ít nhất 1 ngày.');
   for (const dateKey of dateKeys) {
     await upsertDayNote(userId, dateKey, rawText, existingNotes[dateKey]?.id);
@@ -220,12 +223,7 @@ export async function bulkUpsertDayNotes(
 }
 
 export interface BulkEditWeekParams {
-  taskIds: string[];
-  goalIds: string[];
-  status?: 'done' | 'active';
-  priority?: 1 | 2 | 3 | 4;
-  targetDate?: string;
-  titleOverride?: string;
+  taskIds: string[]; goalIds: string[]; status?: 'done' | 'active'; priority?: 1 | 2 | 3 | 4; targetDate?: string; titleOverride?: string;
 }
 
 export async function bulkDeleteWeekItems(taskIds: string[], goalIds: string[]): Promise<number> {
@@ -246,30 +244,19 @@ export async function bulkEditWeekItems(params: BulkEditWeekParams): Promise<num
   const client = requireClient();
   const { taskIds, goalIds, status, priority, targetDate, titleOverride } = params;
   if (!taskIds.length && !goalIds.length) throw new Error('Vui lòng tích chọn ít nhất 1 mục để sửa.');
-
   const cleanTitle = titleOverride?.trim();
   if (taskIds.length) {
     const taskPatch: Record<string, unknown> = {};
-    if (status === 'done') {
-      taskPatch.status = 'done';
-      taskPatch.completed_at = new Date().toISOString();
-    } else if (status === 'active') {
-      taskPatch.status = 'scheduled';
-      taskPatch.completed_at = null;
-    }
+    if (status === 'done') { taskPatch.status = 'done'; taskPatch.completed_at = new Date().toISOString(); }
+    else if (status === 'active') { taskPatch.status = 'scheduled'; taskPatch.completed_at = null; }
     if (priority) taskPatch.priority = priority;
-    if (targetDate) {
-      taskPatch.scheduled_date = targetDate;
-      taskPatch.scheduled_start = null;
-      taskPatch.scheduled_end = null;
-    }
+    if (targetDate) { taskPatch.scheduled_date = targetDate; taskPatch.scheduled_start = null; taskPatch.scheduled_end = null; }
     if (cleanTitle) taskPatch.title = cleanTitle;
     if (Object.keys(taskPatch).length) {
       const { error } = await client.from('tasks').update(taskPatch).in('id', taskIds);
       if (error) throw new Error('Không sửa hàng loạt được nhiệm vụ.');
     }
   }
-
   if (goalIds.length) {
     const goalPatch: Record<string, unknown> = {};
     if (status === 'done') goalPatch.status = 'completed';
@@ -284,9 +271,7 @@ export async function bulkEditWeekItems(params: BulkEditWeekParams): Promise<num
   return taskIds.length + goalIds.length;
 }
 
-export function buildDateStats(
-  items: { date: string | null; done: boolean }[],
-): Record<string, { total: number; done: number }> {
+export function buildDateStats(items: { date: string | null; done: boolean }[]): Record<string, { total: number; done: number }> {
   const stats: Record<string, { total: number; done: number }> = {};
   for (const item of items) {
     if (!item.date) continue;

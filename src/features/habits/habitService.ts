@@ -5,6 +5,12 @@ import type {
   HabitRecord,
 } from '../../lib/domainTypes';
 import { canCheckInHabitDate, computeHabitStreak } from '../../lib/habits';
+import { patchOfflineQueries } from '../../lib/offlineCache';
+import {
+  enqueueOfflineAction,
+  isLikelyOfflineError,
+  isNavigatorOnline,
+} from '../../lib/offlineSync';
 import { shiftDateKey } from '../../lib/schedule';
 import { supabase } from '../../lib/supabase';
 import type { TaskRecord } from '../../lib/types';
@@ -47,11 +53,41 @@ export async function createHabit(userId: string, title: string): Promise<void> 
   const client = requireClient();
   const cleanTitle = title.trim();
   if (!cleanTitle) throw new Error('Tên thói quen không được để trống.');
+  const saveOffline = () => {
+    const queued = enqueueOfflineAction(
+      userId,
+      { type: 'create_habit', payload: { userId, title: cleanTitle } },
+      `Thêm thói quen: ${cleanTitle}`,
+    );
+    const nowIso = new Date().toISOString();
+    const localHabit: HabitRecord = {
+      id: queued.id,
+      user_id: userId,
+      title: cleanTitle,
+      schedule_days: [1, 2, 3, 4, 5, 6, 7],
+      current_streak: 0,
+      best_streak: 0,
+      is_active: true,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    patchOfflineQueries<HabitRecord[]>(['habits', 'list'], (old) => [...old, localHabit]);
+  };
+  if (!isNavigatorOnline()) {
+    saveOffline();
+    return;
+  }
   const { error } = await client.from('habits').insert({
     user_id: userId,
     title: cleanTitle,
   });
-  if (error) throw new Error('Không tạo được thói quen mới.');
+  if (error) {
+    if (isLikelyOfflineError(error)) {
+      saveOffline();
+      return;
+    }
+    throw new Error('Không tạo được thói quen mới.');
+  }
 }
 
 export async function archiveHabit(habitId: string): Promise<void> {
@@ -75,13 +111,52 @@ export async function toggleHabitForDate(
   }
 
   const client = requireClient();
+  const saveOffline = () => {
+    enqueueOfflineAction(
+      userId,
+      { type: 'checkin_habit', payload: { userId, habit, dateKey, todayKey } },
+      `Đốt lửa Streak: ${habit.title}`,
+    );
+    const nowIso = new Date().toISOString();
+    const nextLog: HabitLogRecord = {
+      id: `offline-log-${habit.id}-${todayKey}`,
+      user_id: userId,
+      habit_id: habit.id,
+      log_date: todayKey,
+      completed: true,
+      note: '',
+      created_at: nowIso,
+    };
+    patchOfflineQueries<HabitLogRecord[]>(['habits', 'logs'], (old) => [
+      ...old.filter((l) => !(l.habit_id === habit.id && l.log_date === todayKey)),
+      nextLog,
+    ]);
+    const nextStreak = habit.current_streak + 1;
+    patchOfflineQueries<HabitRecord[]>(['habits', 'list'], (old) =>
+      old.map((h) =>
+        h.id === habit.id
+          ? { ...h, current_streak: nextStreak, best_streak: Math.max(h.best_streak, nextStreak) }
+          : h,
+      ),
+    );
+  };
 
-  const { data: existingLog } = await client
+  if (!isNavigatorOnline()) {
+    saveOffline();
+    return;
+  }
+
+  const { data: existingLog, error: lookupErr } = await client
     .from('habit_logs')
     .select('completed')
     .eq('habit_id', habit.id)
     .eq('log_date', todayKey)
     .maybeSingle();
+
+  if (lookupErr && isLikelyOfflineError(lookupErr)) {
+    saveOffline();
+    return;
+  }
 
   if (existingLog?.completed) {
     throw new Error('Streak hôm nay đã đốt lửa và khóa, không thể chỉnh sửa.');
@@ -96,7 +171,13 @@ export async function toggleHabitForDate(
     },
     { onConflict: 'habit_id,log_date' },
   );
-  if (error) throw new Error('Không ghi nhận được hoàn thành thói quen.');
+  if (error) {
+    if (isLikelyOfflineError(error)) {
+      saveOffline();
+      return;
+    }
+    throw new Error('Không ghi nhận được hoàn thành thói quen.');
+  }
 
   const { data: logs } = await client
     .from('habit_logs')
@@ -162,8 +243,26 @@ export async function updateGoalStatus(goalId: string, status: GoalStatus): Prom
   if (error) throw new Error('Không cập nhật được trạng thái mục tiêu.');
 }
 
-export async function deleteGoal(goalId: string): Promise<void> {
+export async function deleteGoal(goalId: string, userId?: string): Promise<void> {
   const client = requireClient();
+  const saveOffline = () => {
+    if (userId && !goalId.startsWith('offline-')) {
+      enqueueOfflineAction(userId, { type: 'delete_goal', payload: { goalId } }, 'Xóa mục tiêu');
+    }
+    patchOfflineQueries<GoalRecord[]>(['goals'], (old) =>
+      Array.isArray(old) ? old.filter((g) => g.id !== goalId) : old,
+    );
+  };
+  if (!isNavigatorOnline() || goalId.startsWith('offline-')) {
+    saveOffline();
+    return;
+  }
   const { error } = await client.from('goals').delete().eq('id', goalId);
-  if (error) throw new Error('Không xóa được mục tiêu.');
+  if (error) {
+    if (isLikelyOfflineError(error) && userId) {
+      saveOffline();
+      return;
+    }
+    throw new Error('Không xóa được mục tiêu.');
+  }
 }

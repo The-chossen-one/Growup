@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest';
+import { QueryClient } from '@tanstack/react-query';
+import {
+  clearUserOfflineCache,
+  hydrateQueryCache,
+  persistQueryCache,
+  type StorageLike,
+} from '../src/lib/offlineCache';
+import {
+  clearOfflineQueue,
+  enqueueOfflineAction,
+  flushOfflineQueue,
+  getLocalOfflineFocusSession,
+  isLikelyOfflineError,
+  listOfflineQueue,
+  removeOfflineQueueItem,
+  setLocalOfflineFocusSession,
+} from '../src/lib/offlineSync';
+
+function createMemoryStorage(): StorageLike {
+  const map = new Map<string, string>();
+  return {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => {
+      map.set(key, value);
+    },
+    removeItem: (key) => {
+      map.delete(key);
+    },
+    key: (idx) => Array.from(map.keys())[idx] ?? null,
+    get length() {
+      return map.size;
+    },
+  };
+}
+
+describe('offlineSync queue and error detection', () => {
+  it('enqueues, isolates per user, removes, and clears offline actions', () => {
+    const storage = createMemoryStorage();
+    const itemA = enqueueOfflineAction(
+      'user-a',
+      { type: 'create_habit', payload: { userId: 'user-a', title: 'Đọc sách' } },
+      'Thêm thói quen: Đọc sách',
+      storage,
+    );
+    enqueueOfflineAction(
+      'user-b',
+      { type: 'delete_task', payload: { taskId: 'task-9' } },
+      'Xóa nhiệm vụ',
+      storage,
+    );
+
+    expect(listOfflineQueue('user-a', storage)).toHaveLength(1);
+    expect(listOfflineQueue('user-b', storage)).toHaveLength(1);
+
+    removeOfflineQueueItem('user-a', itemA.id, storage);
+    expect(listOfflineQueue('user-a', storage)).toHaveLength(0);
+    expect(listOfflineQueue('user-b', storage)).toHaveLength(1);
+
+    clearOfflineQueue('user-b', storage);
+    expect(listOfflineQueue('user-b', storage)).toHaveLength(0);
+  });
+
+  it('flushes FIFO and halts preserving remaining items when network drops mid-sync', async () => {
+    const storage = createMemoryStorage();
+    enqueueOfflineAction(
+      'u1',
+      { type: 'create_habit', payload: { userId: 'u1', title: 'Bước 1' } },
+      'Mục 1',
+      storage,
+    );
+    enqueueOfflineAction(
+      'u1',
+      { type: 'create_habit', payload: { userId: 'u1', title: 'Bước 2' } },
+      'Mục 2',
+      storage,
+    );
+    enqueueOfflineAction(
+      'u1',
+      { type: 'create_habit', payload: { userId: 'u1', title: 'Bước 3' } },
+      'Mục 3',
+      storage,
+    );
+
+    const executed: string[] = [];
+    const result = await flushOfflineQueue(
+      'u1',
+      async (item) => {
+        if (item.label === 'Mục 2') {
+          throw new Error('TypeError: Failed to fetch');
+        }
+        executed.push(item.label);
+      },
+      storage,
+    );
+
+    expect(executed).toEqual(['Mục 1']);
+    expect(result).toEqual({ synced: 1, remaining: 2, failed: 0, stoppedOffline: true });
+    expect(listOfflineQueue('u1', storage).map((i) => i.label)).toEqual(['Mục 2', 'Mục 3']);
+  });
+
+  it('records non-network errors without blocking subsequent valid actions', async () => {
+    const storage = createMemoryStorage();
+    enqueueOfflineAction(
+      'u2',
+      { type: 'delete_task', payload: { taskId: 'bad-id' } },
+      'Lỗi quyền',
+      storage,
+    );
+    enqueueOfflineAction(
+      'u2',
+      { type: 'create_habit', payload: { userId: 'u2', title: 'Hợp lệ' } },
+      'Mục hợp lệ',
+      storage,
+    );
+
+    const result = await flushOfflineQueue(
+      'u2',
+      async (item) => {
+        if (item.label === 'Lỗi quyền') throw new Error('Row not found');
+      },
+      storage,
+    );
+
+    expect(result).toEqual({ synced: 1, remaining: 1, failed: 1, stoppedOffline: false });
+    const left = listOfflineQueue('u2', storage);
+    expect(left).toHaveLength(1);
+    expect(left[0].attempts).toBe(1);
+    expect(left[0].lastError).toBe('Row not found');
+  });
+
+  it('distinguishes network errors from normal validation errors', () => {
+    expect(isLikelyOfflineError(new Error('Failed to fetch'))).toBe(true);
+    expect(isLikelyOfflineError(new Error('NetworkError when attempting to fetch'))).toBe(true);
+    expect(isLikelyOfflineError(new Error('Tên nhiệm vụ không được để trống.'))).toBe(false);
+  });
+
+  it('persists and clears local offline focus sessions', () => {
+    const storage = createMemoryStorage();
+    setLocalOfflineFocusSession(
+      'u1',
+      {
+        id: 'offline-focus-1',
+        user_id: 'u1',
+        task_id: 't1',
+        mode: 'pomodoro',
+        planned_minutes: 25,
+        actual_minutes: 0,
+        started_at: '2026-12-10T08:00:00Z',
+        paused_at: null,
+        ended_at: null,
+        status: 'running',
+        abort_reason: null,
+        created_at: '2026-12-10T08:00:00Z',
+        task_title: 'Đọc sách',
+      },
+      storage,
+    );
+    expect(getLocalOfflineFocusSession('u1', storage)?.task_title).toBe('Đọc sách');
+    clearOfflineQueue('u1', storage);
+    expect(getLocalOfflineFocusSession('u1', storage)).toBeNull();
+  });
+});
+
+describe('offlineCache persistence and hydration', () => {
+  it('persists successful query data per user, hydrates a fresh QueryClient, and clears on signOut', () => {
+    const storage = createMemoryStorage();
+    const clientA = new QueryClient();
+    clientA.setQueryData(['tasks', 'day', 'u1', '2026-12-10'], [{ id: 't1', title: 'Việc A' }]);
+    clientA.setQueryData(['habits', 'list', 'u1'], [{ id: 'h1', current_streak: 5 }]);
+
+    expect(persistQueryCache(clientA, 'u1', storage)).toBe(true);
+
+    const clientB = new QueryClient();
+    const hydratedCount = hydrateQueryCache(clientB, 'u1', storage);
+    expect(hydratedCount).toBe(2);
+    expect(clientB.getQueryData(['tasks', 'day', 'u1', '2026-12-10'])).toEqual([
+      { id: 't1', title: 'Việc A' },
+    ]);
+
+    clearUserOfflineCache('u1', storage);
+    const clientC = new QueryClient();
+    expect(hydrateQueryCache(clientC, 'u1', storage)).toBe(0);
+  });
+});

@@ -1,4 +1,10 @@
 import type { NoteRecord, NoteType, ProposedTaskItem } from '../../lib/domainTypes';
+import { patchOfflineQueries } from '../../lib/offlineCache';
+import {
+  enqueueOfflineAction,
+  isLikelyOfflineError,
+  isNavigatorOnline,
+} from '../../lib/offlineSync';
 import { supabase } from '../../lib/supabase';
 
 function requireClient() {
@@ -34,6 +40,31 @@ export async function createNote(
     .map((t) => t.trim().replace(/^#/, ''))
     .filter((t) => t.length > 0);
 
+  const saveOffline = () => {
+    const queued = enqueueOfflineAction(
+      userId,
+      { type: 'create_note', payload: { userId, title: cleanTitle, content, noteType, rawTags } },
+      `Thêm ghi chú: ${cleanTitle}`,
+    );
+    const nowIso = new Date().toISOString();
+    const localNote: NoteRecord = {
+      id: queued.id,
+      user_id: userId,
+      title: cleanTitle,
+      content: content.trim(),
+      note_type: noteType,
+      tags,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    patchOfflineQueries<NoteRecord[]>(['notes'], (old) => [localNote, ...old]);
+  };
+
+  if (!isNavigatorOnline()) {
+    saveOffline();
+    return;
+  }
+
   const { error } = await client.from('notes').insert({
     user_id: userId,
     title: cleanTitle,
@@ -41,19 +72,44 @@ export async function createNote(
     note_type: noteType,
     tags,
   });
-  if (error) throw new Error('Không lưu được ghi chú.');
+  if (error) {
+    if (isLikelyOfflineError(error)) {
+      saveOffline();
+      return;
+    }
+    throw new Error('Không lưu được ghi chú.');
+  }
 }
 
-export async function deleteNote(noteId: string): Promise<void> {
+export async function deleteNote(noteId: string, userId?: string): Promise<void> {
   const client = requireClient();
+  const saveOffline = () => {
+    if (userId && !noteId.startsWith('offline-')) {
+      enqueueOfflineAction(userId, { type: 'delete_note', payload: { noteId } }, 'Xóa ghi chú');
+    }
+    patchOfflineQueries<NoteRecord[]>(['notes'], (old) => old.filter((n) => n.id !== noteId));
+  };
+  if (!isNavigatorOnline() || noteId.startsWith('offline-')) {
+    saveOffline();
+    return;
+  }
   const { error } = await client.from('notes').delete().eq('id', noteId);
-  if (error) throw new Error('Không xóa được ghi chú.');
+  if (error) {
+    if (isLikelyOfflineError(error) && userId) {
+      saveOffline();
+      return;
+    }
+    throw new Error('Không xóa được ghi chú.');
+  }
 }
 
 export async function extractTasksFromNote(
   noteId: string,
   rawText: string,
 ): Promise<ProposedTaskItem[]> {
+  if (!isNavigatorOnline()) {
+    throw new Error('Tính năng AI tách việc cần kết nối Internet. Bạn vẫn có thể thêm việc thủ công ngay khi ngoại tuyến.');
+  }
   const client = requireClient();
   const { data, error } = await client.functions.invoke('ai-extract-tasks', {
     body: { note_id: noteId, raw_text: rawText },

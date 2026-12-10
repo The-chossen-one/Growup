@@ -8,6 +8,7 @@ import { APP_MODULES } from './modules';
 import type { ModuleDefinition, ModuleKey } from '../lib/types';
 import { DEFAULT_TIMEZONE } from '../lib/timezone';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { OfflineBannerNotice, OfflineStatusPill } from '../components/OfflineStatusBar';
 import { useAuth } from '../features/auth/AuthContext';
 import { ActiveFocusBar } from '../features/focus/ActiveFocusBar';
 import { FocusProvider } from '../features/focus/useRealtimeFocus';
@@ -148,11 +149,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           aria-label={`Ghi chú hướng dẫn ${mod.label}`}
                           aria-pressed={guideActive}
                           title={`Ghi chú hướng dẫn ${mod.label}`}
-                          className={`shrink-0 rounded-lg p-1.5 transition ${
-                            guideActive
-                              ? 'bg-amber-500/20 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300'
-                              : 'text-slate-400 hover:bg-stone-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200'
-                          }`}
+                          className={`shrink-0 rounded-lg p-1.5 transition ${guideActive ? 'bg-amber-500/20 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300' : 'text-slate-400 hover:bg-stone-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200'}`}
                         >
                           <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -199,8 +196,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
 
             <div className="flex items-center gap-2">
+              <OfflineStatusPill />
               <span className="num-tabular hidden items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 sm:inline-flex dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                 <span>{todayDisplay}</span>
               </span>
               <div className="flex items-center gap-1 md:hidden">
@@ -214,6 +211,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </header>
 
+          <OfflineBannerNotice />
           <ActiveFocusBar />
 
           <main className="animate-fade-up mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">
@@ -268,11 +266,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       to={mod.path}
                       onClick={() => setDrawerOpen(false)}
                       className={({ isActive }) =>
-                        `flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-medium ${
-                          isActive
-                            ? 'border-amber-500/40 bg-amber-500/12 text-amber-900 dark:border-amber-400/30 dark:text-amber-200'
-                            : 'border-stone-200 bg-stone-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200'
-                        }`
+                        `flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-medium ${isActive ? 'border-amber-500/40 bg-amber-500/12 text-amber-900 dark:border-amber-400/30 dark:text-amber-200' : 'border-stone-200 bg-stone-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200'}`
                       }
                     >
                       <ModuleIcon moduleKey={mod.key} className="h-4 w-4" />
@@ -281,10 +275,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <button
                       type="button"
                       aria-label={`Ghi chú hướng dẫn ${mod.label}`}
-                      onClick={() => {
-                        setGuideKey(mod.key);
-                        setDrawerOpen(false);
-                      }}
+                      onClick={() => { setGuideKey(mod.key); setDrawerOpen(false); }}
                       className="rounded-xl border border-stone-200 p-2.5 text-slate-500 hover:text-amber-600 dark:border-slate-800 dark:text-slate-400 dark:hover:text-amber-300"
                     >
                       <HelpCircle className="h-4 w-4" aria-hidden="true" />

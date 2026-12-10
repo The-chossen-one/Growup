@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Globe, Plus, Send, Sparkles } from 'lucide-react';
+import { CloudOff, Globe, Plus, Send, Sparkles } from 'lucide-react';
+import { useOnlineStatus } from '../../components/OfflineStatusBar';
 import type { ProposedTaskItem } from '../../lib/domainTypes';
 import { useTodayKey } from '../../lib/useTodayKey';
 import { useAuth } from '../auth/AuthContext';
@@ -25,6 +26,7 @@ export function AiPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const todayKey = useTodayKey();
+  const isOnline = useOnlineStatus();
 
   const [activeConvId, setActiveConvId] = useState<string>('');
   const [modelId, setModelId] = useState('gemini-3.1-pro');
@@ -197,6 +199,12 @@ export function AiPage() {
           </label>
         </div>
 
+        {!isOnline && (
+          <p role="status" className="mt-3 flex items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/12 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+            <CloudOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Trợ lý Gemini Pro cần Internet để trả lời. Bạn vẫn xem lại lịch sử đã tải và dùng bình thường các mục khác khi ngoại tuyến.</span>
+          </p>
+        )}
         {errorMsg && (
           <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
             {errorMsg}
@@ -276,7 +284,7 @@ export function AiPage() {
           />
           <button
             type="submit"
-            disabled={busy || !prompt.trim()}
+            disabled={busy || !prompt.trim() || !isOnline}
             className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
           >
             <Send className="h-3.5 w-3.5" aria-hidden="true" />

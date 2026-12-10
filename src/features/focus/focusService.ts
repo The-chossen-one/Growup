@@ -3,6 +3,14 @@ import {
   cancelFocusEndNotification,
   scheduleFocusEndNotification,
 } from '../../lib/notifications';
+import { patchOfflineQueries } from '../../lib/offlineCache';
+import {
+  enqueueOfflineAction,
+  getLocalOfflineFocusSession,
+  isLikelyOfflineError,
+  isNavigatorOnline,
+  setLocalOfflineFocusSession,
+} from '../../lib/offlineSync';
 import { supabase } from '../../lib/supabase';
 import type { FocusMode, FocusSessionRecord } from '../../lib/types';
 
@@ -41,6 +49,9 @@ function mapSession(row: RawSessionRow): FocusSessionWithTask {
 }
 
 export async function getActiveFocusSession(userId: string): Promise<FocusSessionWithTask | null> {
+  const local = getLocalOfflineFocusSession(userId);
+  if (!isNavigatorOnline()) return local;
+
   const client = requireClient();
   const { data, error } = await client
     .from('focus_sessions')
@@ -52,9 +63,10 @@ export async function getActiveFocusSession(userId: string): Promise<FocusSessio
     .maybeSingle();
 
   if (error) {
+    if (isLikelyOfflineError(error)) return local;
     throw new Error('Không kiểm tra được phiên tập trung đang chạy.');
   }
-  return data ? mapSession(data as RawSessionRow) : null;
+  return data ? mapSession(data as RawSessionRow) : local;
 }
 
 export async function listRecentFocusSessions(
@@ -81,17 +93,43 @@ export async function startFocusSession(
   taskId: string,
   plannedMinutes: number,
   mode: FocusMode = 'pomodoro',
+  taskTitle: string = 'Nhiệm vụ',
 ): Promise<FocusSessionWithTask> {
-  const client = requireClient();
   const nowIso = new Date().toISOString();
+  const safeMinutes = Math.max(5, Math.min(180, Math.round(plannedMinutes)));
 
-  // Close any stale running session before starting a new one
+  const startLocalOffline = async (): Promise<FocusSessionWithTask> => {
+    const localSession: FocusSessionWithTask = {
+      id: `offline-focus-${Date.now()}`,
+      user_id: userId,
+      task_id: taskId,
+      mode,
+      planned_minutes: safeMinutes,
+      actual_minutes: 0,
+      started_at: nowIso,
+      paused_at: null,
+      ended_at: null,
+      status: 'running',
+      abort_reason: null,
+      created_at: nowIso,
+      task_title: taskTitle,
+    };
+    setLocalOfflineFocusSession(userId, localSession);
+    patchOfflineQueries<FocusSessionWithTask | null>(['focus', 'active'], () => localSession);
+    await scheduleFocusEndNotification(localSession.task_title, localSession.started_at, localSession.planned_minutes);
+    return localSession;
+  };
+
+  if (!isNavigatorOnline() || taskId.startsWith('offline-')) {
+    return startLocalOffline();
+  }
+
+  const client = requireClient();
   const existing = await getActiveFocusSession(userId);
   if (existing) {
     await abortFocusSession(existing, 'Chuyển sang phiên tập trung mới');
   }
 
-  const safeMinutes = Math.max(5, Math.min(180, Math.round(plannedMinutes)));
   const { data, error } = await client
     .from('focus_sessions')
     .insert({
@@ -107,6 +145,7 @@ export async function startFocusSession(
     .single();
 
   if (error || !data) {
+    if (isLikelyOfflineError(error)) return startLocalOffline();
     throw new Error('Không bắt đầu được phiên tập trung.');
   }
 
@@ -125,36 +164,56 @@ export async function completeFocusSession(
   session: FocusSessionRecord,
   markTaskDone: boolean,
 ): Promise<void> {
-  const client = requireClient();
   const endedAt = new Date().toISOString();
   const elapsed = Math.max(1, computeElapsedMinutes(session.started_at, endedAt));
+  const actualMinutes = Math.min(elapsed, Math.max(session.planned_minutes, elapsed));
 
+  const saveOffline = async () => {
+    setLocalOfflineFocusSession(session.user_id, null);
+    patchOfflineQueries<FocusSessionWithTask | null>(['focus', 'active'], () => null);
+    enqueueOfflineAction(
+      session.user_id,
+      {
+        type: 'save_offline_focus',
+        payload: {
+          userId: session.user_id,
+          taskId: session.task_id,
+          mode: session.mode,
+          plannedMinutes: session.planned_minutes,
+          actualMinutes,
+          startedAt: session.started_at,
+          endedAt,
+          status: 'completed',
+          markTaskDone,
+        },
+      },
+      `Lưu phiên Focus (${actualMinutes} phút)`,
+    );
+    await cancelFocusEndNotification();
+  };
+
+  if (!isNavigatorOnline() || session.id.startsWith('offline-')) {
+    await saveOffline();
+    return;
+  }
+
+  const client = requireClient();
   const { error } = await client
     .from('focus_sessions')
-    .update({
-      status: 'completed',
-      ended_at: endedAt,
-      actual_minutes: Math.min(elapsed, Math.max(session.planned_minutes, elapsed)),
-    })
+    .update({ status: 'completed', ended_at: endedAt, actual_minutes: actualMinutes })
     .eq('id', session.id);
 
   if (error) {
+    if (isLikelyOfflineError(error)) { await saveOffline(); return; }
     throw new Error('Không hoàn tất được phiên tập trung.');
   }
 
   await cancelFocusEndNotification();
 
   if (markTaskDone) {
-    await client
-      .from('tasks')
-      .update({ status: 'done', completed_at: endedAt })
-      .eq('id', session.task_id);
+    await client.from('tasks').update({ status: 'done', completed_at: endedAt }).eq('id', session.task_id);
   } else {
-    await client
-      .from('tasks')
-      .update({ status: 'scheduled' })
-      .eq('id', session.task_id)
-      .eq('status', 'in_progress');
+    await client.from('tasks').update({ status: 'scheduled' }).eq('id', session.task_id).eq('status', 'in_progress');
   }
 }
 
@@ -162,29 +221,50 @@ export async function abortFocusSession(
   session: FocusSessionRecord,
   reason: string,
 ): Promise<void> {
-  const client = requireClient();
   const endedAt = new Date().toISOString();
   const elapsed = computeElapsedMinutes(session.started_at, endedAt);
+  const cleanReason = reason.trim() || 'Hủy giữa chừng';
 
+  const saveOffline = async () => {
+    setLocalOfflineFocusSession(session.user_id, null);
+    patchOfflineQueries<FocusSessionWithTask | null>(['focus', 'active'], () => null);
+    enqueueOfflineAction(
+      session.user_id,
+      {
+        type: 'save_offline_focus',
+        payload: {
+          userId: session.user_id,
+          taskId: session.task_id,
+          mode: session.mode,
+          plannedMinutes: session.planned_minutes,
+          actualMinutes: elapsed,
+          startedAt: session.started_at,
+          endedAt,
+          status: 'aborted',
+          abortReason: cleanReason,
+        },
+      },
+      `Hủy phiên Focus (${elapsed} phút)`,
+    );
+    await cancelFocusEndNotification();
+  };
+
+  if (!isNavigatorOnline() || session.id.startsWith('offline-')) {
+    await saveOffline();
+    return;
+  }
+
+  const client = requireClient();
   const { error } = await client
     .from('focus_sessions')
-    .update({
-      status: 'aborted',
-      ended_at: endedAt,
-      actual_minutes: elapsed,
-      abort_reason: reason.trim() || 'Hủy giữa chừng',
-    })
+    .update({ status: 'aborted', ended_at: endedAt, actual_minutes: elapsed, abort_reason: cleanReason })
     .eq('id', session.id);
 
   if (error) {
+    if (isLikelyOfflineError(error)) { await saveOffline(); return; }
     throw new Error('Không hủy được phiên tập trung.');
   }
 
   await cancelFocusEndNotification();
-
-  await client
-    .from('tasks')
-    .update({ status: 'scheduled' })
-    .eq('id', session.task_id)
-    .eq('status', 'in_progress');
+  await client.from('tasks').update({ status: 'scheduled' }).eq('id', session.task_id).eq('status', 'in_progress');
 }

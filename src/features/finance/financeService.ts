@@ -6,6 +6,12 @@ import type {
   WalletRecord,
   WalletType,
 } from '../../lib/domainTypes';
+import { patchOfflineQueries } from '../../lib/offlineCache';
+import {
+  enqueueOfflineAction,
+  isLikelyOfflineError,
+  isNavigatorOnline,
+} from '../../lib/offlineSync';
 import { supabase } from '../../lib/supabase';
 
 function requireClient() {
@@ -141,6 +147,37 @@ export async function createTransaction(
     throw new Error('Số tiền phải lớn hơn 0.');
   }
 
+  const occurredAt = input.occurred_at ?? new Date().toISOString();
+  const saveOffline = () => {
+    const queued = enqueueOfflineAction(
+      userId,
+      { type: 'create_transaction', payload: { userId, input: { ...input, occurred_at: occurredAt } } },
+      `${input.kind === 'expense' ? 'Chi' : 'Thu'} ${input.amount.toLocaleString('vi-VN')} đ`,
+    );
+    const localTx: TransactionRecord = {
+      id: queued.id,
+      user_id: userId,
+      wallet_id: input.wallet_id,
+      category_id: input.category_id,
+      kind: input.kind,
+      amount: input.amount,
+      note: input.note.trim(),
+      occurred_at: occurredAt,
+      created_at: occurredAt,
+      updated_at: occurredAt,
+    };
+    patchOfflineQueries<TransactionRecord[]>(['finance', 'transactions'], (old) => [localTx, ...old]);
+    const delta = input.kind === 'income' ? input.amount : -input.amount;
+    patchOfflineQueries<WalletRecord[]>(['finance', 'wallets'], (old) =>
+      old.map((w) => (w.id === input.wallet_id ? { ...w, balance: w.balance + delta } : w)),
+    );
+  };
+
+  if (!isNavigatorOnline()) {
+    saveOffline();
+    return;
+  }
+
   const { error } = await client.from('transactions').insert({
     user_id: userId,
     wallet_id: input.wallet_id,
@@ -148,15 +185,43 @@ export async function createTransaction(
     kind: input.kind,
     amount: input.amount,
     note: input.note.trim(),
-    occurred_at: input.occurred_at ?? new Date().toISOString(),
+    occurred_at: occurredAt,
   });
-  if (error) throw new Error('Không ghi nhận được giao dịch.');
+  if (error) {
+    if (isLikelyOfflineError(error)) {
+      saveOffline();
+      return;
+    }
+    throw new Error('Không ghi nhận được giao dịch.');
+  }
 }
 
-export async function deleteTransaction(transactionId: string): Promise<void> {
+export async function deleteTransaction(transactionId: string, userId?: string): Promise<void> {
   const client = requireClient();
+  const saveOffline = () => {
+    if (userId && !transactionId.startsWith('offline-')) {
+      enqueueOfflineAction(
+        userId,
+        { type: 'delete_transaction', payload: { transactionId } },
+        'Xóa giao dịch',
+      );
+    }
+    patchOfflineQueries<TransactionRecord[]>(['finance', 'transactions'], (old) =>
+      old.filter((t) => t.id !== transactionId),
+    );
+  };
+  if (!isNavigatorOnline() || transactionId.startsWith('offline-')) {
+    saveOffline();
+    return;
+  }
   const { error } = await client.from('transactions').delete().eq('id', transactionId);
-  if (error) throw new Error('Không xóa được giao dịch.');
+  if (error) {
+    if (isLikelyOfflineError(error) && userId) {
+      saveOffline();
+      return;
+    }
+    throw new Error('Không xóa được giao dịch.');
+  }
 }
 
 export async function listBudgetsForMonth(

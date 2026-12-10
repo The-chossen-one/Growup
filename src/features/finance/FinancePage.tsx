@@ -125,7 +125,7 @@ export function FinancePage() {
     user ? runBusy(() => upsertBudget(user.id, catId, monthKey, lim), 'Không lưu được hạn mức ngân sách.') : Promise.resolve(false);
 
   const handleDeleteTx = (id: string) =>
-    runBusy(() => deleteTransaction(id), 'Không xóa được giao dịch.');
+    runBusy(() => deleteTransaction(id, user?.id), 'Không xóa được giao dịch.');
 
   const handleSeedCats = () =>
     user ? runBusy(() => seedDefaultCategories(user.id), 'Không khởi tạo được hạng mục mẫu.') : Promise.resolve(false);

@@ -7,6 +7,7 @@ import {
 } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { computeRemainingSeconds } from '../../lib/focus';
+import { getLocalOfflineFocusSession, OFFLINE_QUEUE_EVENT } from '../../lib/offlineSync';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../auth/AuthContext';
 import { getActiveFocusSession, type FocusSessionWithTask } from './focusService';
@@ -23,6 +24,16 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [localSession, setLocalSession] = useState<FocusSessionWithTask | null>(() =>
+    user ? getLocalOfflineFocusSession(user.id) : null,
+  );
+
+  useEffect(() => {
+    const syncLocal = () => setLocalSession(user ? getLocalOfflineFocusSession(user.id) : null);
+    syncLocal();
+    window.addEventListener(OFFLINE_QUEUE_EVENT, syncLocal);
+    return () => window.removeEventListener(OFFLINE_QUEUE_EVENT, syncLocal);
+  }, [user]);
 
   const query = useQuery({
     queryKey: ['focus', 'active', user?.id],
@@ -77,7 +88,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   }, [queryClient, user]);
 
   // Single client-side 1s tick derived from started_at
-  const activeSession = query.data ?? null;
+  const activeSession = query.data ?? localSession;
   useEffect(() => {
     if (!activeSession) return;
     setNowMs(Date.now());
