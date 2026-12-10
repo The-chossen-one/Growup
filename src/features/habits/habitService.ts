@@ -4,7 +4,7 @@ import type {
   HabitLogRecord,
   HabitRecord,
 } from '../../lib/domainTypes';
-import { computeHabitStreak } from '../../lib/habits';
+import { canEditHabitLog, computeHabitStreak } from '../../lib/habits';
 import { shiftDateKey } from '../../lib/schedule';
 import { supabase } from '../../lib/supabase';
 import type { TaskRecord } from '../../lib/types';
@@ -67,27 +67,33 @@ export async function toggleHabitForDate(
   todayKey: string,
   currentlyCompleted: boolean,
 ): Promise<void> {
+  if (!canEditHabitLog(currentlyCompleted)) {
+    throw new Error('Streak ngày này đã khóa sau khi hoàn thành, không thể chỉnh sửa.');
+  }
+
   const client = requireClient();
 
-  if (currentlyCompleted) {
-    const { error } = await client
-      .from('habit_logs')
-      .delete()
-      .eq('habit_id', habit.id)
-      .eq('log_date', dateKey);
-    if (error) throw new Error('Không cập nhật được trạng thái thói quen.');
-  } else {
-    const { error } = await client.from('habit_logs').upsert(
-      {
-        user_id: userId,
-        habit_id: habit.id,
-        log_date: dateKey,
-        completed: true,
-      },
-      { onConflict: 'habit_id,log_date' },
-    );
-    if (error) throw new Error('Không ghi nhận được hoàn thành thói quen.');
+  const { data: existingLog } = await client
+    .from('habit_logs')
+    .select('completed')
+    .eq('habit_id', habit.id)
+    .eq('log_date', dateKey)
+    .maybeSingle();
+
+  if (existingLog?.completed) {
+    throw new Error('Streak ngày này đã khóa sau khi hoàn thành, không thể chỉnh sửa.');
   }
+
+  const { error } = await client.from('habit_logs').upsert(
+    {
+      user_id: userId,
+      habit_id: habit.id,
+      log_date: dateKey,
+      completed: true,
+    },
+    { onConflict: 'habit_id,log_date' },
+  );
+  if (error) throw new Error('Không ghi nhận được hoàn thành thói quen.');
 
   const { data: logs } = await client
     .from('habit_logs')

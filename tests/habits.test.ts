@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildRecentDateGrid,
+  canEditHabitLog,
   computeGoalProgress,
   computeHabitStreak,
 } from '../src/lib/habits';
@@ -48,5 +49,10 @@ describe('habit streak and goal helpers', () => {
       { goal_id: 'g2', status: 'done' },
     ]);
     expect(progress).toEqual({ total: 3, completed: 2, pct: 67 });
+  });
+
+  it('locks habit streak entries after completion so they cannot be edited', () => {
+    expect(canEditHabitLog(false)).toBe(true);
+    expect(canEditHabitLog(true)).toBe(false);
   });
 });

@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Flame, Plus, Target, Trash2 } from 'lucide-react';
+import { Check, Flame, Lock, Plus, Target, Trash2 } from 'lucide-react';
 import { encodeGoalTier, parseGoalTier, type GoalTier } from '../../lib/calendar';
 import type { GoalStatus } from '../../lib/domainTypes';
-import { buildRecentDateGrid, computeGoalProgress } from '../../lib/habits';
+import { buildRecentDateGrid, canEditHabitLog, computeGoalProgress } from '../../lib/habits';
 import { useAuth } from '../auth/AuthContext';
 import {
   archiveHabit, createGoal, createHabit, deleteGoal, listGoals, listHabits,
@@ -175,18 +175,19 @@ export function TodayHabitsGoalsWidget({ todayKey }: { todayKey: string }) {
                       <div className="flex min-w-0 items-center gap-2.5">
                         <button
                           type="button"
-                          disabled={busy || !user}
+                          disabled={busy || !user || !canEditHabitLog(doneToday)}
+                          title={doneToday ? 'Streak hôm nay đã khóa sau khi hoàn thành' : 'Đánh dấu hoàn thành hôm nay (sẽ khóa sau khi tích)'}
                           onClick={() =>
-                            user && void runAction(() => toggleHabitForDate(user.id, h, todayKey, todayKey, doneToday), 'Không cập nhật được thói quen.')
+                            user && canEditHabitLog(doneToday) && void runAction(() => toggleHabitForDate(user.id, h, todayKey, todayKey, doneToday), 'Không cập nhật được thói quen.')
                           }
                           className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${
                             doneToday
-                              ? 'border-emerald-600 bg-emerald-600 text-white'
+                              ? 'cursor-not-allowed border-emerald-600 bg-emerald-600 text-white opacity-95'
                               : 'border-stone-300 text-slate-700 hover:bg-stone-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800'
                           }`}
                         >
-                          <Check className="h-3 w-3" />
-                          <span>{doneToday ? 'Xong' : 'Tích'}</span>
+                          {doneToday ? <Lock className="h-3 w-3" aria-hidden="true" /> : <Check className="h-3 w-3" aria-hidden="true" />}
+                          <span>{doneToday ? 'Đã khóa' : 'Tích'}</span>
                         </button>
                         <div className="min-w-0">
                           <p className="truncate text-xs font-semibold text-slate-900 dark:text-slate-100">{h.title}</p>
@@ -207,16 +208,20 @@ export function TodayHabitsGoalsWidget({ todayKey }: { todayKey: string }) {
                     <div className="mt-2 flex flex-wrap gap-1" aria-label="14 ngày gần nhất">
                       {gridDays.map((day) => {
                         const active = doneSet.has(day);
+                        const editable = canEditHabitLog(active);
                         return (
                           <button
                             key={day}
                             type="button"
-                            title={`${day}: ${active ? 'Xong' : 'Chưa'}`}
+                            disabled={busy || !user || !editable}
+                            title={`${day}: ${active ? 'Đã hoàn thành (Đã khóa)' : 'Chưa xong — bấm để tích'}`}
                             onClick={() =>
-                              user && void runAction(() => toggleHabitForDate(user.id, h, day, todayKey, active), 'Không cập nhật được ngày thói quen.')
+                              user && editable && void runAction(() => toggleHabitForDate(user.id, h, day, todayKey, active), 'Không cập nhật được ngày thói quen.')
                             }
                             className={`h-3.5 w-3.5 rounded-xs border transition ${
-                              active ? 'border-emerald-700 bg-emerald-500' : 'border-stone-200 bg-stone-100 dark:border-slate-700 dark:bg-slate-800'
+                              active
+                                ? 'cursor-not-allowed border-emerald-700 bg-emerald-500'
+                                : 'border-stone-200 bg-stone-100 hover:border-amber-400 dark:border-slate-700 dark:bg-slate-800'
                             }`}
                           />
                         );

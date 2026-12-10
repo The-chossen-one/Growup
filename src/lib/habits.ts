@@ -62,3 +62,7 @@ export function computeGoalProgress(
   const pct = linked.length === 0 ? 0 : Math.round((completed / linked.length) * 100);
   return { total: linked.length, completed, pct };
 }
+
+export function canEditHabitLog(isCompleted: boolean): boolean {
+  return !isCompleted;
+}
