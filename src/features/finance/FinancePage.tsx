@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Wallet } from 'lucide-react';
-import type { WalletType } from '../../lib/domainTypes';
+import { Check, Pencil, Plus, Wallet, X } from 'lucide-react';
+import type { WalletRecord, WalletType } from '../../lib/domainTypes';
 import {
   formatAmountInput,
   formatCurrency,
@@ -23,6 +23,7 @@ import {
   listTransactionsForMonth,
   listWallets,
   seedDefaultCategories,
+  updateWallet,
   upsertBudget,
   type CreateTransactionInput,
 } from './financeService';
@@ -36,6 +37,10 @@ export function FinancePage() {
   const [walletInitBal, setWalletInitBal] = useState('');
   const [walletBalFocused, setWalletBalFocused] = useState(false);
   const [showWalletForm, setShowWalletForm] = useState(false);
+  const [editingWalletId, setEditingWalletId] = useState<string | null>(null);
+  const [editWalletName, setEditWalletName] = useState('');
+  const [editWalletBal, setEditWalletBal] = useState('');
+  const [editBalFocused, setEditBalFocused] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -115,6 +120,26 @@ export function FinancePage() {
       setWalletName('');
       setWalletInitBal('');
       setShowWalletForm(false);
+    }
+  };
+
+  const startEditWallet = (w: WalletRecord) => {
+    setEditingWalletId(w.id);
+    setEditWalletName(w.name);
+    setEditWalletBal(String(Math.max(0, Math.round(w.balance))));
+    setEditBalFocused(false);
+  };
+
+  const handleSaveWalletEdit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editingWalletId) return;
+    const ok = await runBusy(
+      () => updateWallet(editingWalletId, editWalletName, parseAmountInput(editWalletBal), user?.id),
+      'Không cập nhật được số dư ví.',
+    );
+    if (ok) {
+      setEditingWalletId(null);
+      setEditBalFocused(false);
     }
   };
 
@@ -219,15 +244,94 @@ export function FinancePage() {
             <p className="mt-3 text-xs text-slate-500">Chưa có ví nào. Hãy tạo ví đầu tiên bên dưới.</p>
           ) : (
             <ul className="mt-3 space-y-2">
-              {wallets.map((w) => (
-                <li
-                  key={w.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-stone-200/80 bg-white/50 px-3 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/40"
-                >
-                  <span className="truncate font-medium">{w.name}</span>
-                  <span className="num-tabular shrink-0 font-semibold">{formatCurrency(w.balance)}</span>
-                </li>
-              ))}
+              {wallets.map((w) => {
+                const isEditing = editingWalletId === w.id;
+                const parsedEditBal = parseAmountInput(editWalletBal);
+                return (
+                  <li
+                    key={w.id}
+                    className="rounded-xl border border-stone-200/80 bg-white/50 px-3 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/40"
+                  >
+                    {isEditing ? (
+                      <form onSubmit={handleSaveWalletEdit} className="space-y-2">
+                        <input
+                          aria-label="Sửa tên ví"
+                          type="text"
+                          required
+                          value={editWalletName}
+                          onChange={(e) => setEditWalletName(e.target.value)}
+                          className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-950"
+                        />
+                        <div className="relative">
+                          <input
+                            aria-label="Sửa số dư ví"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="off"
+                            value={
+                              editBalFocused
+                                ? editWalletBal
+                                : editWalletBal
+                                  ? formatAmountInput(parsedEditBal)
+                                  : '0'
+                            }
+                            onFocus={() => {
+                              setEditBalFocused(true);
+                              setEditWalletBal(String(parsedEditBal));
+                            }}
+                            onBlur={() => setEditBalFocused(false)}
+                            onChange={(e) => setEditWalletBal(e.target.value.replace(/\D/g, ''))}
+                            placeholder="Nhập số dư mới (VD: 650821)"
+                            className="num-tabular w-full rounded-lg border border-amber-500/60 bg-white py-1.5 pr-7 pl-2.5 text-xs font-semibold dark:border-amber-400/50 dark:bg-slate-950"
+                          />
+                          <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[11px] text-slate-400">
+                            đ
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="num-tabular text-[11px] text-amber-700 dark:text-amber-300">
+                            = {formatCurrency(parsedEditBal)}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="submit"
+                              disabled={busy}
+                              className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950"
+                            >
+                              <Check className="h-3 w-3" aria-hidden="true" />
+                              <span>Lưu</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingWalletId(null)}
+                              aria-label="Hủy sửa ví"
+                              className="rounded-lg border border-stone-300 p-1 text-slate-500 hover:bg-stone-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-medium">{w.name}</span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="num-tabular font-semibold">{formatCurrency(w.balance)}</span>
+                          <button
+                            type="button"
+                            onClick={() => startEditWallet(w)}
+                            aria-label={`Sửa số dư ví ${w.name}`}
+                            title="Sửa tên và số dư ví"
+                            className="rounded-lg p-1 text-slate-400 transition hover:bg-stone-200/70 hover:text-amber-700 dark:hover:bg-slate-800 dark:hover:text-amber-300"
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
 

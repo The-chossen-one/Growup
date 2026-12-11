@@ -206,6 +206,16 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
       return;
     }
 
+    case 'update_wallet': {
+      if (action.payload.walletId.startsWith('offline-')) return;
+      const { error } = await client
+        .from('wallets')
+        .update({ name: action.payload.name.trim(), balance: action.payload.balance })
+        .eq('id', action.payload.walletId);
+      if (error) throw error;
+      return;
+    }
+
     case 'create_note': {
       const { userId, title, content, noteType, rawTags } = action.payload;
       const tags = rawTags

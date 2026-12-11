@@ -35,6 +35,7 @@ export type OfflineAction =
   | { type: 'checkin_habit'; payload: { userId: string; habit: HabitRecord; dateKey: string; todayKey: string } }
   | { type: 'create_transaction'; payload: OfflineCreateTransactionPayload }
   | { type: 'delete_transaction'; payload: { transactionId: string } }
+  | { type: 'update_wallet'; payload: { walletId: string; name: string; balance: number } }
   | { type: 'create_note'; payload: { userId: string; title: string; content: string; noteType: NoteType; rawTags: string } }
   | { type: 'delete_note'; payload: { noteId: string } }
   | { type: 'save_offline_focus'; payload: OfflineFocusSavePayload };

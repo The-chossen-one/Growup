@@ -49,13 +49,19 @@ describe('offlineSync queue and error detection', () => {
       'Xóa nhiệm vụ',
       storage,
     );
+    enqueueOfflineAction(
+      'user-b',
+      { type: 'update_wallet', payload: { walletId: 'w-1', name: 'ZaloPay', balance: 350000 } },
+      'Sửa ví ZaloPay: 350.000 đ',
+      storage,
+    );
 
     expect(listOfflineQueue('user-a', storage)).toHaveLength(1);
-    expect(listOfflineQueue('user-b', storage)).toHaveLength(1);
+    expect(listOfflineQueue('user-b', storage)).toHaveLength(2);
 
     removeOfflineQueueItem('user-a', itemA.id, storage);
     expect(listOfflineQueue('user-a', storage)).toHaveLength(0);
-    expect(listOfflineQueue('user-b', storage)).toHaveLength(1);
+    expect(listOfflineQueue('user-b', storage)).toHaveLength(2);
 
     clearOfflineQueue('user-b', storage);
     expect(listOfflineQueue('user-b', storage)).toHaveLength(0);
