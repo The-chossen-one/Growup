@@ -242,7 +242,7 @@ export function SchedulePage() {
       )}
 
       {tab === 'bulk' && (
-        <BulkScheduleView monthKey={visibleMonth} todayKey={todayKey} busy={busy} onBulkCreateTasks={handleBulkCreateTasks} onBulkCreateGoals={handleBulkCreateGoals} onBulkSaveNotes={handleBulkSaveNotes} />
+        <BulkScheduleView monthKey={visibleMonth} todayKey={todayKey} busy={busy} onMonthChange={setVisibleMonth} onBulkCreateTasks={handleBulkCreateTasks} onBulkCreateGoals={handleBulkCreateGoals} onBulkSaveNotes={handleBulkSaveNotes} />
       )}
     </div>
   );
