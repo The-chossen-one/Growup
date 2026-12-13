@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   WALLPAPER_CHANGE_EVENT,
   applyWallpaperCssVars,
+  computeSmartMediaFit,
   getCustomWallpaperById,
   loadWallpaperSettings,
   type LiveSceneId,
@@ -161,7 +162,14 @@ export function WallpaperBackdrop() {
   const [settings, setSettings] = useState<WallpaperSettings>(() => loadWallpaperSettings());
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
   const [mediaKind, setMediaKind] = useState<'image' | 'video' | null>(null);
+  const [mediaSize, setMediaSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [viewport, setViewport] = useState<{ w: number; h: number }>(() =>
+    typeof window !== 'undefined'
+      ? { w: window.innerWidth, h: window.innerHeight }
+      : { w: 1280, h: 720 },
+  );
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const ambientCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     applyWallpaperCssVars(settings);
@@ -170,17 +178,27 @@ export function WallpaperBackdrop() {
       setSettings(next);
       applyWallpaperCssVars(next);
     };
+    const syncViewport = () => {
+      const w = window.visualViewport?.width ?? window.innerWidth;
+      const h = window.visualViewport?.height ?? window.innerHeight;
+      setViewport({ w: Math.round(w), h: Math.round(h) });
+    };
     window.addEventListener(WALLPAPER_CHANGE_EVENT, sync);
     window.addEventListener('storage', sync);
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
     return () => {
       window.removeEventListener(WALLPAPER_CHANGE_EVENT, sync);
       window.removeEventListener('storage', sync);
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
     };
   }, []);
 
   useEffect(() => {
     let active = true;
     let createdUrl: string | null = null;
+    setMediaSize({ w: 0, h: 0 });
 
     if (settings.mode !== 'custom' || !settings.customId) {
       setMediaUrl(null);
@@ -213,6 +231,15 @@ export function WallpaperBackdrop() {
     };
   }, [settings.mode, settings.customId]);
 
+  const smartFit = computeSmartMediaFit(
+    mediaSize.w,
+    mediaSize.h,
+    viewport.w,
+    viewport.h,
+    settings.fit,
+  );
+  const useAmbientContain = settings.mode === 'custom' && smartFit.strategy === 'ambient-contain';
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video || mediaKind !== 'video') return;
@@ -230,17 +257,66 @@ export function WallpaperBackdrop() {
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [mediaUrl, mediaKind, settings.speed]);
 
+  // Single-decoder low-FPS ambient mirror canvas for mismatched video ratios (zero black bars)
+  useEffect(() => {
+    if (!useAmbientContain || mediaKind !== 'video') return;
+    const canvas = ambientCanvasRef.current;
+    const video = videoRef.current;
+    if (!canvas || !video) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const paintFrame = () => {
+      if (document.hidden || video.readyState < 2) return;
+      try {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      } catch { /* ignore transient draw frame error */ }
+    };
+    paintFrame();
+    const timer = window.setInterval(paintFrame, 125);
+    return () => window.clearInterval(timer);
+  }, [useAmbientContain, mediaKind, mediaUrl]);
+
   if (settings.mode === 'none') return null;
 
-  const filterStyle = settings.blurPx > 0 ? { filter: `blur(${settings.blurPx}px)`, transform: 'scale(1.04)' } : undefined;
-  const fitClass = settings.fit === 'contain' ? 'object-contain bg-black' : 'object-cover';
+  const zoomScale = (settings.zoomPct / 100) * (settings.blurPx > 0 ? 1.04 : 1);
+  const mediaStyle = {
+    objectPosition: `${settings.posX}% ${settings.posY}%`,
+    transform: zoomScale !== 1 ? `scale(${zoomScale.toFixed(3)})` : undefined,
+  };
+  const filterStyle = settings.blurPx > 0 ? { filter: `blur(${settings.blurPx}px)` } : undefined;
+  const fitClass = useAmbientContain ? 'object-contain' : 'object-cover';
   const durationSec = settings.speed === 0 ? 0 : Math.round(18 / settings.speed);
 
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden select-none">
-      <div className="h-full w-full transition-[filter] duration-300" style={filterStyle}>
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 h-[100dvh] w-[100dvw] overflow-hidden select-none">
+      <div className="relative h-full w-full transition-[filter] duration-300" style={filterStyle}>
+        {useAmbientContain && mediaUrl && mediaKind === 'image' && (
+          <img
+            src={mediaUrl}
+            alt=""
+            className="absolute inset-0 h-full w-full scale-115 object-cover opacity-80 blur-2xl brightness-75"
+          />
+        )}
+        {useAmbientContain && mediaUrl && mediaKind === 'video' && (
+          <canvas
+            ref={ambientCanvasRef}
+            width={96}
+            height={96}
+            className="absolute inset-0 h-full w-full scale-120 object-cover opacity-85 blur-2xl brightness-75"
+          />
+        )}
+
         {settings.mode === 'custom' && mediaUrl && mediaKind === 'image' && (
-          <img src={mediaUrl} alt="" className={`h-full w-full ${fitClass}`} />
+          <img
+            src={mediaUrl}
+            alt=""
+            onLoad={(e) =>
+              setMediaSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
+            }
+            style={mediaStyle}
+            className={`relative z-10 h-full w-full transition-transform duration-200 ${fitClass}`}
+          />
         )}
         {settings.mode === 'custom' && mediaUrl && mediaKind === 'video' && (
           <video
@@ -250,7 +326,11 @@ export function WallpaperBackdrop() {
             loop
             muted
             playsInline
-            className={`h-full w-full ${fitClass}`}
+            onLoadedMetadata={(e) =>
+              setMediaSize({ w: e.currentTarget.videoWidth, h: e.currentTarget.videoHeight })
+            }
+            style={mediaStyle}
+            className={`relative z-10 h-full w-full transition-transform duration-200 ${fitClass}`}
           />
         )}
         {settings.mode === 'scene' &&
@@ -264,7 +344,7 @@ export function WallpaperBackdrop() {
           ))}
       </div>
       <div
-        className="absolute inset-0 transition-colors duration-200"
+        className="absolute inset-0 z-20 transition-colors duration-200"
         style={{ backgroundColor: `rgba(6, 9, 17, ${(settings.dimPct / 100).toFixed(2)})` }}
       />
     </div>

@@ -20,7 +20,9 @@ const SPEED_OPTS: { value: WallpaperSpeed; label: string }[] = [
   { value: 1, label: '1x' }, { value: 1.5, label: '1.5x' },
 ];
 const FIT_OPTS: { value: WallpaperFit; label: string }[] = [
-  { value: 'cover', label: 'Phủ kín (Cover)' }, { value: 'contain', label: 'Vừa khung (Contain)' },
+  { value: 'auto', label: 'Tự vừa khung (Auto)' },
+  { value: 'cover', label: 'Phủ kín (Cover)' },
+  { value: 'contain', label: 'Vừa khung (Contain)' },
 ];
 
 export function WallpaperStudioCard() {
@@ -70,8 +72,8 @@ export function WallpaperStudioCard() {
     try {
       const saved = await addCustomWallpaperFile(file);
       replaceGalleryFromRecords(await listCustomWallpapers());
-      update({ mode: 'custom', customId: saved.id });
-      setStatusMsg(`Đã thêm và áp dụng ${saved.kind === 'video' ? 'video nền động' : 'ảnh nền'} "${saved.name}".`);
+      update({ mode: 'custom', customId: saved.id, fit: 'auto', zoomPct: 100, posX: 50, posY: 50 });
+      setStatusMsg(`Đã thêm và tự cân vừa khung ${saved.kind === 'video' ? 'video nền động' : 'ảnh nền'} "${saved.name}".`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không thêm được tệp hình nền.');
     } finally {
@@ -180,7 +182,7 @@ export function WallpaperStudioCard() {
               const active = settings.mode === 'custom' && settings.customId === item.id;
               return (
                 <div key={item.id} className={`group relative overflow-hidden rounded-xl border p-2 transition ${active ? 'theme-accent-pill' : 'border-stone-200/80 bg-white/50 dark:border-slate-800 dark:bg-slate-950/50'}`}>
-                  <button type="button" onClick={() => update({ mode: 'custom', customId: item.id })} className="w-full text-left">
+                  <button type="button" onClick={() => update({ mode: 'custom', customId: item.id, fit: 'auto', zoomPct: 100, posX: 50, posY: 50 })} className="w-full text-left">
                     <div className="relative mb-2 h-20 overflow-hidden rounded-lg bg-slate-900">
                       {item.kind === 'video'
                         ? <video src={item.previewUrl} muted playsInline className="h-full w-full object-cover" />
@@ -227,6 +229,26 @@ export function WallpaperStudioCard() {
             ))}
           </div>
 
+          {settings.mode === 'custom' && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {(
+                [
+                  { label: 'Thu phóng khung (Zoom)', field: 'zoomPct', value: settings.zoomPct, min: 100, max: 160, unit: '%' },
+                  { label: 'Canh ngang (Trái–Phải)', field: 'posX', value: settings.posX, min: 0, max: 100, unit: '%' },
+                  { label: 'Canh dọc (Trên–Dưới)', field: 'posY', value: settings.posY, min: 0, max: 100, unit: '%' },
+                ] as const
+              ).map((s) => (
+                <label key={s.field} className="block text-xs">
+                  <div className="mb-1 flex justify-between">
+                    <span className="font-medium">{s.label}</span>
+                    <span className="num-tabular font-mono text-[11px]">{s.value}{s.unit}</span>
+                  </div>
+                  <input type="range" min={s.min} max={s.max} value={s.value} onChange={(e) => update({ [s.field]: Number(e.target.value) })} className="w-full accent-amber-500" />
+                </label>
+              ))}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-1.5 text-xs">
               <span className="font-medium text-slate-600 dark:text-slate-400">Tốc độ:</span>
@@ -241,7 +263,7 @@ export function WallpaperStudioCard() {
             </div>
 
             {settings.mode === 'custom' && (
-              <div className="inline-flex rounded-xl border border-stone-200 p-0.5 text-xs dark:border-slate-700">
+              <div className="inline-flex flex-wrap rounded-xl border border-stone-200 p-0.5 text-xs dark:border-slate-700">
                 {FIT_OPTS.map((opt) => (
                   <button key={opt.value} type="button" onClick={() => update({ fit: opt.value })} className={`rounded-lg px-2.5 py-1 text-[11px] font-medium ${settings.fit === opt.value ? 'theme-accent-btn' : 'text-slate-600 dark:text-slate-300'}`}>
                     {opt.label}
@@ -257,7 +279,10 @@ export function WallpaperStudioCard() {
                 dimPct: DEFAULT_WALLPAPER_SETTINGS.dimPct,
                 cardOpacityPct: DEFAULT_WALLPAPER_SETTINGS.cardOpacityPct,
                 speed: 1,
-                fit: 'cover',
+                fit: 'auto',
+                zoomPct: 100,
+                posX: 50,
+                posY: 50,
               })}
               className="text-[11px] font-medium text-slate-500 underline hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
             >

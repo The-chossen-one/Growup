@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_WALLPAPER_SETTINGS,
   LIVE_SCENE_OPTIONS,
+  computeSmartMediaFit,
   formatFileSize,
   loadWallpaperSettings,
   sanitizeWallpaperSettings,
@@ -75,6 +76,9 @@ describe('wallpaperStore (Wallpaper Engine & Live Video)', () => {
       cardOpacityPct: 35,
       speed: 1.5,
       fit: 'contain',
+      zoomPct: 100,
+      posX: 50,
+      posY: 50,
     });
 
     // Rejects malicious customId and forces mode back to none
@@ -82,14 +86,41 @@ describe('wallpaperStore (Wallpaper Engine & Live Video)', () => {
       mode: 'custom',
       customId: '../etc/passwd',
       speed: 999,
+      zoomPct: 300,
+      posX: -50,
+      posY: 200,
     });
     expect(badCustom.mode).toBe('none');
     expect(badCustom.customId).toBeNull();
     expect(badCustom.speed).toBe(1);
+    expect(badCustom.zoomPct).toBe(160);
+    expect(badCustom.posX).toBe(0);
+    expect(badCustom.posY).toBe(100);
 
     expect(formatFileSize(512 * 1024)).toBe('512 KB');
     expect(formatFileSize(3.5 * 1024 * 1024)).toBe('3.5 MB');
     expect(loadWallpaperSettings()).toEqual(DEFAULT_WALLPAPER_SETTINGS);
     expect(() => saveWallpaperSettings({ mode: 'scene', sceneId: 'starfield' })).not.toThrow();
+  });
+
+  it('auto-fits vertical TikTok videos and mismatched landscape videos cleanly for mobile viewports', () => {
+    // 9:16 vertical TikTok video on 9:19.5 portrait phone -> edge-to-edge cover (zero bars)
+    const verticalOnPhone = computeSmartMediaFit(1080, 1920, 390, 844, 'auto');
+    expect(verticalOnPhone.strategy).toBe('cover');
+    expect(verticalOnPhone.isPortraitViewport).toBe(true);
+
+    // 16:9 wide desktop video on 9:19.5 portrait phone -> ambient-contain (full subject + glow fill, zero black bars)
+    const landscapeOnPhone = computeSmartMediaFit(1920, 1080, 390, 844, 'auto');
+    expect(landscapeOnPhone.strategy).toBe('ambient-contain');
+    expect(landscapeOnPhone.ratioMismatch).toBeGreaterThan(3);
+
+    // 9:16 vertical TikTok video on 16:9 desktop -> ambient-contain (full video + blurred glow sides)
+    const verticalOnDesktop = computeSmartMediaFit(1080, 1920, 1920, 1080, 'auto');
+    expect(verticalOnDesktop.strategy).toBe('ambient-contain');
+    expect(verticalOnDesktop.isPortraitViewport).toBe(false);
+
+    // Explicit cover / contain overrides
+    expect(computeSmartMediaFit(1920, 1080, 390, 844, 'cover').strategy).toBe('cover');
+    expect(computeSmartMediaFit(1080, 1920, 390, 844, 'contain').strategy).toBe('ambient-contain');
   });
 });

@@ -1,6 +1,6 @@
 export type WallpaperMode = 'none' | 'scene' | 'custom';
 export type LiveSceneId = 'aurora-flow' | 'starfield' | 'rain-glass' | 'cyber-matrix' | 'sunset-waves';
-export type WallpaperFit = 'cover' | 'contain';
+export type WallpaperFit = 'auto' | 'cover' | 'contain';
 export type WallpaperSpeed = 0 | 0.5 | 1 | 1.5;
 
 export interface LiveSceneMeta {
@@ -19,6 +19,9 @@ export interface WallpaperSettings {
   cardOpacityPct: number;
   speed: WallpaperSpeed;
   fit: WallpaperFit;
+  zoomPct: number;
+  posX: number;
+  posY: number;
 }
 
 export interface StoredWallpaperMeta {
@@ -50,7 +53,10 @@ export const DEFAULT_WALLPAPER_SETTINGS: WallpaperSettings = {
   dimPct: 38,
   cardOpacityPct: 80,
   speed: 1,
-  fit: 'cover',
+  fit: 'auto',
+  zoomPct: 100,
+  posX: 50,
+  posY: 50,
 };
 
 const IMAGE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
@@ -109,7 +115,8 @@ export function sanitizeWallpaperSettings(raw: unknown): WallpaperSettings {
   const speedRaw = Number(obj.speed);
   const speed: WallpaperSpeed =
     speedRaw === 0 || speedRaw === 0.5 || speedRaw === 1 || speedRaw === 1.5 ? speedRaw : 1;
-  const fit: WallpaperFit = obj.fit === 'contain' ? 'contain' : 'cover';
+  const fit: WallpaperFit =
+    obj.fit === 'cover' || obj.fit === 'contain' || obj.fit === 'auto' ? obj.fit : 'auto';
 
   return {
     mode: mode === 'custom' && !customId ? 'none' : mode,
@@ -120,6 +127,51 @@ export function sanitizeWallpaperSettings(raw: unknown): WallpaperSettings {
     cardOpacityPct: clamp(obj.cardOpacityPct, 35, 95, DEFAULT_WALLPAPER_SETTINGS.cardOpacityPct),
     speed,
     fit,
+    zoomPct: clamp(obj.zoomPct, 100, 160, DEFAULT_WALLPAPER_SETTINGS.zoomPct),
+    posX: clamp(obj.posX, 0, 100, DEFAULT_WALLPAPER_SETTINGS.posX),
+    posY: clamp(obj.posY, 0, 100, DEFAULT_WALLPAPER_SETTINGS.posY),
+  };
+}
+
+export interface SmartMediaFitResult {
+  strategy: 'cover' | 'ambient-contain';
+  ratioMismatch: number;
+  isPortraitViewport: boolean;
+}
+
+export function computeSmartMediaFit(
+  mediaWidth: number,
+  mediaHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  fit: WallpaperFit,
+): SmartMediaFitResult {
+  const safeVw = Math.max(1, viewportWidth || 1);
+  const safeVh = Math.max(1, viewportHeight || 1);
+  const isPortraitViewport = safeVh >= safeVw;
+
+  if (fit === 'cover') {
+    return { strategy: 'cover', ratioMismatch: 1, isPortraitViewport };
+  }
+  if (fit === 'contain') {
+    return { strategy: 'ambient-contain', ratioMismatch: 1, isPortraitViewport };
+  }
+  if (!Number.isFinite(mediaWidth) || !Number.isFinite(mediaHeight) || mediaWidth <= 0 || mediaHeight <= 0) {
+    return { strategy: 'cover', ratioMismatch: 1, isPortraitViewport };
+  }
+
+  const mediaRatio = mediaWidth / mediaHeight;
+  const viewportRatio = safeVw / safeVh;
+  const ratioMismatch = Math.max(mediaRatio / viewportRatio, viewportRatio / mediaRatio);
+
+  // If orientations align or ratio mismatch is moderate (<= 1.65, e.g. 9:16 TikTok on 9:20 phone),
+  // edge-to-edge cover fills the screen cleanly with minimal crop.
+  // If mismatch is extreme (e.g. 16:9 desktop clip on 9:16 portrait phone), use ambient-contain
+  // so the entire subject stays visible with a soft matching glow fill instead of black bars.
+  return {
+    strategy: ratioMismatch > 1.65 ? 'ambient-contain' : 'cover',
+    ratioMismatch: Number(ratioMismatch.toFixed(2)),
+    isPortraitViewport,
   };
 }
 
