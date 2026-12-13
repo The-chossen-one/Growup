@@ -1,5 +1,5 @@
 import type { NoteRecord, NoteType, ProposedTaskItem } from '../../lib/domainTypes';
-import { extractEdgeFunctionError } from '../ai/aiService';
+import { extractEdgeFunctionError, getFreshAccessToken } from '../ai/aiService';
 import { patchOfflineQueries } from '../../lib/offlineCache';
 import {
   enqueueOfflineAction,
@@ -112,7 +112,9 @@ export async function extractTasksFromNote(
     throw new Error('Tính năng AI tách việc cần kết nối Internet. Bạn vẫn có thể thêm việc thủ công ngay khi ngoại tuyến.');
   }
   const client = requireClient();
+  const accessToken = await getFreshAccessToken();
   const { data, error } = await client.functions.invoke('ai-extract-tasks', {
+    headers: { Authorization: `Bearer ${accessToken}` },
     body: { note_id: noteId, raw_text: rawText },
   });
   if (error) {

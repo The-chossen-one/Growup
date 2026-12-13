@@ -32,7 +32,7 @@ export function AiPage() {
 
   const [activeConvId, setActiveConvId] = useState<string>('');
   const [modelId, setModelId] = useState(DEFAULT_AI_MODEL);
-  const [useWebSearch, setUseWebSearch] = useState(true);
+  const [useWebSearch, setUseWebSearch] = useState(false);
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -181,8 +181,8 @@ export function AiPage() {
               onChange={(e) => setModelId(e.target.value)}
               className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
             >
-              <option value="gemini-2.5-pro">Gemini Pro (Ổn định)</option>
-              <option value="gemini-2.5-flash">Gemini Flash (Nhanh)</option>
+              <option value="gemini-2.5-flash">Gemini Flash (Khuyên dùng - Tiết kiệm quota)</option>
+              <option value="gemini-2.5-pro">Gemini Pro (Chuyên sâu)</option>
               <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (Preview)</option>
               {modelId !== 'gemini-2.5-pro' &&
                 modelId !== 'gemini-2.5-flash' &&

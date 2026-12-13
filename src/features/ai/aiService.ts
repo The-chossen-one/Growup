@@ -92,7 +92,7 @@ export interface ChatPlanResponse {
   used_web_search: boolean;
 }
 
-export const DEFAULT_AI_MODEL = 'gemini-2.5-pro';
+export const DEFAULT_AI_MODEL = 'gemini-2.5-flash';
 
 export function normalizeAiModelId(raw: string | null | undefined): string {
   const trimmed = (raw ?? '').trim();
@@ -131,6 +131,22 @@ export async function extractEdgeFunctionError(error: unknown, fnName: string): 
   return fallback;
 }
 
+export async function getFreshAccessToken(): Promise<string> {
+  const client = requireClient();
+  const { data } = await client.auth.getSession();
+  const session = data.session;
+  if (!session?.access_token) {
+    throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng xuất rồi đăng nhập lại.');
+  }
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (session.expires_at && session.expires_at - nowSec < 60) {
+    const refreshed = await client.auth.refreshSession();
+    const nextToken = refreshed.data.session?.access_token;
+    if (nextToken) return nextToken;
+  }
+  return session.access_token;
+}
+
 export async function sendAiPrompt(params: {
   conversationId: string;
   prompt: string;
@@ -138,7 +154,9 @@ export async function sendAiPrompt(params: {
   useWebSearch: boolean;
 }): Promise<ChatPlanResponse> {
   const client = requireClient();
+  const accessToken = await getFreshAccessToken();
   const { data, error } = await client.functions.invoke('ai-chat-plan', {
+    headers: { Authorization: `Bearer ${accessToken}` },
     body: {
       conversation_id: params.conversationId,
       prompt: params.prompt,
@@ -256,7 +274,9 @@ export async function getOrSyncDailyQuote(
       return existing as DailyQuoteRecord;
     }
 
+    const accessToken = await getFreshAccessToken();
     const { data } = await client.functions.invoke('daily-quote-sync', {
+      headers: { Authorization: `Bearer ${accessToken}` },
       body: { local_date: localDate },
     });
 

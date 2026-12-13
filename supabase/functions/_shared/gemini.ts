@@ -29,8 +29,13 @@ export interface GeminiCallResult {
 
 const VALID_CATEGORIES = new Set(['work', 'health', 'study', 'finance', 'personal']);
 const SAFE_MODEL_PATTERN = /^[a-zA-Z0-9._-]{3,64}$/;
-const DEFAULT_STABLE_MODEL = 'gemini-2.5-pro';
-const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-3.8-flash'];
+const DEFAULT_STABLE_MODEL = 'gemini-2.5-flash';
+const FALLBACK_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-2.0-flash',
+];
 
 const LEGACY_MODEL_ALIASES: Record<string, string> = {
   'gemini-3.1-pro': 'gemini-3.1-pro-preview',
@@ -98,7 +103,7 @@ export async function callGemini(options: GeminiCallOptions): Promise<GeminiCall
       : { ...basePayload };
 
     let res = await requestGeminiModel(apiKey, candidate, payload);
-    if (!res.ok && res.status === 400 && options.useWebSearch) {
+    if (!res.ok && (res.status === 400 || res.status === 429) && options.useWebSearch) {
       res = await requestGeminiModel(apiKey, candidate, basePayload);
     }
 
@@ -127,6 +132,11 @@ export async function callGemini(options: GeminiCallOptions): Promise<GeminiCall
   }
 
   if (!response) {
+    if (lastStatus === 429) {
+      throw new Error(
+        'Khóa GEMINI_API_KEY đã vượt hạn mức miễn phí (HTTP 429). Hãy chuyển sang model Gemini Flash, tắt "Tra cứu Web trực tiếp", đợi 1 phút hoặc kiểm tra quota tại https://aistudio.google.com/usage.',
+      );
+    }
     const suffix = lastDetail ? ` (${lastDetail})` : '';
     throw new Error(`Gemini API phản hồi lỗi HTTP ${lastStatus}${suffix}.`);
   }

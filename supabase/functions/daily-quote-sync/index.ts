@@ -103,13 +103,24 @@ Deno.serve(async (req: Request) => {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) return jsonResponse({ error: 'Thiếu token xác thực.' }, 401);
 
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!token) return jsonResponse({ error: 'Token xác thực không hợp lệ.' }, 401);
+
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
       Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-      { global: { headers: { Authorization: authHeader } } },
+      {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false },
+      },
     );
-    const { data: userData, error: userErr } = await supabase.auth.getUser();
-    if (userErr || !userData.user) return jsonResponse({ error: 'Phiên không hợp lệ.' }, 401);
+    const { data: userData, error: userErr } = await supabase.auth.getUser(token);
+    if (userErr || !userData.user) {
+      return jsonResponse(
+        { error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.' },
+        401,
+      );
+    }
 
     const body = (await req.json()) as { local_date?: string };
     const localDate = (body.local_date ?? '').trim();

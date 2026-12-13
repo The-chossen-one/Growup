@@ -21,15 +21,24 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: 'Thiếu token xác thực.' }, 401);
     }
 
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!token) {
+      return jsonResponse({ error: 'Token xác thực không hợp lệ.' }, 401);
+    }
+
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
     const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
     const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-      global: { headers: { Authorization: authHeader } },
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const { data: userData, error: userErr } = await supabase.auth.getUser();
+    const { data: userData, error: userErr } = await supabase.auth.getUser(token);
     if (userErr || !userData.user) {
-      return jsonResponse({ error: 'Phiên đăng nhập không hợp lệ.' }, 401);
+      return jsonResponse(
+        { error: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng xuất rồi đăng nhập lại.' },
+        401,
+      );
     }
 
     const body = (await req.json()) as {
