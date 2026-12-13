@@ -1,4 +1,87 @@
-import type { BudgetRecord, TransactionRecord } from './domainTypes';
+import type {
+  BudgetRecord,
+  ExpenseCategoryRecord,
+  TransactionKind,
+  TransactionRecord,
+} from './domainTypes';
+
+export interface DefaultFinanceCategory {
+  name: string;
+  kind: TransactionKind;
+  color_token: string;
+}
+
+export const DEFAULT_FINANCE_CATEGORIES: readonly DefaultFinanceCategory[] = [
+  { name: 'Ăn uống', kind: 'expense', color_token: 'amber' },
+  { name: 'Di chuyển', kind: 'expense', color_token: 'sky' },
+  { name: 'Nhà ở', kind: 'expense', color_token: 'slate' },
+  { name: 'Hóa đơn', kind: 'expense', color_token: 'cyan' },
+  { name: 'Học tập & Sách', kind: 'expense', color_token: 'indigo' },
+  { name: 'Sức khỏe', kind: 'expense', color_token: 'emerald' },
+  { name: 'Tập luyện', kind: 'expense', color_token: 'lime' },
+  { name: 'Cá nhân', kind: 'expense', color_token: 'violet' },
+  { name: 'Lương / Thu nhập chính', kind: 'income', color_token: 'emerald' },
+  { name: 'Thu nhập phụ', kind: 'income', color_token: 'teal' },
+];
+
+const LEGACY_EXPENSE_SPLITS: readonly {
+  legacyName: string;
+  renameTo: string;
+  companion: DefaultFinanceCategory;
+}[] = [
+  {
+    legacyName: 'Nhà ở / Hóa đơn',
+    renameTo: 'Nhà ở',
+    companion: { name: 'Hóa đơn', kind: 'expense', color_token: 'cyan' },
+  },
+  {
+    legacyName: 'Sức khỏe / Tập luyện',
+    renameTo: 'Sức khỏe',
+    companion: { name: 'Tập luyện', kind: 'expense', color_token: 'lime' },
+  },
+];
+
+export interface CategoryMigrationPlan {
+  renames: { id: string; toName: string }[];
+  inserts: DefaultFinanceCategory[];
+}
+
+export function planCategoryMigration(
+  existing: Pick<ExpenseCategoryRecord, 'id' | 'name' | 'kind'>[],
+): CategoryMigrationPlan {
+  const expenseRows = existing.filter((c) => c.kind === 'expense');
+  if (expenseRows.length === 0) return { renames: [], inserts: [] };
+
+  const existingExpenseNames = new Set(expenseRows.map((c) => c.name.trim().toLowerCase()));
+  const renames: { id: string; toName: string }[] = [];
+  const inserts: DefaultFinanceCategory[] = [];
+  const plannedInsertNames = new Set<string>();
+
+  const queueInsert = (cat: DefaultFinanceCategory) => {
+    const key = cat.name.toLowerCase();
+    if (!existingExpenseNames.has(key) && !plannedInsertNames.has(key)) {
+      plannedInsertNames.add(key);
+      inserts.push(cat);
+    }
+  };
+
+  for (const split of LEGACY_EXPENSE_SPLITS) {
+    const legacyRow = expenseRows.find(
+      (c) => c.name.trim().toLowerCase() === split.legacyName.toLowerCase(),
+    );
+    if (!legacyRow) continue;
+
+    const targetKey = split.renameTo.toLowerCase();
+    if (!existingExpenseNames.has(targetKey)) {
+      renames.push({ id: legacyRow.id, toName: split.renameTo });
+      existingExpenseNames.add(targetKey);
+    }
+    queueInsert(split.companion);
+  }
+
+  queueInsert({ name: 'Cá nhân', kind: 'expense', color_token: 'violet' });
+  return { renames, inserts };
+}
 
 export interface CashflowSummary {
   totalIncome: number;

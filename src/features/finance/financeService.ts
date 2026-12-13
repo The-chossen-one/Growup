@@ -6,6 +6,7 @@ import type {
   WalletRecord,
   WalletType,
 } from '../../lib/domainTypes';
+import { DEFAULT_FINANCE_CATEGORIES, planCategoryMigration } from '../../lib/finance';
 import { patchOfflineQueries } from '../../lib/offlineCache';
 import {
   enqueueOfflineAction,
@@ -21,15 +22,7 @@ function requireClient() {
   return supabase;
 }
 
-const DEFAULT_CATEGORIES: { name: string; kind: TransactionKind; color_token: string }[] = [
-  { name: 'Ăn uống', kind: 'expense', color_token: 'amber' },
-  { name: 'Di chuyển', kind: 'expense', color_token: 'sky' },
-  { name: 'Nhà ở / Hóa đơn', kind: 'expense', color_token: 'slate' },
-  { name: 'Học tập & Sách', kind: 'expense', color_token: 'indigo' },
-  { name: 'Sức khỏe / Tập luyện', kind: 'expense', color_token: 'emerald' },
-  { name: 'Lương / Thu nhập chính', kind: 'income', color_token: 'emerald' },
-  { name: 'Thu nhập phụ', kind: 'income', color_token: 'teal' },
-];
+const migratedCategoryUsers = new Set<string>();
 
 export async function listWallets(userId: string): Promise<WalletRecord[]> {
   const client = requireClient();
@@ -114,15 +107,50 @@ export async function updateWallet(walletId: string, name: string, balance: numb
 
 export async function listCategories(userId: string): Promise<ExpenseCategoryRecord[]> {
   const client = requireClient();
-  const { data, error } = await client
-    .from('expense_categories')
-    .select('*')
-    .eq('user_id', userId)
-    .order('kind', { ascending: true })
-    .order('name', { ascending: true });
+  const fetchRows = async (): Promise<ExpenseCategoryRecord[]> => {
+    const { data, error } = await client
+      .from('expense_categories')
+      .select('*')
+      .eq('user_id', userId)
+      .order('kind', { ascending: true })
+      .order('name', { ascending: true });
 
-  if (error) throw new Error('Không tải được danh mục thu chi.');
-  return (data ?? []) as ExpenseCategoryRecord[];
+    if (error) throw new Error('Không tải được danh mục thu chi.');
+    return (data ?? []) as ExpenseCategoryRecord[];
+  };
+
+  const rows = await fetchRows();
+  if (!isNavigatorOnline() || migratedCategoryUsers.has(userId) || rows.length === 0) {
+    return rows;
+  }
+
+  const plan = planCategoryMigration(rows);
+  if (plan.renames.length === 0 && plan.inserts.length === 0) {
+    migratedCategoryUsers.add(userId);
+    return rows;
+  }
+
+  try {
+    for (const rename of plan.renames) {
+      await client
+        .from('expense_categories')
+        .update({ name: rename.toName })
+        .eq('id', rename.id)
+        .eq('user_id', userId);
+    }
+    if (plan.inserts.length > 0) {
+      await client
+        .from('expense_categories')
+        .upsert(
+          plan.inserts.map((c) => ({ user_id: userId, ...c })),
+          { onConflict: 'user_id,name,kind', ignoreDuplicates: true },
+        );
+    }
+    migratedCategoryUsers.add(userId);
+    return await fetchRows();
+  } catch {
+    return rows;
+  }
 }
 
 export async function seedDefaultCategories(userId: string): Promise<void> {
@@ -130,13 +158,13 @@ export async function seedDefaultCategories(userId: string): Promise<void> {
   const nowIso = new Date().toISOString();
   const saveOffline = () => {
     const queued = enqueueOfflineAction(userId, { type: 'seed_categories', payload: { userId } }, 'Khởi tạo hạng mục mẫu');
-    const locals: ExpenseCategoryRecord[] = DEFAULT_CATEGORIES.map((c, idx) => ({
+    const locals: ExpenseCategoryRecord[] = DEFAULT_FINANCE_CATEGORIES.map((c, idx) => ({
       id: `${queued.id}-${idx}`, user_id: userId, name: c.name, kind: c.kind, color_token: c.color_token, created_at: nowIso,
     }));
     patchOfflineQueries<ExpenseCategoryRecord[]>(['finance', 'categories'], (old) => (old.length ? old : locals));
   };
   if (!isNavigatorOnline()) { saveOffline(); return; }
-  const rows = DEFAULT_CATEGORIES.map((c) => ({ user_id: userId, ...c }));
+  const rows = DEFAULT_FINANCE_CATEGORIES.map((c) => ({ user_id: userId, ...c }));
   const { error } = await client
     .from('expense_categories')
     .upsert(rows, { onConflict: 'user_id,name,kind', ignoreDuplicates: true });

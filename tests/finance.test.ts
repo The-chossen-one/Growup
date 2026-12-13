@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_FINANCE_CATEGORIES,
   computeBudgetProgress,
   formatAmountInput,
   formatCurrency,
   parseAmountInput,
+  planCategoryMigration,
   summarizeCashflow,
 } from '../src/lib/finance';
 
@@ -63,5 +65,44 @@ describe('finance helpers', () => {
     expect(formatAmountInput('')).toBe('');
     expect(parseAmountInput('2.000.000 đ')).toBe(2_000_000);
     expect(parseAmountInput('')).toBe(0);
+  });
+
+  it('includes separated single expense categories and Personal in defaults', () => {
+    const expenseNames = DEFAULT_FINANCE_CATEGORIES
+      .filter((c) => c.kind === 'expense')
+      .map((c) => c.name);
+    expect(expenseNames).toContain('Cá nhân');
+    expect(expenseNames).toContain('Sức khỏe');
+    expect(expenseNames).toContain('Tập luyện');
+    expect(expenseNames).toContain('Nhà ở');
+    expect(expenseNames).toContain('Hóa đơn');
+    expect(expenseNames).not.toContain('Sức khỏe / Tập luyện');
+    expect(expenseNames).not.toContain('Nhà ở / Hóa đơn');
+  });
+
+  it('plans safe in-place migration for legacy combined categories without duplicates', () => {
+    const legacyPlan = planCategoryMigration([
+      { id: 'c1', name: 'Ăn uống', kind: 'expense' },
+      { id: 'c2', name: 'Nhà ở / Hóa đơn', kind: 'expense' },
+      { id: 'c3', name: 'Sức khỏe / Tập luyện', kind: 'expense' },
+    ]);
+    expect(legacyPlan.renames).toEqual([
+      { id: 'c2', toName: 'Nhà ở' },
+      { id: 'c3', toName: 'Sức khỏe' },
+    ]);
+    expect(legacyPlan.inserts.map((i) => i.name)).toEqual(['Hóa đơn', 'Tập luyện', 'Cá nhân']);
+
+    // Idempotent when already migrated
+    const alreadyMigrated = planCategoryMigration([
+      { id: 'c1', name: 'Nhà ở', kind: 'expense' },
+      { id: 'c2', name: 'Hóa đơn', kind: 'expense' },
+      { id: 'c3', name: 'Sức khỏe', kind: 'expense' },
+      { id: 'c4', name: 'Tập luyện', kind: 'expense' },
+      { id: 'c5', name: 'Cá nhân', kind: 'expense' },
+    ]);
+    expect(alreadyMigrated).toEqual({ renames: [], inserts: [] });
+
+    // Empty categories handled by seedDefaultCategories instead
+    expect(planCategoryMigration([])).toEqual({ renames: [], inserts: [] });
   });
 });

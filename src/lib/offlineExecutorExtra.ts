@@ -1,17 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { encodeGoalTier } from './calendar';
+import { DEFAULT_FINANCE_CATEGORIES } from './finance';
 import type { OfflineAction } from './offlineSync';
 import { buildIsoWithOffset, parseTimeToMinutes } from './schedule';
-
-const DEFAULT_FINANCE_CATEGORIES = [
-  { name: 'Ăn uống', kind: 'expense', color_token: 'amber' },
-  { name: 'Di chuyển', kind: 'expense', color_token: 'sky' },
-  { name: 'Nhà ở / Hóa đơn', kind: 'expense', color_token: 'slate' },
-  { name: 'Học tập & Sách', kind: 'expense', color_token: 'indigo' },
-  { name: 'Sức khỏe / Tập luyện', kind: 'expense', color_token: 'emerald' },
-  { name: 'Lương / Thu nhập chính', kind: 'income', color_token: 'emerald' },
-  { name: 'Thu nhập phụ', kind: 'income', color_token: 'teal' },
-] as const;
 
 export async function executeExtraOfflineAction(
   client: SupabaseClient,
