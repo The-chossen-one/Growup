@@ -2,13 +2,15 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3, CalendarClock, CheckCircle2, Compass, HelpCircle,
-  LogOut, Menu, Moon, Settings, Sparkles, Sun, Timer, Wallet, X, type LucideIcon,
+  LogOut, Menu, Moon, Plus, Settings, Sparkles, Sun, Timer, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { APP_MODULES } from './modules';
+import { preloadModule } from './routePreload';
 import type { ModuleDefinition, ModuleKey } from '../lib/types';
 import { DEFAULT_TIMEZONE } from '../lib/timezone';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { OfflineBannerNotice, OfflineStatusPill } from '../components/OfflineStatusBar';
+import { QuickCaptureModal, triggerQuickCaptureModal } from '../components/QuickCaptureModal';
 import { ScheduleAlarmHost } from '../components/ScheduleAlarmHost';
 import { useAuth } from '../features/auth/AuthContext';
 import { ActiveFocusBar } from '../features/focus/ActiveFocusBar';
@@ -133,6 +135,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <NavLink
                           to={mod.path}
                           end={mod.path === '/'}
+                          onMouseEnter={() => preloadModule(mod.key)}
+                          onFocus={() => preloadModule(mod.key)}
                           className={({ isActive }) =>
                             `flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition ${
                               isActive
@@ -197,6 +201,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
 
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={triggerQuickCaptureModal}
+                title="Ghi nhận nhanh (Ctrl + K)"
+                className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-slate-800 active:scale-95 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Nhanh</span>
+                <kbd className="hidden rounded bg-white/15 px-1 font-mono text-[10px] md:inline dark:bg-slate-950/15">⌘K</kbd>
+              </button>
               <OfflineStatusPill />
               <span className="num-tabular hidden items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 sm:inline-flex dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
                 <span>{todayDisplay}</span>
@@ -288,6 +302,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         )}
         <ScheduleAlarmHost />
+        <QuickCaptureModal />
       </div>
     </FocusProvider>
   );

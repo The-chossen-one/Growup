@@ -14,16 +14,31 @@ import { getActiveFocusSession, type FocusSessionWithTask } from './focusService
 
 interface FocusContextValue {
   activeSession: FocusSessionWithTask | null;
-  remainingSeconds: number;
   isLoading: boolean;
 }
 
 const FocusContext = createContext<FocusContextValue | null>(null);
 
+export function useFocusCountdown(session: FocusSessionWithTask | null): number {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!session) return;
+    setNowMs(Date.now());
+    const timerId = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timerId);
+  }, [session?.id, session?.started_at]);
+
+  return session
+    ? computeRemainingSeconds(session.started_at, session.planned_minutes, nowMs)
+    : 0;
+}
+
 export function FocusProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [localSession, setLocalSession] = useState<FocusSessionWithTask | null>(() =>
     user ? getLocalOfflineFocusSession(user.id) : null,
   );
@@ -87,26 +102,12 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     };
   }, [queryClient, user]);
 
-  // Single client-side 1s tick derived from started_at
   const activeSession = query.data ?? localSession;
-  useEffect(() => {
-    if (!activeSession) return;
-    setNowMs(Date.now());
-    const timerId = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-    return () => window.clearInterval(timerId);
-  }, [activeSession?.id, activeSession?.started_at]);
-
-  const remainingSeconds = activeSession
-    ? computeRemainingSeconds(activeSession.started_at, activeSession.planned_minutes, nowMs)
-    : 0;
 
   return (
     <FocusContext.Provider
       value={{
         activeSession,
-        remainingSeconds,
         isLoading: query.isLoading,
       }}
     >

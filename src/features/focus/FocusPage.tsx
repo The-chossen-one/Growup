@@ -14,7 +14,7 @@ import {
   listRecentFocusSessions,
   startFocusSession,
 } from './focusService';
-import { useRealtimeFocus } from './useRealtimeFocus';
+import { useFocusCountdown, useRealtimeFocus } from './useRealtimeFocus';
 
 const ABORT_REASONS = [
   'Bị gián đoạn bên ngoài',
@@ -27,7 +27,8 @@ export function FocusPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const todayKey = useTodayKey();
-  const { activeSession, remainingSeconds } = useRealtimeFocus();
+  const { activeSession } = useRealtimeFocus();
+  const remainingSeconds = useFocusCountdown(activeSession);
 
   const [markTaskDone, setMarkTaskDone] = useState(false);
   const [abortReason, setAbortReason] = useState(ABORT_REASONS[0]);

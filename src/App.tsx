@@ -47,12 +47,24 @@ function renderModulePage(key: ModuleKey) {
   }
 }
 
+function PageSkeleton() {
+  return (
+    <div aria-busy="true" aria-label="Đang tải phân hệ" className="space-y-4 animate-pulse">
+      <div className="glass-panel h-32 rounded-2xl p-5" />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="glass-panel h-56 rounded-2xl lg:col-span-2" />
+        <div className="glass-panel h-56 rounded-2xl" />
+      </div>
+    </div>
+  );
+}
+
 export function App() {
   const { user, loading } = useAuth();
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500 dark:bg-slate-950 dark:text-slate-400">
+      <main className="bg-cockpit-grid flex min-h-screen items-center justify-center bg-[#F6F5F0] text-sm text-slate-500 dark:bg-[#090D16] dark:text-slate-400">
         Đang kiểm tra phiên đăng nhập...
       </main>
     );
@@ -64,13 +76,7 @@ export function App() {
 
   return (
     <AppShell>
-      <Suspense
-        fallback={
-          <div className="rounded-xl border border-slate-200 bg-white p-6 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-            Đang tải phân hệ...
-          </div>
-        }
-      >
+      <Suspense fallback={<PageSkeleton />}>
         <Routes>
           {APP_MODULES.map((mod) => (
             <Route key={mod.key} path={mod.path} element={renderModulePage(mod.key)} />

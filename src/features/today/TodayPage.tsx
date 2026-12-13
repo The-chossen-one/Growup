@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckSquare, Play, Square, Target } from 'lucide-react';
@@ -81,25 +81,38 @@ export function TodayPage() {
   const monthGoals = monthGoalsQuery.data ?? [];
   const dayNotes = dayNotesQuery.data ?? {};
 
-  const dayStats: Record<string, { total: number; done: number }> = {};
-  for (const t of monthTasks) {
-    if (!t.scheduled_date) continue;
-    const e = dayStats[t.scheduled_date] ?? { total: 0, done: 0 };
-    e.total += 1;
-    if (t.status === 'done') e.done += 1;
-    dayStats[t.scheduled_date] = e;
-  }
-  const goalStats: Record<string, { total: number; done: number }> = {};
-  for (const g of monthGoals) {
-    if (!g.target_date) continue;
-    const e = goalStats[g.target_date] ?? { total: 0, done: 0 };
-    e.total += 1;
-    if (g.status === 'completed') e.done += 1;
-    goalStats[g.target_date] = e;
-  }
+  const dayStats = useMemo(() => {
+    const stats: Record<string, { total: number; done: number }> = {};
+    for (const t of monthTasks) {
+      if (!t.scheduled_date) continue;
+      const e = stats[t.scheduled_date] ?? { total: 0, done: 0 };
+      e.total += 1;
+      if (t.status === 'done') e.done += 1;
+      stats[t.scheduled_date] = e;
+    }
+    return stats;
+  }, [monthTasks]);
 
-  const selectedTasks = sortTasksByImportance(monthTasks.filter((t) => t.scheduled_date === selectedDate));
-  const selectedGoals = monthGoals.filter((g) => g.target_date === selectedDate);
+  const goalStats = useMemo(() => {
+    const stats: Record<string, { total: number; done: number }> = {};
+    for (const g of monthGoals) {
+      if (!g.target_date) continue;
+      const e = stats[g.target_date] ?? { total: 0, done: 0 };
+      e.total += 1;
+      if (g.status === 'completed') e.done += 1;
+      stats[g.target_date] = e;
+    }
+    return stats;
+  }, [monthGoals]);
+
+  const selectedTasks = useMemo(
+    () => sortTasksByImportance(monthTasks.filter((t) => t.scheduled_date === selectedDate)),
+    [monthTasks, selectedDate],
+  );
+  const selectedGoals = useMemo(
+    () => monthGoals.filter((g) => g.target_date === selectedDate),
+    [monthGoals, selectedDate],
+  );
   const doneCount = selectedTasks.filter((t) => t.status === 'done').length;
   const totalCount = selectedTasks.length;
   const completionPct = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);

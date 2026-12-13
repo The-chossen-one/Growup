@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom';
 import { Timer } from 'lucide-react';
 import { formatClock } from '../../lib/focus';
-import { useRealtimeFocus } from './useRealtimeFocus';
+import { useFocusCountdown, useRealtimeFocus } from './useRealtimeFocus';
 
 export function ActiveFocusBar() {
-  const { activeSession, remainingSeconds } = useRealtimeFocus();
+  const { activeSession } = useRealtimeFocus();
+  const remainingSeconds = useFocusCountdown(activeSession);
 
   if (!activeSession) {
     return null;

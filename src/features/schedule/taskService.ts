@@ -160,23 +160,22 @@ export async function toggleTaskDone(task: TaskRecord): Promise<void> {
       : 'backlog';
   const completedAt = markingDone ? new Date().toISOString() : null;
 
-  const saveOffline = () => {
+  const patchLocal = (status: TaskRecord['status'], doneAt: string | null) => {
+    patchOfflineQueries<TaskRecord[]>(['tasks'], (old) =>
+      Array.isArray(old)
+        ? old.map((t) => (t.id === task.id ? { ...t, status, completed_at: doneAt } : t))
+        : old,
+    );
+  };
+
+  patchLocal(nextStatus, completedAt);
+
+  if (!isNavigatorOnline() || task.id.startsWith('offline-')) {
     enqueueOfflineAction(
       task.user_id,
       { type: 'toggle_task_done', payload: { task } },
       `${markingDone ? 'Hoàn thành' : 'Mở lại'}: ${task.title}`,
     );
-    patchOfflineQueries<TaskRecord[]>(['tasks'], (old) =>
-      Array.isArray(old)
-        ? old.map((t) =>
-            t.id === task.id ? { ...t, status: nextStatus, completed_at: completedAt } : t,
-          )
-        : old,
-    );
-  };
-
-  if (!isNavigatorOnline() || task.id.startsWith('offline-')) {
-    saveOffline();
     return;
   }
 
@@ -187,9 +186,14 @@ export async function toggleTaskDone(task: TaskRecord): Promise<void> {
 
   if (error) {
     if (isLikelyOfflineError(error)) {
-      saveOffline();
+      enqueueOfflineAction(
+        task.user_id,
+        { type: 'toggle_task_done', payload: { task } },
+        `${markingDone ? 'Hoàn thành' : 'Mở lại'}: ${task.title}`,
+      );
       return;
     }
+    patchLocal(task.status, task.completed_at);
     throw new Error('Không cập nhật được trạng thái nhiệm vụ.');
   }
 }
