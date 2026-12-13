@@ -7,6 +7,7 @@ import { DEFAULT_TIMEZONE, resolveTimeZone } from '../../lib/timezone';
 import type { UserSettings } from '../../lib/types';
 import { useAuth } from '../auth/AuthContext';
 import { AlarmSettingsPanel } from './AlarmSettingsPanel';
+import { DataBackupPanel } from './DataBackupPanel';
 
 const DEFAULT_FORM: Omit<UserSettings, 'user_id'> = {
   timezone: DEFAULT_TIMEZONE,
@@ -280,6 +281,7 @@ export function SettingsPage() {
         </div>
       </form>
       </section>
+      <DataBackupPanel />
     </div>
   );
 }

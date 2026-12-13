@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { DailyReviewPanel } from './DailyReviewPanel';
+import { DisciplineHeatmap } from './DisciplineHeatmap';
 import { MonthlyGrowthPanel } from './MonthlyGrowthPanel';
 
 export function ReviewPage() {
@@ -32,6 +33,7 @@ export function ReviewPage() {
         </button>
       </div>
 
+      <DisciplineHeatmap />
       {tab === 'daily' ? <DailyReviewPanel /> : <MonthlyGrowthPanel />}
     </div>
   );

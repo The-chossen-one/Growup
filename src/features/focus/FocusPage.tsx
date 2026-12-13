@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Square, Timer } from 'lucide-react';
+import { Check, Maximize2, Square, Timer } from 'lucide-react';
 import { formatClock } from '../../lib/focus';
 import { useTodayKey } from '../../lib/useTodayKey';
 import type { FocusMode } from '../../lib/types';
@@ -15,6 +15,7 @@ import {
   startFocusSession,
 } from './focusService';
 import { useFocusCountdown, useRealtimeFocus } from './useRealtimeFocus';
+import { ZenFocusOverlay } from './ZenFocusOverlay';
 
 const ABORT_REASONS = [
   'Bị gián đoạn bên ngoài',
@@ -31,6 +32,7 @@ export function FocusPage() {
   const remainingSeconds = useFocusCountdown(activeSession);
 
   const [markTaskDone, setMarkTaskDone] = useState(false);
+  const [zenOpen, setZenOpen] = useState(false);
   const [abortReason, setAbortReason] = useState(ABORT_REASONS[0]);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -76,7 +78,8 @@ export function FocusPage() {
     setErrorMsg(null);
     setBusy(true);
     try {
-      await startFocusSession(user.id, taskId, minutes, mode);
+      const selectedTask = (tasksQuery.data ?? []).find((t) => t.id === taskId);
+      await startFocusSession(user.id, taskId, minutes, mode, selectedTask?.title ?? 'Nhiệm vụ');
       await refreshAll();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không thể bắt đầu phiên tập trung.');
@@ -134,9 +137,19 @@ export function FocusPage() {
               <Timer className="h-3.5 w-3.5" aria-hidden="true" />
               Phiên đang đồng bộ thời gian thực
             </span>
-            <span className="num-tabular text-xs text-slate-500">
-              Kế hoạch: {activeSession.planned_minutes} phút
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="num-tabular text-xs text-slate-500">
+                Kế hoạch: {activeSession.planned_minutes} phút
+              </span>
+              <button
+                type="button"
+                onClick={() => setZenOpen(true)}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+              >
+                <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                <span>Zen Focus</span>
+              </button>
+            </div>
           </div>
 
           <h2 className="mt-2 text-lg font-semibold text-slate-900 dark:text-slate-100">
@@ -209,6 +222,18 @@ export function FocusPage() {
       )}
 
       <FocusHistoryTable sessions={historyQuery.data ?? []} />
+
+      {zenOpen && activeSession && (
+        <ZenFocusOverlay
+          session={activeSession}
+          busy={busy}
+          onComplete={() => {
+            setZenOpen(false);
+            void handleComplete();
+          }}
+          onClose={() => setZenOpen(false)}
+        />
+      )}
     </div>
   );
 }

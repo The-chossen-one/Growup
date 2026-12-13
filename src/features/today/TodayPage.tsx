@@ -18,7 +18,8 @@ import {
   listDayNotesInRange, listGoalsInRange, listTasksInRange, toggleDatedGoalDone, upsertDayNote,
   type DayNoteEntry,
 } from '../schedule/schedulePlannerService';
-import { listBacklogTasks, toggleTaskDone } from '../schedule/taskService';
+import { listBacklogTasks, carryOverTask, toggleTaskDone } from '../schedule/taskService';
+import { DailyRitualBanner } from './DailyRitualBanner';
 import { TodayHabitsGoalsWidget } from './TodayHabitsGoalsWidget';
 import { TodayHeroCard } from './TodayHeroCard';
 import { TodayQuickNotesWidget } from './TodayQuickNotesWidget';
@@ -158,7 +159,7 @@ export function TodayPage() {
     if (!user) return;
     setErrorMsg(null);
     try {
-      await startFocusSession(user.id, task.id, Math.min(60, Math.max(15, task.estimated_minutes)));
+      await startFocusSession(user.id, task.id, Math.min(60, Math.max(15, task.estimated_minutes)), 'pomodoro', task.title);
       await queryClient.invalidateQueries({ queryKey: ['focus'] });
       await queryClient.invalidateQueries({ queryKey: ['tasks'] });
       navigate('/focus');
@@ -171,6 +172,19 @@ export function TodayPage() {
     setSelectedDate(dateKey);
     const nextMonth = dateKey.slice(0, 7);
     if (nextMonth !== visibleMonth) setVisibleMonth(nextMonth);
+  };
+
+  const handleCarryOverYesterday = async (tasks: TaskRecord[]) => {
+    setErrorMsg(null);
+    try {
+      for (const task of tasks) {
+        await carryOverTask(task, todayKey);
+      }
+      await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      await queryClient.invalidateQueries({ queryKey: ['review'] });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không dời được nhiệm vụ hôm qua.');
+    }
   };
 
   return (
@@ -188,6 +202,13 @@ export function TodayPage() {
         bestCurrentStreak={bestCurrentStreak}
         nextPriorityTask={nextPriorityTask}
         onStartNextFocus={(task) => void handleFocus(task)}
+      />
+
+      <DailyRitualBanner
+        todayKey={todayKey}
+        monthTasks={monthTasks}
+        todayRemainingCount={selectedDate === todayKey ? totalCount - doneCount : 0}
+        onCarryOverYesterday={handleCarryOverYesterday}
       />
 
       {/* Direct Calendar Board on Main Dashboard */}

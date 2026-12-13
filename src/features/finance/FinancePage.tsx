@@ -12,6 +12,7 @@ import { supabase } from '../../lib/supabase';
 import { formatMonthKey } from '../../lib/timezone';
 import { useAuth } from '../auth/AuthContext';
 import { BudgetPanel } from './BudgetPanel';
+import { FinanceChartsPanel } from './FinanceChartsPanel';
 import { FinanceQuickAdd } from './FinanceQuickAdd';
 import { TransactionHistoryTable } from './TransactionHistoryTable';
 import {
@@ -407,6 +408,13 @@ export function FinancePage() {
           />
         </div>
       </div>
+
+      <FinanceChartsPanel
+        monthKey={monthKey}
+        transactions={transactions}
+        walletNameMap={walletNameMap}
+        catNameMap={catNameMap}
+      />
 
       <TransactionHistoryTable
         monthKey={monthKey}
