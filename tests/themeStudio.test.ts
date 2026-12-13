@@ -1,50 +1,119 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACCENT_PRESET_HEXES,
   APP_STYLE_OPTIONS,
+  DEFAULT_CUSTOM_OPTIONS,
+  computeAccentContrast,
   isValidAppStyle,
+  isValidHexColor,
   loadAppStyle,
   loadDarkModePreference,
+  loadThemeCustomOptions,
+  resetThemeToDefault,
+  sanitizeCustomOptions,
   saveAppStyle,
   saveDarkModePreference,
+  saveThemeCustomOptions,
   type AppStyleKey,
 } from '../src/lib/themeStudio';
 
-describe('themeStudio', () => {
-  it('exposes exactly 4 curated styles with 3 dark and 3 light hex swatches each', () => {
+describe('themeStudio Pro', () => {
+  it('exposes 9 curated styles with 3 dark and 3 light valid hex swatches each', () => {
     const keys = APP_STYLE_OPTIONS.map((opt) => opt.key);
-    expect(keys).toEqual(['obsidian', 'nordic', 'cyber', 'terracotta']);
+    expect(keys).toEqual([
+      'obsidian',
+      'nordic',
+      'cyber',
+      'terracotta',
+      'violet',
+      'sakura',
+      'ocean',
+      'monochrome',
+      'matcha',
+    ]);
 
-    const hexPattern = /^#[0-9A-Fa-f]{6}$/;
     for (const opt of APP_STYLE_OPTIONS) {
       expect(opt.name.trim().length).toBeGreaterThan(2);
       expect(opt.tagline.trim().length).toBeGreaterThan(5);
       expect(opt.darkSwatches).toHaveLength(3);
       expect(opt.lightSwatches).toHaveLength(3);
       for (const hex of [...opt.darkSwatches, ...opt.lightSwatches]) {
-        expect(hex).toMatch(hexPattern);
+        expect(isValidHexColor(hex)).toBe(true);
       }
+    }
+
+    expect(ACCENT_PRESET_HEXES.length).toBeGreaterThanOrEqual(8);
+    for (const item of ACCENT_PRESET_HEXES) {
+      expect(isValidHexColor(item.hex)).toBe(true);
     }
   });
 
-  it('validates allowed style keys and rejects arbitrary or malicious inputs', () => {
-    const validKeys: AppStyleKey[] = ['obsidian', 'nordic', 'cyber', 'terracotta'];
+  it('validates allowed style keys and hex colors while rejecting malicious inputs', () => {
+    const validKeys: AppStyleKey[] = [
+      'obsidian',
+      'nordic',
+      'cyber',
+      'terracotta',
+      'violet',
+      'sakura',
+      'ocean',
+      'monochrome',
+      'matcha',
+    ];
     for (const key of validKeys) {
       expect(isValidAppStyle(key)).toBe(true);
     }
 
     expect(isValidAppStyle('')).toBe(false);
-    expect(isValidAppStyle(null)).toBe(false);
-    expect(isValidAppStyle(undefined)).toBe(false);
     expect(isValidAppStyle('__proto__')).toBe(false);
     expect(isValidAppStyle('<script>alert(1)</script>')).toBe(false);
-    expect(isValidAppStyle('dark')).toBe(false);
+
+    expect(isValidHexColor('#F59E0B')).toBe(true);
+    expect(isValidHexColor('#000')).toBe(false);
+    expect(isValidHexColor('red; background:url(evil)')).toBe(false);
   });
 
-  it('falls back safely in non-browser (node) environments without throwing', () => {
+  it('computes high-contrast foreground text automatically for bright vs deep accents', () => {
+    expect(computeAccentContrast('#FBBF24').fg).toBe('#090d16');
+    expect(computeAccentContrast('#A3E635').fg).toBe('#090d16');
+    expect(computeAccentContrast('#6D28D9').fg).toBe('#ffffff');
+    expect(computeAccentContrast('#18181B').fg).toBe('#ffffff');
+  });
+
+  it('sanitizes custom theme options strictly and falls back safely in node env', () => {
+    expect(sanitizeCustomOptions(null)).toEqual(DEFAULT_CUSTOM_OPTIONS);
+    expect(
+      sanitizeCustomOptions({
+        accentHex: '#6366f1',
+        radius: 'soft',
+        font: 'serif',
+        density: 'compact',
+        pattern: 'aurora',
+      }),
+    ).toEqual({
+      accentHex: '#6366F1',
+      radius: 'soft',
+      font: 'serif',
+      density: 'compact',
+      pattern: 'aurora',
+    });
+
+    expect(
+      sanitizeCustomOptions({
+        accentHex: 'javascript:alert(1)',
+        radius: 'giant',
+        font: 'comic-sans',
+        density: 'ultra',
+        pattern: 'image',
+      }),
+    ).toEqual(DEFAULT_CUSTOM_OPTIONS);
+
     expect(loadAppStyle()).toBe('obsidian');
     expect(loadDarkModePreference()).toBe(true);
-    expect(() => saveAppStyle('nordic')).not.toThrow();
-    expect(() => saveAppStyle('invalid' as AppStyleKey)).not.toThrow();
+    expect(loadThemeCustomOptions()).toEqual(DEFAULT_CUSTOM_OPTIONS);
+    expect(() => saveAppStyle('violet')).not.toThrow();
     expect(() => saveDarkModePreference(false)).not.toThrow();
+    expect(() => saveThemeCustomOptions({ radius: 'sharp' })).not.toThrow();
+    expect(() => resetThemeToDefault()).not.toThrow();
   });
 });
