@@ -53,19 +53,34 @@ export async function createWallet(
   const client = requireClient();
   const cleanName = name.trim();
   if (!cleanName) throw new Error('Tên ví không được để trống.');
+  const safeBalance = Number.isFinite(initialBalance) ? Math.round(initialBalance) : 0;
+
+  const saveOffline = (): WalletRecord => {
+    const queued = enqueueOfflineAction(
+      userId,
+      { type: 'create_wallet', payload: { userId, name: cleanName, walletType, initialBalance: safeBalance } },
+      `Tạo ví mới: ${cleanName}`,
+    );
+    const nowIso = new Date().toISOString();
+    const local: WalletRecord = {
+      id: queued.id, user_id: userId, name: cleanName, wallet_type: walletType,
+      balance: safeBalance, is_archived: false, created_at: nowIso, updated_at: nowIso,
+    };
+    patchOfflineQueries<WalletRecord[]>(['finance', 'wallets'], (old) => [...old, local]);
+    return local;
+  };
+  if (!isNavigatorOnline()) return saveOffline();
 
   const { data, error } = await client
     .from('wallets')
-    .insert({
-      user_id: userId,
-      name: cleanName,
-      wallet_type: walletType,
-      balance: Number.isFinite(initialBalance) ? initialBalance : 0,
-    })
+    .insert({ user_id: userId, name: cleanName, wallet_type: walletType, balance: safeBalance })
     .select('*')
     .single();
 
-  if (error || !data) throw new Error('Không tạo được ví mới.');
+  if (error || !data) {
+    if (isLikelyOfflineError(error)) return saveOffline();
+    throw new Error('Không tạo được ví mới.');
+  }
   return { ...data, balance: Number(data.balance) } as WalletRecord;
 }
 
@@ -112,25 +127,42 @@ export async function listCategories(userId: string): Promise<ExpenseCategoryRec
 
 export async function seedDefaultCategories(userId: string): Promise<void> {
   const client = requireClient();
+  const nowIso = new Date().toISOString();
+  const saveOffline = () => {
+    const queued = enqueueOfflineAction(userId, { type: 'seed_categories', payload: { userId } }, 'Khởi tạo hạng mục mẫu');
+    const locals: ExpenseCategoryRecord[] = DEFAULT_CATEGORIES.map((c, idx) => ({
+      id: `${queued.id}-${idx}`, user_id: userId, name: c.name, kind: c.kind, color_token: c.color_token, created_at: nowIso,
+    }));
+    patchOfflineQueries<ExpenseCategoryRecord[]>(['finance', 'categories'], (old) => (old.length ? old : locals));
+  };
+  if (!isNavigatorOnline()) { saveOffline(); return; }
   const rows = DEFAULT_CATEGORIES.map((c) => ({ user_id: userId, ...c }));
   const { error } = await client
     .from('expense_categories')
     .upsert(rows, { onConflict: 'user_id,name,kind', ignoreDuplicates: true });
-  if (error) throw new Error('Không khởi tạo được danh mục mặc định.');
+  if (error) {
+    if (isLikelyOfflineError(error)) { saveOffline(); return; }
+    throw new Error('Không khởi tạo được danh mục mặc định.');
+  }
 }
 
-export async function createCategory(
-  userId: string,
-  name: string,
-  kind: TransactionKind,
-): Promise<void> {
+export async function createCategory(userId: string, name: string, kind: TransactionKind): Promise<void> {
   const client = requireClient();
   const cleanName = name.trim();
   if (!cleanName) throw new Error('Tên danh mục không được để trống.');
-  const { error } = await client
-    .from('expense_categories')
-    .insert({ user_id: userId, name: cleanName, kind });
-  if (error) throw new Error('Không tạo được danh mục mới (có thể bị trùng tên).');
+  const saveOffline = () => {
+    const queued = enqueueOfflineAction(userId, { type: 'create_category', payload: { userId, name: cleanName, kind } }, `Thêm hạng mục: ${cleanName}`);
+    const local: ExpenseCategoryRecord = {
+      id: queued.id, user_id: userId, name: cleanName, kind, color_token: 'amber', created_at: new Date().toISOString(),
+    };
+    patchOfflineQueries<ExpenseCategoryRecord[]>(['finance', 'categories'], (old) => [...old, local]);
+  };
+  if (!isNavigatorOnline()) { saveOffline(); return; }
+  const { error } = await client.from('expense_categories').insert({ user_id: userId, name: cleanName, kind });
+  if (error) {
+    if (isLikelyOfflineError(error)) { saveOffline(); return; }
+    throw new Error('Không tạo được danh mục mới (có thể bị trùng tên).');
+  }
 }
 
 export async function listTransactionsForMonth(
@@ -277,14 +309,26 @@ export async function upsertBudget(
   if (!categoryId || !Number.isFinite(limitAmount) || limitAmount <= 0) {
     throw new Error('Danh mục và hạn mức ngân sách phải hợp lệ.');
   }
+  const saveOffline = () => {
+    const queued = enqueueOfflineAction(
+      userId,
+      { type: 'upsert_budget', payload: { userId, categoryId, monthKey, limitAmount } },
+      `Đặt hạn mức tháng ${monthKey}`,
+    );
+    const nowIso = new Date().toISOString();
+    patchOfflineQueries<BudgetRecord[]>(['finance', 'budgets'], (old) => {
+      const idx = old.findIndex((b) => b.category_id === categoryId && b.month_key === monthKey);
+      if (idx >= 0) return old.map((b, i) => (i === idx ? { ...b, limit_amount: limitAmount } : b));
+      return [...old, { id: queued.id, user_id: userId, category_id: categoryId, month_key: monthKey, limit_amount: limitAmount, created_at: nowIso, updated_at: nowIso }];
+    });
+  };
+  if (!isNavigatorOnline() || categoryId.startsWith('offline-')) { saveOffline(); return; }
   const { error } = await client.from('budgets').upsert(
-    {
-      user_id: userId,
-      category_id: categoryId,
-      month_key: monthKey,
-      limit_amount: limitAmount,
-    },
+    { user_id: userId, category_id: categoryId, month_key: monthKey, limit_amount: limitAmount },
     { onConflict: 'user_id,category_id,month_key' },
   );
-  if (error) throw new Error('Không lưu được hạn mức ngân sách.');
+  if (error) {
+    if (isLikelyOfflineError(error)) { saveOffline(); return; }
+    throw new Error('Không lưu được hạn mức ngân sách.');
+  }
 }

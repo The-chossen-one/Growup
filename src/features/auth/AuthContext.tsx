@@ -8,12 +8,26 @@ import {
 import type { Session, User } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';
 import {
+  clearOfflineUserSnapshot,
   clearUserOfflineCache,
   hydrateQueryCache,
+  loadOfflineUserSnapshot,
+  saveOfflineUserSnapshot,
   subscribeQueryCachePersistence,
 } from '../../lib/offlineCache';
 import { clearOfflineQueue, isNavigatorOnline } from '../../lib/offlineSync';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+
+function buildOfflineStubUser(id: string, email: string): User {
+  return {
+    id,
+    email,
+    app_metadata: {},
+    user_metadata: {},
+    aud: 'authenticated',
+    created_at: '',
+  } as User;
+}
 
 export interface SignUpResult {
   error: string | null;
@@ -35,6 +49,11 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
+  const [offlineUser, setOfflineUser] = useState<User | null>(() => {
+    if (isNavigatorOnline()) return null;
+    const snap = loadOfflineUserSnapshot();
+    return snap ? buildOfflineStubUser(snap.id, snap.email) : null;
+  });
   const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
 
   useEffect(() => {
@@ -51,30 +70,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         const nextSession = data.session ?? null;
         if (nextSession?.user?.id) {
+          saveOfflineUserSnapshot({
+            id: nextSession.user.id,
+            email: nextSession.user.email ?? '',
+          });
           hydrateQueryCache(queryClient, nextSession.user.id);
+          setSession(nextSession);
+          setOfflineUser(null);
+        } else if (!isNavigatorOnline()) {
+          const snap = loadOfflineUserSnapshot();
+          if (snap) {
+            hydrateQueryCache(queryClient, snap.id);
+            setOfflineUser(buildOfflineStubUser(snap.id, snap.email));
+          }
+          setSession(null);
+        } else {
+          setSession(null);
+          setOfflineUser(null);
         }
-        setSession(nextSession);
         setLoading(false);
       })
       .catch(() => {
-        if (active) {
-          setSession(null);
-          setLoading(false);
+        if (!active) return;
+        if (!isNavigatorOnline()) {
+          const snap = loadOfflineUserSnapshot();
+          if (snap) {
+            hydrateQueryCache(queryClient, snap.id);
+            setOfflineUser(buildOfflineStubUser(snap.id, snap.email));
+          }
         }
+        setSession(null);
+        setLoading(false);
       });
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (!active) return;
       if (event === 'SIGNED_OUT') {
+        clearOfflineUserSnapshot();
         setSession(null);
+        setOfflineUser(null);
         setLoading(false);
         return;
       }
       if (nextSession?.user?.id) {
+        saveOfflineUserSnapshot({
+          id: nextSession.user.id,
+          email: nextSession.user.email ?? '',
+        });
         hydrateQueryCache(queryClient, nextSession.user.id);
         setSession(nextSession);
+        setOfflineUser(null);
       } else if (isNavigatorOnline()) {
         setSession(null);
+        setOfflineUser(null);
       }
       setLoading(false);
     });
@@ -85,12 +133,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [queryClient]);
 
+  const activeUser = session?.user ?? offlineUser;
+
   useEffect(() => {
-    const userId = session?.user?.id;
+    const userId = activeUser?.id;
     if (!userId) return;
     hydrateQueryCache(queryClient, userId);
     return subscribeQueryCachePersistence(queryClient, userId);
-  }, [queryClient, session?.user?.id]);
+  }, [queryClient, activeUser?.id]);
 
   const signIn = async (email: string, password: string): Promise<string | null> => {
     if (!supabase) {
@@ -156,10 +206,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async (): Promise<void> => {
-    const userId = session?.user?.id;
+    const userId = activeUser?.id;
     clearUserOfflineCache(userId);
     clearOfflineQueue(userId);
+    clearOfflineUserSnapshot();
     queryClient.clear();
+    setOfflineUser(null);
     if (!supabase) {
       return;
     }
@@ -179,7 +231,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     <AuthContext.Provider
       value={{
         session,
-        user: session?.user ?? null,
+        user: activeUser,
         loading,
         configured: isSupabaseConfigured,
         signIn,

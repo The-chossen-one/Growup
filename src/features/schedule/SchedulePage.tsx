@@ -167,7 +167,7 @@ export function SchedulePage() {
       });
       if (!plan.placed.length) return 'Không còn khung giờ trống đủ dài trong ngày đã chọn.';
 
-      await applySchedulePlacements(plan.placed);
+      await applySchedulePlacements(plan.placed, user.id);
       return `Đã tự động xếp ${plan.placed.length} nhiệm vụ vào khung giờ trống` +
         (plan.unplacedIds.length ? ` (${plan.unplacedIds.length} việc giữ lại trong Backlog).` : '.');
     }, 'Lỗi khi tự động xếp lịch.');
@@ -203,9 +203,9 @@ export function SchedulePage() {
       return text.trim() ? `Đã gắn lưu ý nhanh cho ${n} ngày.` : `Đã xóa lưu ý cho ${n} ngày.`;
     }, 'Không gắn lưu ý hàng loạt được.') : Promise.resolve(false);
   const handleBulkEditWeek = (params: BulkEditWeekParams) =>
-    runBusy(async () => `Đã sửa hàng loạt ${await bulkEditWeekItems(params)} mục.`, 'Không sửa hàng loạt được.');
+    runBusy(async () => `Đã sửa hàng loạt ${await bulkEditWeekItems(params, user?.id)} mục.`, 'Không sửa hàng loạt được.');
   const handleBulkDeleteWeek = (taskIds: string[], goalIds: string[]) =>
-    runBusy(async () => `Đã xóa hàng loạt ${await bulkDeleteWeekItems(taskIds, goalIds)} mục.`, 'Không xóa hàng loạt được.');
+    runBusy(async () => `Đã xóa hàng loạt ${await bulkDeleteWeekItems(taskIds, goalIds, user?.id)} mục.`, 'Không xóa hàng loạt được.');
 
   return (
     <div className="space-y-5">

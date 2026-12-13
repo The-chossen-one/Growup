@@ -1,6 +1,6 @@
 import { supabase } from '../../lib/supabase';
 import { getMonthDateRange } from '../../lib/calendar';
-import { patchOfflineQueries } from '../../lib/offlineCache';
+import { loadLocalSettings, patchOfflineQueries } from '../../lib/offlineCache';
 import {
   enqueueOfflineAction,
   isLikelyOfflineError,
@@ -8,7 +8,7 @@ import {
 } from '../../lib/offlineSync';
 import { buildIsoWithOffset, parseTimeToMinutes } from '../../lib/schedule';
 import { DEFAULT_TIMEZONE } from '../../lib/timezone';
-import type { ScheduledPlacement, TaskCategory, TaskRecord } from '../../lib/types';
+import type { ScheduledPlacement, TaskCategory, TaskRecord, UserSettings } from '../../lib/types';
 
 function requireClient() {
   if (!supabase) {
@@ -194,9 +194,81 @@ export async function toggleTaskDone(task: TaskRecord): Promise<void> {
   }
 }
 
-export async function applySchedulePlacements(placements: ScheduledPlacement[]): Promise<void> {
+export async function markTaskMissed(task: TaskRecord): Promise<void> {
+  if (task.status === 'done' || task.status === 'missed') return;
+  const nextMissedCount = task.missed_count + 1;
+  const applyLocal = () => {
+    patchOfflineQueries<TaskRecord[]>(['tasks'], (old) =>
+      Array.isArray(old)
+        ? old.map((t) =>
+            t.id === task.id ? { ...t, status: 'missed', missed_count: nextMissedCount } : t,
+          )
+        : old,
+    );
+  };
+  applyLocal();
+  const queueOffline = () => {
+    if (!task.id.startsWith('offline-')) {
+      enqueueOfflineAction(
+        task.user_id,
+        { type: 'mark_task_missed', payload: { task } },
+        `Quá giờ chưa hoàn thành: ${task.title}`,
+      );
+    }
+  };
+  if (!isNavigatorOnline() || task.id.startsWith('offline-')) {
+    queueOffline();
+    return;
+  }
+  const client = requireClient();
+  const { error } = await client
+    .from('tasks')
+    .update({ status: 'missed', missed_count: nextMissedCount })
+    .eq('id', task.id)
+    .neq('status', 'done');
+  if (error && isLikelyOfflineError(error)) {
+    queueOffline();
+  }
+}
+
+export async function applySchedulePlacements(
+  placements: ScheduledPlacement[],
+  userId?: string,
+): Promise<void> {
+  if (!placements.length) return;
+  const byId = new Map(placements.map((p) => [p.taskId, p]));
+  const applyLocal = () => {
+    patchOfflineQueries<TaskRecord[]>(['tasks'], (old) =>
+      Array.isArray(old)
+        ? old.map((t) => {
+            const p = byId.get(t.id);
+            return p
+              ? {
+                  ...t,
+                  scheduled_date: p.scheduledDate,
+                  scheduled_start: p.scheduledStart,
+                  scheduled_end: p.scheduledEnd,
+                  status: 'scheduled',
+                }
+              : t;
+          })
+        : old,
+    );
+  };
+  if (!isNavigatorOnline()) {
+    applyLocal();
+    if (userId) {
+      enqueueOfflineAction(
+        userId,
+        { type: 'apply_placements', payload: { placements } },
+        `Tự động xếp ${placements.length} khung giờ`,
+      );
+    }
+    return;
+  }
   const client = requireClient();
   for (const item of placements) {
+    if (item.taskId.startsWith('offline-')) continue;
     const { error } = await client
       .from('tasks')
       .update({
@@ -206,8 +278,16 @@ export async function applySchedulePlacements(placements: ScheduledPlacement[]):
         status: 'scheduled',
       })
       .eq('id', item.taskId);
-
     if (error) {
+      if (isLikelyOfflineError(error) && userId) {
+        applyLocal();
+        enqueueOfflineAction(
+          userId,
+          { type: 'apply_placements', payload: { placements } },
+          `Tự động xếp ${placements.length} khung giờ`,
+        );
+        return;
+      }
       throw new Error('Lỗi khi lưu khung giờ tự động.');
     }
   }
@@ -245,6 +325,15 @@ export async function deleteTask(taskId: string, userId?: string): Promise<void>
 }
 
 export async function fetchUserScheduleConfig(userId: string): Promise<{ timezone: string; workStartTime: string; workEndTime: string; defaultFocusMinutes: number }> {
+  const cached = loadLocalSettings<UserSettings>(userId);
+  if (!isNavigatorOnline()) {
+    return {
+      timezone: cached?.timezone ?? DEFAULT_TIMEZONE,
+      workStartTime: String(cached?.work_start_time ?? '08:00').slice(0, 5),
+      workEndTime: String(cached?.work_end_time ?? '22:00').slice(0, 5),
+      defaultFocusMinutes: Number(cached?.default_focus_minutes ?? 25),
+    };
+  }
   const client = requireClient();
   const { data } = await client
     .from('user_settings')
@@ -252,10 +341,10 @@ export async function fetchUserScheduleConfig(userId: string): Promise<{ timezon
     .eq('user_id', userId)
     .maybeSingle();
   return {
-    timezone: data?.timezone ?? DEFAULT_TIMEZONE,
-    workStartTime: String(data?.work_start_time ?? '08:00').slice(0, 5),
-    workEndTime: String(data?.work_end_time ?? '22:00').slice(0, 5),
-    defaultFocusMinutes: Number(data?.default_focus_minutes ?? 25),
+    timezone: data?.timezone ?? cached?.timezone ?? DEFAULT_TIMEZONE,
+    workStartTime: String(data?.work_start_time ?? cached?.work_start_time ?? '08:00').slice(0, 5),
+    workEndTime: String(data?.work_end_time ?? cached?.work_end_time ?? '22:00').slice(0, 5),
+    defaultFocusMinutes: Number(data?.default_focus_minutes ?? cached?.default_focus_minutes ?? 25),
   };
 }
 

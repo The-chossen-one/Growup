@@ -23,9 +23,16 @@ export function TaskRowItem({
   onDelete,
 }: TaskRowItemProps) {
   const isDone = task.status === 'done';
+  const isMissed = task.status === 'missed';
 
   return (
-    <li className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-950/60">
+    <li
+      className={`flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between ${
+        isMissed
+          ? 'border-rose-400/70 bg-rose-50/70 dark:border-rose-500/40 dark:bg-rose-950/30'
+          : 'border-slate-200 bg-slate-50/60 dark:border-slate-800 dark:bg-slate-950/60'
+      }`}
+    >
       <div className="flex min-w-0 items-start gap-2.5">
         <button
           type="button"
@@ -36,13 +43,18 @@ export function TaskRowItem({
           {isDone ? <CheckSquare className="h-4 w-4 text-emerald-600" /> : <Square className="h-4 w-4" />}
         </button>
         <div className="min-w-0">
-          <p className={`text-sm font-medium ${isDone ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-slate-100'}`}>
+          <p className={`text-sm font-medium ${isDone ? 'text-slate-400 line-through' : isMissed ? 'text-rose-800 dark:text-rose-200' : 'text-slate-900 dark:text-slate-100'}`}>
             {task.title}
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
             <span className="rounded bg-slate-200/70 px-1.5 py-0.5 font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">
               P{task.priority}
             </span>
+            {isMissed && (
+              <span className="rounded bg-rose-500/15 px-1.5 py-0.5 font-semibold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                Không hoàn thành (Quá giờ)
+              </span>
+            )}
             <span>{CATEGORY_LABELS[task.category]}</span>
             {task.scheduled_start && task.scheduled_end && (
               <span className="num-tabular font-medium text-slate-700 dark:text-slate-300">
@@ -52,8 +64,8 @@ export function TaskRowItem({
             <span className="num-tabular">
               Tập trung: {task.actual_focus_minutes}/{task.estimated_minutes} phút
             </span>
-            {task.missed_count > 0 && (
-              <span className="text-amber-700 dark:text-amber-400">Dời {task.missed_count} lần</span>
+            {task.missed_count > 0 && !isMissed && (
+              <span className="text-amber-700 dark:text-amber-400">Trễ/Dời {task.missed_count} lần</span>
             )}
           </div>
         </div>

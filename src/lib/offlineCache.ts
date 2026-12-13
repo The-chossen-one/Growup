@@ -21,14 +21,82 @@ interface PersistedCachePayload {
 }
 
 const CACHE_KEY_PREFIX = 'kychu-query-cache:v1:';
+const OFFLINE_USER_KEY = 'kychu-offline-user:v1';
+const LOCAL_SETTINGS_PREFIX = 'kychu-settings:v1:';
 const MAX_CACHE_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_ENTRIES = 160;
 const MAX_SERIALIZED_CHARS = 2_000_000;
+
+export interface OfflineUserSnapshot {
+  id: string;
+  email: string;
+}
 
 let activeQueryClient: QueryClient | null = null;
 
 export function setOfflineQueryClient(client: QueryClient): void {
   activeQueryClient = client;
+}
+
+export function getOfflineQueryClient(): QueryClient | null {
+  return activeQueryClient;
+}
+
+export function saveOfflineUserSnapshot(user: OfflineUserSnapshot, storageOverride?: StorageLike): void {
+  const storage = getBrowserStorage(storageOverride);
+  if (!storage || !user.id) return;
+  try {
+    storage.setItem(OFFLINE_USER_KEY, JSON.stringify({ id: user.id, email: user.email }));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadOfflineUserSnapshot(storageOverride?: StorageLike): OfflineUserSnapshot | null {
+  const storage = getBrowserStorage(storageOverride);
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(OFFLINE_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<OfflineUserSnapshot>;
+    if (typeof parsed.id === 'string' && parsed.id.length > 0) {
+      return { id: parsed.id, email: typeof parsed.email === 'string' ? parsed.email : '' };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearOfflineUserSnapshot(storageOverride?: StorageLike): void {
+  const storage = getBrowserStorage(storageOverride);
+  if (!storage) return;
+  try {
+    storage.removeItem(OFFLINE_USER_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function saveLocalSettings<T>(userId: string, value: T, storageOverride?: StorageLike): void {
+  const storage = getBrowserStorage(storageOverride);
+  if (!storage || !userId) return;
+  try {
+    storage.setItem(`${LOCAL_SETTINGS_PREFIX}${userId}`, JSON.stringify(value));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadLocalSettings<T>(userId: string, storageOverride?: StorageLike): T | null {
+  const storage = getBrowserStorage(storageOverride);
+  if (!storage || !userId) return null;
+  try {
+    const raw = storage.getItem(`${LOCAL_SETTINGS_PREFIX}${userId}`);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function patchOfflineQueries<T>(

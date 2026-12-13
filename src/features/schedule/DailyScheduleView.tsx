@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  Check, CheckSquare, ChevronLeft, ChevronRight, Flag, Pencil, Plus,
+  BellRing, Check, CheckSquare, ChevronLeft, ChevronRight, Flag, Pencil, Plus,
   Sparkles, Square, StickyNote, Target, Trash2,
 } from 'lucide-react';
 import {
@@ -8,6 +8,7 @@ import {
   type GoalTier, type TaskImportanceTier,
 } from '../../lib/calendar';
 import type { GoalRecord } from '../../lib/domainTypes';
+import { buildIcsForDayTasks, downloadIcsFile } from '../../lib/scheduleAlarm';
 import type { TaskCategory, TaskRecord } from '../../lib/types';
 import type { DayNoteEntry } from './schedulePlannerService';
 import { CATEGORY_LABELS } from './TaskQuickAddForm';
@@ -117,6 +118,16 @@ export function DailyScheduleView({
           </button>
           <button type="button" onClick={onJumpToday} className="rounded-lg bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-500/25 dark:text-amber-300">
             {selectedDate === todayKey ? 'Hôm nay' : 'Về Hôm nay'}
+          </button>
+          <button
+            type="button"
+            disabled={!dayTasks.some((t) => Boolean(t.scheduled_start))}
+            onClick={() => downloadIcsFile(`kychu-${selectedDate}.ics`, buildIcsForDayTasks(dayTasks, selectedDate))}
+            title="Xuất lịch có khung giờ ra tệp .ics để liên kết Đồng hồ / Lịch điện thoại & laptop"
+            className="inline-flex items-center gap-1 rounded-lg border border-stone-300 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-stone-100 disabled:opacity-40 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <BellRing className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300" aria-hidden="true" />
+            <span>Đồng bộ Lịch (.ics)</span>
           </button>
         </div>
 

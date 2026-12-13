@@ -1,5 +1,6 @@
 import { encodeGoalTier } from './calendar';
 import { computeHabitStreak } from './habits';
+import { executeExtraOfflineAction } from './offlineExecutorExtra';
 import type { OfflineQueueItem } from './offlineSync';
 import { buildIsoWithOffset, parseTimeToMinutes } from './schedule';
 import { supabase } from './supabase';
@@ -14,6 +15,10 @@ function requireOnlineClient() {
 export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<void> {
   const client = requireOnlineClient();
   const { action } = item;
+
+  if (await executeExtraOfflineAction(client, action)) {
+    return;
+  }
 
   switch (action.type) {
     case 'create_task': {

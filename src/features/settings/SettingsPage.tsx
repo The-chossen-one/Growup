@@ -1,9 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Save } from 'lucide-react';
+import { loadLocalSettings, saveLocalSettings } from '../../lib/offlineCache';
+import { enqueueOfflineAction, isLikelyOfflineError, isNavigatorOnline } from '../../lib/offlineSync';
 import { supabase } from '../../lib/supabase';
 import { DEFAULT_TIMEZONE, resolveTimeZone } from '../../lib/timezone';
 import type { UserSettings } from '../../lib/types';
 import { useAuth } from '../auth/AuthContext';
+import { AlarmSettingsPanel } from './AlarmSettingsPanel';
 
 const DEFAULT_FORM: Omit<UserSettings, 'user_id'> = {
   timezone: DEFAULT_TIMEZONE,
@@ -24,7 +27,25 @@ export function SettingsPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!supabase || !user) {
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+
+    const cached = loadLocalSettings<UserSettings>(user.id);
+    if (cached) {
+      setForm({
+        timezone: cached.timezone ?? DEFAULT_TIMEZONE,
+        currency: cached.currency ?? 'VND',
+        work_start_time: String(cached.work_start_time ?? '08:00').slice(0, 5),
+        work_end_time: String(cached.work_end_time ?? '22:00').slice(0, 5),
+        default_focus_minutes: Number(cached.default_focus_minutes ?? 25),
+        default_ai_model: cached.default_ai_model ?? 'gemini-3.1-pro',
+        daily_discipline_target_pct: Number(cached.daily_discipline_target_pct ?? 70),
+      });
+    }
+
+    if (!supabase || !isNavigatorOnline()) {
       setLoading(false);
       return;
     }
@@ -40,9 +61,11 @@ export function SettingsPage() {
       .then(({ data, error }) => {
         if (!active) return;
         if (error) {
-          setErrorMsg('Không tải được cài đặt. Kiểm tra bảng user_settings trên Supabase.');
+          if (!cached) {
+            setErrorMsg('Không tải được cài đặt. Kiểm tra bảng user_settings trên Supabase.');
+          }
         } else if (data) {
-          setForm({
+          const nextForm = {
             timezone: data.timezone ?? DEFAULT_TIMEZONE,
             currency: data.currency ?? 'VND',
             work_start_time: String(data.work_start_time ?? '08:00').slice(0, 5),
@@ -50,7 +73,9 @@ export function SettingsPage() {
             default_focus_minutes: Number(data.default_focus_minutes ?? 25),
             default_ai_model: data.default_ai_model ?? 'gemini-3.1-pro',
             daily_discipline_target_pct: Number(data.daily_discipline_target_pct ?? 70),
-          });
+          };
+          setForm(nextForm);
+          saveLocalSettings(user.id, { user_id: user.id, ...nextForm });
         }
         setLoading(false);
       });
@@ -62,7 +87,7 @@ export function SettingsPage() {
 
   const handleSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!supabase || !user) return;
+    if (!user) return;
 
     setStatusMsg(null);
     setErrorMsg(null);
@@ -88,12 +113,25 @@ export function SettingsPage() {
         ),
       };
 
+      saveLocalSettings(user.id, payload);
+
+      if (!supabase || !isNavigatorOnline()) {
+        enqueueOfflineAction(user.id, { type: 'save_settings', payload }, 'Lưu cài đặt hệ thống');
+        setStatusMsg('Đã lưu cài đặt cục bộ (tự đồng bộ khi có mạng).');
+        return;
+      }
+
       const { error } = await supabase
         .from('user_settings')
         .upsert(payload, { onConflict: 'user_id' });
 
       if (error) {
-        setErrorMsg('Không lưu được cài đặt. Kiểm tra kết nối và quyền RLS.');
+        if (isLikelyOfflineError(error)) {
+          enqueueOfflineAction(user.id, { type: 'save_settings', payload }, 'Lưu cài đặt hệ thống');
+          setStatusMsg('Đã lưu cài đặt cục bộ (tự đồng bộ khi có mạng).');
+        } else {
+          setErrorMsg('Không lưu được cài đặt. Kiểm tra kết nối và quyền RLS.');
+        }
       } else {
         setStatusMsg('Đã lưu cài đặt cá nhân thành công.');
       }
@@ -111,7 +149,9 @@ export function SettingsPage() {
   }
 
   return (
-    <section className="glass-panel animate-fade-up max-w-2xl rounded-2xl p-6">
+    <div className="space-y-5">
+      <AlarmSettingsPanel />
+      <section className="glass-panel animate-fade-up max-w-2xl rounded-2xl p-6">
       <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
         Cài đặt Hệ thống Ký chủ
       </h2>
@@ -239,6 +279,7 @@ export function SettingsPage() {
           </button>
         </div>
       </form>
-    </section>
+      </section>
+    </div>
   );
 }

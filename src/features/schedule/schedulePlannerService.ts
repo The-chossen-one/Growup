@@ -182,6 +182,7 @@ export async function bulkCreateTasksForDates(userId: string, dateKeys: string[]
   if (!cleanTitle) throw new Error('Tên nhiệm vụ không được để trống.');
   if (!dateKeys.length) throw new Error('Vui lòng chọn ít nhất 1 ngày.');
   const estimated = Math.max(5, Math.min(360, Math.round(payload.estimatedMinutes || 30)));
+  const nowIso = new Date().toISOString();
   const rows = dateKeys.map((dateKey) => {
     let scheduledStart: string | null = null;
     let scheduledEnd: string | null = null;
@@ -193,11 +194,27 @@ export async function bulkCreateTasksForDates(userId: string, dateKeys: string[]
     }
     return {
       user_id: userId, title: cleanTitle, description: '', category: payload.category, priority: payload.priority,
-      estimated_minutes: estimated, scheduled_date: dateKey, scheduled_start: scheduledStart, scheduled_end: scheduledEnd, status: 'scheduled',
+      estimated_minutes: estimated, scheduled_date: dateKey, scheduled_start: scheduledStart, scheduled_end: scheduledEnd, status: 'scheduled' as const,
     };
   });
+  const saveOffline = () => {
+    const queued = enqueueOfflineAction(
+      userId,
+      { type: 'bulk_create_tasks', payload: { userId, dateKeys, payload } },
+      `Xếp chung nhiệm vụ (${dateKeys.length} ngày): ${cleanTitle}`,
+    );
+    const localRows: TaskRecord[] = rows.map((r, idx) => ({
+      ...r, id: `${queued.id}-${idx}`, goal_id: null, source_note_id: null,
+      actual_focus_minutes: 0, missed_count: 0, ai_generated: false, completed_at: null, created_at: nowIso, updated_at: nowIso,
+    }));
+    patchOfflineQueries<TaskRecord[]>(['tasks', 'range'], (old) => [...old, ...localRows]);
+  };
+  if (!isNavigatorOnline()) { saveOffline(); return rows.length; }
   const { error } = await client.from('tasks').insert(rows);
-  if (error) throw new Error('Không xếp đồng loạt được nhiệm vụ.');
+  if (error) {
+    if (isLikelyOfflineError(error)) { saveOffline(); return rows.length; }
+    throw new Error('Không xếp đồng loạt được nhiệm vụ.');
+  }
   return rows.length;
 }
 
@@ -206,11 +223,26 @@ export async function bulkCreateGoalsForDates(userId: string, dateKeys: string[]
   const cleanTitle = title.trim();
   if (!cleanTitle) throw new Error('Tên mục tiêu không được để trống.');
   if (!dateKeys.length) throw new Error('Vui lòng chọn ít nhất 1 ngày.');
+  const encoded = encodeGoalTier(tier, description);
+  const nowIso = new Date().toISOString();
   const rows = dateKeys.map((dateKey) => ({
-    user_id: userId, title: cleanTitle, description: encodeGoalTier(tier, description), target_date: dateKey, status: 'active',
+    user_id: userId, title: cleanTitle, description: encoded, target_date: dateKey, status: 'active' as const,
   }));
+  const saveOffline = () => {
+    const queued = enqueueOfflineAction(
+      userId,
+      { type: 'bulk_create_goals', payload: { userId, dateKeys, title: cleanTitle, tier, description } },
+      `Xếp chung mục tiêu (${dateKeys.length} ngày): ${cleanTitle}`,
+    );
+    const localRows: GoalRecord[] = rows.map((r, idx) => ({ ...r, id: `${queued.id}-${idx}`, created_at: nowIso, updated_at: nowIso }));
+    patchOfflineQueries<GoalRecord[]>(['goals'], (old) => (Array.isArray(old) ? [...old, ...localRows] : old));
+  };
+  if (!isNavigatorOnline()) { saveOffline(); return rows.length; }
   const { error } = await client.from('goals').insert(rows);
-  if (error) throw new Error('Không tạo đồng loạt được mục tiêu.');
+  if (error) {
+    if (isLikelyOfflineError(error)) { saveOffline(); return rows.length; }
+    throw new Error('Không tạo đồng loạt được mục tiêu.');
+  }
   return rows.length;
 }
 
@@ -226,26 +258,83 @@ export interface BulkEditWeekParams {
   taskIds: string[]; goalIds: string[]; status?: 'done' | 'active'; priority?: 1 | 2 | 3 | 4; targetDate?: string; titleOverride?: string;
 }
 
-export async function bulkDeleteWeekItems(taskIds: string[], goalIds: string[]): Promise<number> {
+export async function bulkDeleteWeekItems(taskIds: string[], goalIds: string[], userId?: string): Promise<number> {
   const client = requireClient();
   if (!taskIds.length && !goalIds.length) throw new Error('Vui lòng tích chọn ít nhất 1 mục để xóa.');
-  if (taskIds.length) {
-    const { error } = await client.from('tasks').delete().in('id', taskIds);
-    if (error) throw new Error('Không xóa hàng loạt được nhiệm vụ.');
+  const taskSet = new Set(taskIds);
+  const goalSet = new Set(goalIds);
+  const saveOffline = () => {
+    if (userId) enqueueOfflineAction(userId, { type: 'bulk_delete_week', payload: { taskIds, goalIds } }, `Xóa hàng loạt ${taskIds.length + goalIds.length} mục`);
+    if (taskIds.length) patchOfflineQueries<TaskRecord[]>(['tasks'], (old) => (Array.isArray(old) ? old.filter((t) => !taskSet.has(t.id)) : old));
+    if (goalIds.length) patchOfflineQueries<GoalRecord[]>(['goals'], (old) => (Array.isArray(old) ? old.filter((g) => !goalSet.has(g.id)) : old));
+  };
+  if (!isNavigatorOnline()) { saveOffline(); return taskIds.length + goalIds.length; }
+  const realTasks = taskIds.filter((id) => !id.startsWith('offline-'));
+  const realGoals = goalIds.filter((id) => !id.startsWith('offline-'));
+  if (realTasks.length) {
+    const { error } = await client.from('tasks').delete().in('id', realTasks);
+    if (error) {
+      if (isLikelyOfflineError(error) && userId) { saveOffline(); return taskIds.length + goalIds.length; }
+      throw new Error('Không xóa hàng loạt được nhiệm vụ.');
+    }
   }
-  if (goalIds.length) {
-    const { error } = await client.from('goals').delete().in('id', goalIds);
-    if (error) throw new Error('Không xóa hàng loạt được mục tiêu.');
+  if (realGoals.length) {
+    const { error } = await client.from('goals').delete().in('id', realGoals);
+    if (error) {
+      if (isLikelyOfflineError(error) && userId) { saveOffline(); return taskIds.length + goalIds.length; }
+      throw new Error('Không xóa hàng loạt được mục tiêu.');
+    }
   }
   return taskIds.length + goalIds.length;
 }
 
-export async function bulkEditWeekItems(params: BulkEditWeekParams): Promise<number> {
+export async function bulkEditWeekItems(params: BulkEditWeekParams, userId?: string): Promise<number> {
   const client = requireClient();
   const { taskIds, goalIds, status, priority, targetDate, titleOverride } = params;
   if (!taskIds.length && !goalIds.length) throw new Error('Vui lòng tích chọn ít nhất 1 mục để sửa.');
   const cleanTitle = titleOverride?.trim();
-  if (taskIds.length) {
+  const taskSet = new Set(taskIds);
+  const goalSet = new Set(goalIds);
+  const saveOffline = () => {
+    if (userId) enqueueOfflineAction(userId, { type: 'bulk_edit_week', payload: params }, `Sửa hàng loạt ${taskIds.length + goalIds.length} mục`);
+    if (taskIds.length) {
+      patchOfflineQueries<TaskRecord[]>(['tasks'], (old) =>
+        Array.isArray(old)
+          ? old.map((t) =>
+              taskSet.has(t.id)
+                ? {
+                    ...t,
+                    status: status === 'done' ? 'done' : status === 'active' ? 'scheduled' : t.status,
+                    priority: priority ?? t.priority,
+                    scheduled_date: targetDate ?? t.scheduled_date,
+                    title: cleanTitle || t.title,
+                  }
+                : t,
+            )
+          : old,
+      );
+    }
+    if (goalIds.length) {
+      patchOfflineQueries<GoalRecord[]>(['goals'], (old) =>
+        Array.isArray(old)
+          ? old.map((g) =>
+              goalSet.has(g.id)
+                ? {
+                    ...g,
+                    status: status === 'done' ? 'completed' : status === 'active' ? 'active' : g.status,
+                    target_date: targetDate ?? g.target_date,
+                    title: cleanTitle || g.title,
+                  }
+                : g,
+            )
+          : old,
+      );
+    }
+  };
+  if (!isNavigatorOnline()) { saveOffline(); return taskIds.length + goalIds.length; }
+  const realTasks = taskIds.filter((id) => !id.startsWith('offline-'));
+  const realGoals = goalIds.filter((id) => !id.startsWith('offline-'));
+  if (realTasks.length) {
     const taskPatch: Record<string, unknown> = {};
     if (status === 'done') { taskPatch.status = 'done'; taskPatch.completed_at = new Date().toISOString(); }
     else if (status === 'active') { taskPatch.status = 'scheduled'; taskPatch.completed_at = null; }
@@ -253,19 +342,25 @@ export async function bulkEditWeekItems(params: BulkEditWeekParams): Promise<num
     if (targetDate) { taskPatch.scheduled_date = targetDate; taskPatch.scheduled_start = null; taskPatch.scheduled_end = null; }
     if (cleanTitle) taskPatch.title = cleanTitle;
     if (Object.keys(taskPatch).length) {
-      const { error } = await client.from('tasks').update(taskPatch).in('id', taskIds);
-      if (error) throw new Error('Không sửa hàng loạt được nhiệm vụ.');
+      const { error } = await client.from('tasks').update(taskPatch).in('id', realTasks);
+      if (error) {
+        if (isLikelyOfflineError(error) && userId) { saveOffline(); return taskIds.length + goalIds.length; }
+        throw new Error('Không sửa hàng loạt được nhiệm vụ.');
+      }
     }
   }
-  if (goalIds.length) {
+  if (realGoals.length) {
     const goalPatch: Record<string, unknown> = {};
     if (status === 'done') goalPatch.status = 'completed';
     else if (status === 'active') goalPatch.status = 'active';
     if (targetDate) goalPatch.target_date = targetDate;
     if (cleanTitle) goalPatch.title = cleanTitle;
     if (Object.keys(goalPatch).length) {
-      const { error } = await client.from('goals').update(goalPatch).in('id', goalIds);
-      if (error) throw new Error('Không sửa hàng loạt được mục tiêu.');
+      const { error } = await client.from('goals').update(goalPatch).in('id', realGoals);
+      if (error) {
+        if (isLikelyOfflineError(error) && userId) { saveOffline(); return taskIds.length + goalIds.length; }
+        throw new Error('Không sửa hàng loạt được mục tiêu.');
+      }
     }
   }
   return taskIds.length + goalIds.length;

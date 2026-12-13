@@ -1,7 +1,7 @@
 import type { GoalTier } from './calendar';
-import type { GoalRecord, HabitRecord, NoteType, TransactionKind } from './domainTypes';
+import type { GoalRecord, HabitRecord, NoteType, TransactionKind, WalletType } from './domainTypes';
 import type { StorageLike } from './offlineCache';
-import type { FocusMode, FocusSessionRecord, TaskCategory, TaskRecord } from './types';
+import type { FocusMode, FocusSessionRecord, ScheduledPlacement, TaskCategory, TaskRecord, UserSettings } from './types';
 
 export interface OfflineCreateTaskPayload {
   userId: string;
@@ -21,24 +21,52 @@ export interface OfflineFocusSavePayload {
   startedAt: string; endedAt: string; status: 'completed' | 'aborted'; abortReason?: string; markTaskDone?: boolean;
 }
 
+export interface OfflineBulkTaskPayload {
+  userId: string; dateKeys: string[];
+  payload: { title: string; category: TaskCategory; priority: 1 | 2 | 3 | 4; estimatedMinutes: number; startTimeHm?: string };
+}
+
+export interface OfflineBulkEditPayload {
+  taskIds: string[]; goalIds: string[]; status?: 'done' | 'active';
+  priority?: 1 | 2 | 3 | 4; targetDate?: string; titleOverride?: string;
+}
+
+export interface OfflineDailyReviewPayload {
+  userId: string; reviewDate: string; tasksPlanned: number; tasksCompleted: number; tasksMissed: number;
+  focusMinutesTotal: number; habitsCompleted: number; habitsTotal: number; dayExpenseTotal: number;
+  disciplinePct: number; streakPreserved: boolean; reflectionNote: string;
+}
+
 export type OfflineAction =
   | { type: 'create_task'; payload: OfflineCreateTaskPayload }
   | { type: 'toggle_task_done'; payload: { task: TaskRecord } }
+  | { type: 'mark_task_missed'; payload: { task: TaskRecord } }
   | { type: 'carry_over_task'; payload: { task: TaskRecord; nextDateKey: string } }
   | { type: 'delete_task'; payload: { taskId: string } }
+  | { type: 'apply_placements'; payload: { placements: ScheduledPlacement[] } }
   | { type: 'create_dated_goal'; payload: { userId: string; title: string; tier: GoalTier; targetDate: string; description: string } }
   | { type: 'toggle_dated_goal'; payload: { goal: GoalRecord } }
   | { type: 'update_goal_title'; payload: { goalId: string; title: string } }
   | { type: 'delete_goal'; payload: { goalId: string } }
   | { type: 'upsert_day_note'; payload: { userId: string; dateKey: string; rawText: string; existingId?: string } }
+  | { type: 'bulk_create_tasks'; payload: OfflineBulkTaskPayload }
+  | { type: 'bulk_create_goals'; payload: { userId: string; dateKeys: string[]; title: string; tier: GoalTier; description: string } }
+  | { type: 'bulk_edit_week'; payload: OfflineBulkEditPayload }
+  | { type: 'bulk_delete_week'; payload: { taskIds: string[]; goalIds: string[] } }
   | { type: 'create_habit'; payload: { userId: string; title: string } }
   | { type: 'checkin_habit'; payload: { userId: string; habit: HabitRecord; dateKey: string; todayKey: string } }
   | { type: 'create_transaction'; payload: OfflineCreateTransactionPayload }
   | { type: 'delete_transaction'; payload: { transactionId: string } }
+  | { type: 'create_wallet'; payload: { userId: string; name: string; walletType: WalletType; initialBalance: number } }
   | { type: 'update_wallet'; payload: { walletId: string; name: string; balance: number } }
+  | { type: 'upsert_budget'; payload: { userId: string; categoryId: string; monthKey: string; limitAmount: number } }
+  | { type: 'create_category'; payload: { userId: string; name: string; kind: TransactionKind } }
+  | { type: 'seed_categories'; payload: { userId: string } }
   | { type: 'create_note'; payload: { userId: string; title: string; content: string; noteType: NoteType; rawTags: string } }
   | { type: 'delete_note'; payload: { noteId: string } }
-  | { type: 'save_offline_focus'; payload: OfflineFocusSavePayload };
+  | { type: 'save_offline_focus'; payload: OfflineFocusSavePayload }
+  | { type: 'save_daily_review'; payload: OfflineDailyReviewPayload }
+  | { type: 'save_settings'; payload: UserSettings };
 
 export interface OfflineQueueItem {
   id: string; createdAt: string; label: string; action: OfflineAction; attempts: number; lastError?: string;

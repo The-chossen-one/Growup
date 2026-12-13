@@ -248,17 +248,23 @@ export function TodayPage() {
             <ul className="mt-3.5 space-y-2.5">
               {selectedTasks.map((task) => {
                 const isDone = task.status === 'done';
+                const isMissed = task.status === 'missed';
                 const tier = getPriorityTier(task.priority);
                 return (
-                  <li key={task.id} className={`motion-card flex items-center justify-between gap-3 rounded-xl border border-stone-200/80 border-l-4 bg-white/55 p-3 dark:border-slate-800/80 dark:bg-slate-950/45 ${TIER_RAIL[tier]}`}>
+                  <li key={task.id} className={`motion-card flex items-center justify-between gap-3 rounded-xl border border-l-4 p-3 ${isMissed ? 'border-rose-400/70 bg-rose-50/70 dark:border-rose-500/40 dark:bg-rose-950/30' : 'border-stone-200/80 bg-white/55 dark:border-slate-800/80 dark:bg-slate-950/45'} ${TIER_RAIL[tier]}`}>
                     <div className="flex min-w-0 flex-1 items-start gap-2.5">
                       <button type="button" aria-label={isDone ? 'Bỏ hoàn thành' : 'Hoàn thành'} onClick={() => void handleToggleTask(task)} className="mt-0.5 text-slate-500 hover:text-slate-900 dark:text-slate-400">
                         {isDone ? <CheckSquare className="h-4 w-4 text-emerald-500" /> : <Square className="h-4 w-4" />}
                       </button>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
                           <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${TIER_BADGE[tier]}`}>{TIER_LABEL[tier]}</span>
-                          <p className={`truncate text-sm font-medium ${isDone ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-slate-100'}`}>{task.title}</p>
+                          {isMissed && (
+                            <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                              Quá giờ
+                            </span>
+                          )}
+                          <p className={`truncate text-sm font-medium ${isDone ? 'text-slate-400 line-through' : isMissed ? 'text-rose-800 dark:text-rose-200' : 'text-slate-900 dark:text-slate-100'}`}>{task.title}</p>
                         </div>
                         <p className="num-tabular mt-0.5 text-[11px] text-slate-500">
                           {task.scheduled_start ? `${formatTimeHm(task.scheduled_start)} - ${formatTimeHm(task.scheduled_end)}` : 'Chưa gắn giờ'} • {task.actual_focus_minutes}/{task.estimated_minutes} phút

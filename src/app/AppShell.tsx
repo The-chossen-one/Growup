@@ -9,6 +9,7 @@ import type { ModuleDefinition, ModuleKey } from '../lib/types';
 import { DEFAULT_TIMEZONE } from '../lib/timezone';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { OfflineBannerNotice, OfflineStatusPill } from '../components/OfflineStatusBar';
+import { ScheduleAlarmHost } from '../components/ScheduleAlarmHost';
 import { useAuth } from '../features/auth/AuthContext';
 import { ActiveFocusBar } from '../features/focus/ActiveFocusBar';
 import { FocusProvider } from '../features/focus/useRealtimeFocus';
@@ -286,6 +287,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         )}
+        <ScheduleAlarmHost />
       </div>
     </FocusProvider>
   );
