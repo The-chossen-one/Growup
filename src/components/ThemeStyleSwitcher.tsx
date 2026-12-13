@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Check, Moon, Palette, RotateCcw, SlidersHorizontal, Sun } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Check, Moon, Palette, RotateCcw, SlidersHorizontal, Sun, X } from 'lucide-react';
 import {
   ACCENT_PRESET_HEXES, APP_STYLE_OPTIONS, AURA_SURFACE_OPTIONS, STYLE_CHANGE_EVENT,
   loadAppStyle, loadDarkModePreference, loadThemeCustomOptions,
@@ -71,6 +72,80 @@ export function ThemeStudioHeaderButton() {
   const { style, dark, custom, selectStyle, selectDark, updateCustom } = useThemeStudioState();
   const [open, setOpen] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  const modal = open && typeof document !== 'undefined' ? createPortal(
+    <div
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs md:items-start md:justify-end md:bg-transparent md:pt-16 md:pr-6 md:backdrop-blur-none"
+      onClick={() => setOpen(false)}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Chọn nhanh phong cách giao diện"
+        onClick={(e) => e.stopPropagation()}
+        className="animate-fade-up flex max-h-[82dvh] w-full max-w-sm flex-col rounded-2xl border border-stone-200/90 bg-white/95 p-3.5 text-slate-900 shadow-2xl backdrop-blur-xl md:w-80 dark:border-slate-700/90 dark:bg-[#0D1424]/95 dark:text-slate-100"
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-stone-200/80 pb-2.5 dark:border-slate-800">
+          <span className="truncate text-xs font-semibold">AURA 2.0 • Theme Studio</span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <ModeToggle dark={dark} onSelect={selectDark} compact />
+            <button type="button" onClick={() => setOpen(false)} aria-label="Đóng bảng chọn giao diện" className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 hover:bg-stone-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white">
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-2.5 grid grid-cols-3 gap-1 rounded-xl border border-stone-200/80 p-1 text-[11px] dark:border-slate-800">
+          {AURA_SURFACE_OPTIONS.map((a) => (
+            <button
+              key={a.key}
+              type="button"
+              onClick={() => { updateCustom({ aura: a.key }); pushToast(`Đã chuyển bề mặt: ${a.name}`, 'info', true); }}
+              className={`rounded-lg px-1.5 py-1.5 font-semibold transition ${custom.aura === a.key ? 'theme-accent-btn' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}`}
+            >
+              {a.key === 'liquid' ? 'Liquid' : a.key === 'swiss' ? 'Swiss' : 'Spatial'}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-2.5 min-h-0 flex-1 space-y-1 overflow-y-auto pr-0.5 md:max-h-72">
+          {APP_STYLE_OPTIONS.map((opt) => {
+            const active = style === opt.key;
+            const swatches = dark ? opt.darkSwatches : opt.lightSwatches;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => { selectStyle(opt.key); setOpen(false); }}
+                className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition ${active ? 'theme-accent-pill font-semibold' : 'border-transparent hover:bg-stone-100/80 dark:hover:bg-slate-800/70'}`}
+              >
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{opt.name}</p>
+                  <p className="truncate text-[10px] opacity-75">{opt.tagline}</p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {swatches.map((hex) => (
+                    <span key={hex} className="h-3 w-3 rounded-full border border-black/15 dark:border-white/20" style={{ backgroundColor: hex }} />
+                  ))}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-2.5 border-t border-stone-200/80 pt-2 text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          Vào <strong>Cài đặt</strong> để tùy biến màu nhấn tự do, độ bo góc, phông chữ và hình nền động.
+        </p>
+      </div>
+    </div>,
+    document.body,
+  ) : null;
+
   return (
     <div className="relative">
       <button
@@ -83,59 +158,7 @@ export function ThemeStudioHeaderButton() {
       >
         <Palette className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
-
-      {open && (
-        <>
-          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div role="dialog" aria-label="Chọn nhanh phong cách giao diện" className="glass-panel animate-fade-up absolute right-0 top-9 z-40 w-76 rounded-2xl p-3 shadow-xl">
-            <div className="flex items-center justify-between gap-2 border-b border-stone-200/70 pb-2 dark:border-slate-800">
-              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">AURA 2.0 • Theme Studio</span>
-              <ModeToggle dark={dark} onSelect={selectDark} compact />
-            </div>
-
-            <div className="mt-2 grid grid-cols-3 gap-1 rounded-xl border border-stone-200/80 p-1 text-[10px] dark:border-slate-800">
-              {AURA_SURFACE_OPTIONS.map((a) => (
-                <button
-                  key={a.key}
-                  type="button"
-                  onClick={() => { updateCustom({ aura: a.key }); pushToast(`Đã chuyển bề mặt: ${a.name}`, 'info', true); }}
-                  className={`rounded-lg px-1.5 py-1 font-semibold transition ${custom.aura === a.key ? 'theme-accent-btn' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}`}
-                >
-                  {a.key === 'liquid' ? 'Liquid' : a.key === 'swiss' ? 'Swiss' : 'Spatial'}
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-2 max-h-64 space-y-1 overflow-y-auto pr-0.5">
-              {APP_STYLE_OPTIONS.map((opt) => {
-                const active = style === opt.key;
-                const swatches = dark ? opt.darkSwatches : opt.lightSwatches;
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => { selectStyle(opt.key); setOpen(false); }}
-                    className={`flex w-full items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition ${active ? 'theme-accent-pill font-semibold' : 'border-transparent hover:bg-stone-100/80 dark:hover:bg-slate-800/60'}`}
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold">{opt.name}</p>
-                      <p className="truncate text-[10px] opacity-75">{opt.tagline}</p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {swatches.map((hex) => (
-                        <span key={hex} className="h-3 w-3 rounded-full border border-black/15 dark:border-white/20" style={{ backgroundColor: hex }} />
-                      ))}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-2 border-t border-stone-200/70 pt-2 text-[10px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
-              Vào <strong>Cài đặt</strong> để tùy biến màu nhấn tự do, độ bo góc, phông chữ và họa tiết nền.
-            </p>
-          </div>
-        </>
-      )}
+      {modal}
     </div>
   );
 }
