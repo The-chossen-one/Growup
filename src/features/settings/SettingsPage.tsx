@@ -8,6 +8,7 @@ import type { UserSettings } from '../../lib/types';
 import { useAuth } from '../auth/AuthContext';
 import { AlarmSettingsPanel } from './AlarmSettingsPanel';
 import { DataBackupPanel } from './DataBackupPanel';
+import { PrivacyPinPanel } from './PrivacyPinPanel';
 
 const DEFAULT_FORM: Omit<UserSettings, 'user_id'> = {
   timezone: DEFAULT_TIMEZONE,
@@ -282,6 +283,7 @@ export function SettingsPage() {
       </form>
       </section>
       <DataBackupPanel />
+      <PrivacyPinPanel />
     </div>
   );
 }

@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, CalendarClock, CheckCircle2, Compass, HelpCircle,
-  LogOut, Menu, Moon, Plus, Settings, Sparkles, Sun, Timer, Wallet, X, type LucideIcon,
+  BarChart3, CalendarClock, CheckCircle2, Compass, Eye, EyeOff, HelpCircle,
+  Lock, LogOut, Menu, Moon, Plus, Settings, Sparkles, Sun, Timer, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { APP_MODULES } from './modules';
 import { preloadModule } from './routePreload';
@@ -10,6 +10,7 @@ import type { ModuleDefinition, ModuleKey } from '../lib/types';
 import { DEFAULT_TIMEZONE } from '../lib/timezone';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { OfflineBannerNotice, OfflineStatusPill } from '../components/OfflineStatusBar';
+import { PrivacyProvider, usePrivacy } from '../components/PrivacyContext';
 import { QuickCaptureModal, triggerQuickCaptureModal } from '../components/QuickCaptureModal';
 import { ScheduleAlarmHost } from '../components/ScheduleAlarmHost';
 import { useAuth } from '../features/auth/AuthContext';
@@ -81,6 +82,38 @@ function ModuleGuideBanner({
   );
 }
 
+function PrivacyHeaderControls() {
+  const { hideAmounts, toggleHideAmounts, hasPin, lockNow } = usePrivacy();
+  return (
+    <>
+      <button
+        type="button"
+        onClick={toggleHideAmounts}
+        aria-label={hideAmounts ? 'Hiện số tiền' : 'Ẩn số tiền'}
+        title={hideAmounts ? 'Hiện số tiền' : 'Ẩn nhanh toàn bộ số tiền (*** đ)'}
+        className={`rounded-full border p-1.5 transition ${
+          hideAmounts
+            ? 'border-amber-500/50 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+            : 'border-stone-200 bg-white/70 text-slate-500 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-400'
+        }`}
+      >
+        {hideAmounts ? <EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Eye className="h-3.5 w-3.5" aria-hidden="true" />}
+      </button>
+      {hasPin && (
+        <button
+          type="button"
+          onClick={lockNow}
+          aria-label="Khóa màn hình bằng mã PIN"
+          title="Khóa riêng tư ngay"
+          className="rounded-full border border-stone-200 bg-white/70 p-1.5 text-slate-500 transition hover:text-amber-700 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-400 dark:hover:text-amber-300"
+        >
+          <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
+    </>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, signOut } = useAuth();
   const location = useLocation();
@@ -106,6 +139,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }).format(new Date());
 
   return (
+    <PrivacyProvider>
     <FocusProvider>
       <div className="bg-cockpit-grid flex min-h-screen bg-[#F6F5F0] text-slate-900 dark:bg-[#090D16] dark:text-slate-100">
         <aside aria-label="Điều hướng chính" className="glass-bar hidden w-68 shrink-0 flex-col border-r border-stone-200/80 md:flex dark:border-slate-800/80">
@@ -211,6 +245,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <span className="hidden sm:inline">Nhanh</span>
                 <kbd className="hidden rounded bg-white/15 px-1 font-mono text-[10px] md:inline dark:bg-slate-950/15">⌘K</kbd>
               </button>
+              <PrivacyHeaderControls />
               <OfflineStatusPill />
               <span className="num-tabular hidden items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 sm:inline-flex dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
                 <span>{todayDisplay}</span>
@@ -305,5 +340,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         <QuickCaptureModal />
       </div>
     </FocusProvider>
+    </PrivacyProvider>
   );
 }

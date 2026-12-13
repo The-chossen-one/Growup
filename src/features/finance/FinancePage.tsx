@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Pencil, Plus, Wallet, X } from 'lucide-react';
+import { usePrivacy } from '../../components/PrivacyContext';
 import type { WalletRecord, WalletType } from '../../lib/domainTypes';
 import {
   formatAmountInput,
@@ -8,11 +9,13 @@ import {
   parseAmountInput,
   summarizeCashflow,
 } from '../../lib/finance';
+import { formatMaskedCurrency } from '../../lib/privacyLock';
 import { supabase } from '../../lib/supabase';
 import { formatMonthKey } from '../../lib/timezone';
 import { useAuth } from '../auth/AuthContext';
 import { BudgetPanel } from './BudgetPanel';
 import { FinanceChartsPanel } from './FinanceChartsPanel';
+import { FinanceExtrasPanel } from './FinanceExtrasPanel';
 import { FinanceQuickAdd } from './FinanceQuickAdd';
 import { TransactionHistoryTable } from './TransactionHistoryTable';
 import {
@@ -31,6 +34,7 @@ import {
 
 export function FinancePage() {
   const { user } = useAuth();
+  const { hideAmounts } = usePrivacy();
   const queryClient = useQueryClient();
   const [monthKey, setMonthKey] = useState(() => formatMonthKey(new Date()));
   const [walletName, setWalletName] = useState('');
@@ -202,23 +206,23 @@ export function FinancePage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
         <div className="glass-panel motion-card rounded-2xl p-4">
           <p className="text-xs text-slate-500">Tổng số dư các ví</p>
-          <p className="num-tabular mt-1 text-lg font-semibold">{formatCurrency(totalBalance)}</p>
+          <p className="num-tabular mt-1 text-lg font-semibold">{formatMaskedCurrency(totalBalance, hideAmounts)}</p>
         </div>
         <div className="glass-panel motion-card rounded-2xl p-4">
           <p className="text-xs text-slate-500">Tổng thu ({monthKey})</p>
           <p className="num-tabular mt-1 text-lg font-semibold text-emerald-700 dark:text-emerald-400">
-            +{formatCurrency(cashflow.totalIncome)}
+            +{formatMaskedCurrency(cashflow.totalIncome, hideAmounts)}
           </p>
         </div>
         <div className="glass-panel motion-card rounded-2xl p-4">
           <p className="text-xs text-slate-500">Tổng chi ({monthKey})</p>
           <p className="num-tabular mt-1 text-lg font-semibold text-rose-700 dark:text-rose-400">
-            -{formatCurrency(cashflow.totalExpense)}
+            -{formatMaskedCurrency(cashflow.totalExpense, hideAmounts)}
           </p>
         </div>
         <div className="glass-panel motion-card rounded-2xl p-4">
           <p className="text-xs text-slate-500">Dòng tiền ròng</p>
-          <p className="num-tabular mt-1 text-lg font-semibold">{formatCurrency(cashflow.netCashflow)}</p>
+          <p className="num-tabular mt-1 text-lg font-semibold">{formatMaskedCurrency(cashflow.netCashflow, hideAmounts)}</p>
         </div>
       </div>
 
@@ -317,7 +321,7 @@ export function FinancePage() {
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate font-medium">{w.name}</span>
                         <div className="flex shrink-0 items-center gap-2">
-                          <span className="num-tabular font-semibold">{formatCurrency(w.balance)}</span>
+                          <span className="num-tabular font-semibold">{formatMaskedCurrency(w.balance, hideAmounts)}</span>
                           <button
                             type="button"
                             onClick={() => startEditWallet(w)}
@@ -408,6 +412,16 @@ export function FinancePage() {
           />
         </div>
       </div>
+
+      {user && (
+        <FinanceExtrasPanel
+          userId={user.id}
+          wallets={wallets}
+          busy={busy}
+          hideAmounts={hideAmounts}
+          onAddTransaction={handleAddTx}
+        />
+      )}
 
       <FinanceChartsPanel
         monthKey={monthKey}
