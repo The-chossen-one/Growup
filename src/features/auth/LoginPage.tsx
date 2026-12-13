@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CalendarClock, Flame, Lock, ShieldCheck, Sparkles, Wallet } from 'lucide-react';
+import { CalendarClock, Flame, Lock, ShieldCheck, Sparkles, UserPlus, Wallet } from 'lucide-react';
 import { DEFAULT_TIMEZONE } from '../../lib/timezone';
 import { useAuth } from './AuthContext';
+
+type AuthMode = 'login' | 'signup';
 
 function formatLiveTime(now: Date): string {
   return new Intl.DateTimeFormat('vi-VN', {
@@ -13,11 +15,14 @@ function formatLiveTime(now: Date): string {
 }
 
 export function LoginPage() {
-  const { signIn, configured } = useAuth();
+  const { signIn, signUp, configured } = useAuth();
+  const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [clockText, setClockText] = useState(() => formatLiveTime(new Date()));
 
   useEffect(() => {
@@ -25,14 +30,46 @@ export function LoginPage() {
     return () => window.clearInterval(id);
   }, []);
 
+  const switchMode = (next: AuthMode) => {
+    setMode(next);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setConfirmPassword('');
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMessage(null);
+    setSuccessMessage(null);
+
+    if (mode === 'signup') {
+      if (password.length < 6) {
+        setErrorMessage('Mật khẩu cần có tối thiểu 6 ký tự.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setErrorMessage('Mật khẩu nhập lại không khớp.');
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
-      const err = await signIn(email, password);
-      if (err) {
-        setErrorMessage(err);
+      if (mode === 'login') {
+        const err = await signIn(email, password);
+        if (err) setErrorMessage(err);
+      } else {
+        const res = await signUp(email, password);
+        if (res.error) {
+          setErrorMessage(res.error);
+        } else if (res.needsEmailConfirmation) {
+          setSuccessMessage(
+            'Đã tạo tài khoản thành công. Vui lòng kiểm tra hộp thư email (kể cả Spam) để xác nhận rồi đăng nhập.',
+          );
+          setMode('login');
+          setPassword('');
+          setConfirmPassword('');
+        }
       }
     } finally {
       setSubmitting(false);
@@ -59,8 +96,8 @@ export function LoginPage() {
             </h1>
 
             <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-              Không gian điều hành riêng cho 1 tài khoản duy nhất — kết hợp lịch tự động, đồng hồ
-              tập trung thời gian thực, quản lý chi tiêu và trợ lý Gemini Pro.
+              Không gian điều hành cá nhân tách biệt hoàn toàn theo từng tài khoản — kết hợp lịch tự
+              động, đồng hồ tập trung thời gian thực, quản lý chi tiêu và trợ lý Gemini Pro.
             </p>
           </div>
 
@@ -95,20 +132,53 @@ export function LoginPage() {
           </ul>
         </section>
 
-        {/* Right Sign-in Panel */}
+        {/* Right Sign-in / Sign-up Panel */}
         <section className="flex flex-col justify-center p-6 sm:p-8 lg:col-span-6">
-          <div className="mb-6 flex items-center gap-3">
+          <div className="mb-5 flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600 dark:bg-amber-400/15 dark:text-amber-300">
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
               <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                Đăng nhập phiên làm việc
+                {mode === 'login' ? 'Đăng nhập phiên làm việc' : 'Tạo tài khoản cá nhân mới'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Xác thực riêng tư • Supabase RLS
+                Dữ liệu tách biệt riêng tư • Supabase RLS
               </p>
             </div>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Chế độ xác thực"
+            className="mb-5 grid grid-cols-2 rounded-xl border border-stone-200 bg-stone-100/80 p-1 dark:border-slate-800 dark:bg-slate-950"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'login'}
+              onClick={() => switchMode('login')}
+              className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                mode === 'login'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-amber-300'
+                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+            >
+              Đăng nhập
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signup'}
+              onClick={() => switchMode('signup')}
+              className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                mode === 'signup'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-amber-300'
+                  : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+            >
+              Tạo tài khoản
+            </button>
           </div>
 
           {!configured && (
@@ -126,11 +196,8 @@ export function LoginPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label
-                htmlFor="login-email"
-                className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300"
-              >
-                Email tài khoản cá nhân
+              <label htmlFor="login-email" className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Email tài khoản
               </label>
               <input
                 id="login-email"
@@ -146,31 +213,51 @@ export function LoginPage() {
             </div>
 
             <div>
-              <label
-                htmlFor="login-password"
-                className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300"
-              >
-                Mật khẩu
+              <label htmlFor="login-password" className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                {mode === 'signup' ? 'Mật khẩu (tối thiểu 6 ký tự)' : 'Mật khẩu'}
               </label>
               <input
                 id="login-password"
                 type="password"
-                autoComplete="current-password"
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 required
+                minLength={mode === 'signup' ? 6 : undefined}
                 disabled={!configured || submitting}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Nhập mật khẩu"
+                placeholder={mode === 'signup' ? 'Tạo mật khẩu từ 6 ký tự trở lên' : 'Nhập mật khẩu'}
                 className="w-full rounded-xl border border-stone-300 bg-stone-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-amber-500 focus:bg-white disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-amber-400"
               />
             </div>
 
+            {mode === 'signup' && (
+              <div>
+                <label htmlFor="signup-confirm" className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Nhập lại mật khẩu
+                </label>
+                <input
+                  id="signup-confirm"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={6}
+                  disabled={!configured || submitting}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Nhập lại mật khẩu để xác nhận"
+                  className="w-full rounded-xl border border-stone-300 bg-stone-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-amber-500 focus:bg-white disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-amber-400"
+                />
+              </div>
+            )}
+
             {errorMessage && (
-              <p
-                role="alert"
-                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300"
-              >
+              <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300">
                 {errorMessage}
+              </p>
+            )}
+            {successMessage && (
+              <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300">
+                {successMessage}
               </p>
             )}
 
@@ -179,13 +266,23 @@ export function LoginPage() {
               disabled={!configured || submitting}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
             >
-              <Lock className="h-4 w-4" aria-hidden="true" />
-              <span>{submitting ? 'Đang xác thực...' : 'Vào trung tâm điều hành'}</span>
+              {mode === 'login' ? (
+                <Lock className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>
+                {submitting
+                  ? 'Đang xử lý...'
+                  : mode === 'login'
+                    ? 'Vào trung tâm điều hành'
+                    : 'Tạo tài khoản mới'}
+              </span>
             </button>
           </form>
 
-          <p className="mt-6 text-center text-[11px] text-slate-500 dark:text-slate-400">
-            Chế độ 1 tài khoản duy nhất. Không hỗ trợ đăng ký công khai.
+          <p className="mt-5 text-center text-[11px] text-slate-500 dark:text-slate-400">
+            Mỗi tài khoản sở hữu không gian dữ liệu và bộ nhớ Offline riêng biệt 100%.
           </p>
         </section>
       </div>

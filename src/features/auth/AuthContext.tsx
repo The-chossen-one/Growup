@@ -15,12 +15,18 @@ import {
 import { clearOfflineQueue, isNavigatorOnline } from '../../lib/offlineSync';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
+export interface SignUpResult {
+  error: string | null;
+  needsEmailConfirmation: boolean;
+}
+
 interface AuthContextValue {
   session: Session | null;
   user: User | null;
   loading: boolean;
   configured: boolean;
   signIn: (email: string, password: string) => Promise<string | null>;
+  signUp: (email: string, password: string) => Promise<SignUpResult>;
   signOut: () => Promise<void>;
 }
 
@@ -109,6 +115,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null;
   };
 
+  const signUp = async (email: string, password: string): Promise<SignUpResult> => {
+    if (!supabase) {
+      return { error: 'Chưa cấu hình kết nối Supabase trong tệp .env.', needsEmailConfirmation: false };
+    }
+    if (!isNavigatorOnline()) {
+      return { error: 'Đang ngoại tuyến. Cần kết nối Internet để tạo tài khoản mới.', needsEmailConfirmation: false };
+    }
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      return { error: 'Vui lòng nhập địa chỉ email hợp lệ.', needsEmailConfirmation: false };
+    }
+    if (password.length < 6) {
+      return { error: 'Mật khẩu cần có tối thiểu 6 ký tự.', needsEmailConfirmation: false };
+    }
+
+    const { data, error } = await supabase.auth.signUp({
+      email: trimmedEmail,
+      password,
+    });
+
+    if (error) {
+      const msg = error.message || '';
+      if (/already registered|already exists/i.test(msg)) {
+        return { error: 'Email này đã được đăng ký. Hãy chuyển sang mục Đăng nhập.', needsEmailConfirmation: false };
+      }
+      if (/signups not allowed|signup.*disabled/i.test(msg)) {
+        return {
+          error: 'Supabase đang tắt tự đăng ký. Hãy bật "Allow new users to sign up" trong Supabase Authentication.',
+          needsEmailConfirmation: false,
+        };
+      }
+      return {
+        error: 'Không thể tạo tài khoản lúc này. Kiểm tra lại email, mật khẩu hoặc cấu hình Supabase Auth.',
+        needsEmailConfirmation: false,
+      };
+    }
+
+    return { error: null, needsEmailConfirmation: !data.session };
+  };
+
   const signOut = async (): Promise<void> => {
     const userId = session?.user?.id;
     clearUserOfflineCache(userId);
@@ -137,6 +183,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         configured: isSupabaseConfigured,
         signIn,
+        signUp,
         signOut,
       }}
     >
