@@ -208,6 +208,14 @@ export async function bulkCreateTasksForDates(userId: string, dateKeys: string[]
       actual_focus_minutes: 0, missed_count: 0, ai_generated: false, completed_at: null, created_at: nowIso, updated_at: nowIso,
     }));
     patchOfflineQueries<TaskRecord[]>(['tasks', 'range'], (old) => [...old, ...localRows]);
+    for (const localRow of localRows) {
+      if (localRow.scheduled_date) {
+        patchOfflineQueries<TaskRecord[]>(['tasks', 'day', userId, localRow.scheduled_date], (old) => [
+          ...old,
+          localRow,
+        ]);
+      }
+    }
   };
   if (!isNavigatorOnline()) { saveOffline(); return rows.length; }
   const { error } = await client.from('tasks').insert(rows);

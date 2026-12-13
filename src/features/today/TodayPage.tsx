@@ -119,7 +119,14 @@ export function TodayPage() {
   const completionPct = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
   const focusTotal = selectedTasks.reduce((sum, t) => sum + t.actual_focus_minutes, 0);
   const bestCurrentStreak = (habitsQuery.data ?? []).reduce((max, h) => Math.max(max, h.current_streak), 0);
-  const nextPriorityTask = selectedTasks.find((t) => t.status !== 'done') ?? null;
+  const nextPriorityTask =
+    selectedTasks.find((t) => t.status !== 'done' && t.status !== 'missed') ??
+    selectedTasks.find((t) => t.status !== 'done') ??
+    null;
+  const todayRemainingCount = useMemo(
+    () => monthTasks.filter((t) => t.scheduled_date === todayKey && t.status !== 'done').length,
+    [monthTasks, todayKey],
+  );
 
   const handleToggleTask = async (task: TaskRecord) => {
     setErrorMsg(null);
@@ -207,7 +214,7 @@ export function TodayPage() {
       <DailyRitualBanner
         todayKey={todayKey}
         monthTasks={monthTasks}
-        todayRemainingCount={selectedDate === todayKey ? totalCount - doneCount : 0}
+        todayRemainingCount={todayRemainingCount}
         onCarryOverYesterday={handleCarryOverYesterday}
       />
 

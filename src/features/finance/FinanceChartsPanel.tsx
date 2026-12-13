@@ -34,6 +34,10 @@ export function FinanceChartsPanel({
   );
   const maxBar = Math.max(1, ...bars.map((b) => b.amount));
 
+  const totalExpense = useMemo(
+    () => slices.reduce((sum, s) => sum + s.amount, 0),
+    [slices],
+  );
   const radius = 38;
   const circumference = 2 * Math.PI * radius;
   let runningOffset = 0;
@@ -70,8 +74,9 @@ export function FinanceChartsPanel({
             <svg className="h-28 w-28 shrink-0 -rotate-90" viewBox="0 0 96 96" aria-hidden="true">
               <circle cx="48" cy="48" r={radius} fill="none" stroke="rgba(148,163,184,0.18)" strokeWidth="12" />
               {slices.map((slice) => {
-                const segLen = (slice.pct / 100) * circumference;
-                const dashArray = `${segLen} ${circumference - segLen}`;
+                const ratio = totalExpense > 0 ? slice.amount / totalExpense : 0;
+                const segLen = Math.max(0, Math.min(circumference, ratio * circumference));
+                const dashArray = `${segLen} ${Math.max(0, circumference - segLen)}`;
                 const dashOffset = -runningOffset;
                 runningOffset += segLen;
                 return (

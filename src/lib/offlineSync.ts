@@ -267,34 +267,23 @@ export async function flushOfflineQueue(
   return { synced, remaining: remaining.length, failed, stoppedOffline };
 }
 
-export function getLocalOfflineFocusSession(
-  userId: string,
-  storageOverride?: StorageLike,
-): LocalOfflineFocusSession | null {
+export function getLocalOfflineFocusSession(userId: string, storageOverride?: StorageLike): LocalOfflineFocusSession | null {
   const storage = getStorage(storageOverride);
   if (!storage || !userId) return null;
   try {
     const raw = storage.getItem(`${LOCAL_FOCUS_PREFIX}${userId}`);
-    if (!raw) return null;
-    return JSON.parse(raw) as LocalOfflineFocusSession;
+    return raw ? (JSON.parse(raw) as LocalOfflineFocusSession) : null;
   } catch {
     return null;
   }
 }
 
-export function setLocalOfflineFocusSession(
-  userId: string,
-  session: LocalOfflineFocusSession | null,
-  storageOverride?: StorageLike,
-): void {
+export function setLocalOfflineFocusSession(userId: string, session: LocalOfflineFocusSession | null, storageOverride?: StorageLike): void {
   const storage = getStorage(storageOverride);
   if (!storage || !userId) return;
   try {
-    if (!session) {
-      storage.removeItem(`${LOCAL_FOCUS_PREFIX}${userId}`);
-    } else {
-      storage.setItem(`${LOCAL_FOCUS_PREFIX}${userId}`, JSON.stringify(session));
-    }
+    if (!session) storage.removeItem(`${LOCAL_FOCUS_PREFIX}${userId}`);
+    else storage.setItem(`${LOCAL_FOCUS_PREFIX}${userId}`, JSON.stringify(session));
     notifyQueueChanged();
   } catch {
     // Ignore storage errors

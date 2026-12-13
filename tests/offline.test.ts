@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import {
+  clearOfflineUserSnapshot,
   clearUserOfflineCache,
   hydrateQueryCache,
+  loadLocalSettings,
+  loadOfflineUserSnapshot,
   persistQueryCache,
+  saveLocalSettings,
+  saveOfflineUserSnapshot,
   type StorageLike,
 } from '../src/lib/offlineCache';
 import {
@@ -187,5 +192,17 @@ describe('offlineCache persistence and hydration', () => {
     clearUserOfflineCache('u1', storage);
     const clientC = new QueryClient();
     expect(hydrateQueryCache(clientC, 'u1', storage)).toBe(0);
+  });
+
+  it('persists and clears offline user snapshot and local settings safely without tokens', () => {
+    const storage = createMemoryStorage();
+    saveOfflineUserSnapshot({ id: 'u-99', email: 'test@example.com' }, storage);
+    expect(loadOfflineUserSnapshot(storage)).toEqual({ id: 'u-99', email: 'test@example.com' });
+
+    saveLocalSettings('u-99', { timezone: 'Asia/Ho_Chi_Minh', daily_discipline_target_pct: 80 }, storage);
+    expect(loadLocalSettings<{ daily_discipline_target_pct: number }>('u-99', storage)?.daily_discipline_target_pct).toBe(80);
+
+    clearOfflineUserSnapshot(storage);
+    expect(loadOfflineUserSnapshot(storage)).toBeNull();
   });
 });

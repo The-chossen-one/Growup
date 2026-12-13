@@ -127,8 +127,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
 
+    const handleBackOnline = () => {
+      void supabase?.auth.getSession().then(({ data }) => {
+        if (!active) return;
+        if (data.session?.user?.id) {
+          saveOfflineUserSnapshot({
+            id: data.session.user.id,
+            email: data.session.user.email ?? '',
+          });
+          setSession(data.session);
+          setOfflineUser(null);
+        }
+      });
+    };
+
+    window.addEventListener('online', handleBackOnline);
+
     return () => {
       active = false;
+      window.removeEventListener('online', handleBackOnline);
       listener.subscription.unsubscribe();
     };
   }, [queryClient]);

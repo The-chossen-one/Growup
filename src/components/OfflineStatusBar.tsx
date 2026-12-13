@@ -30,7 +30,7 @@ export function useOnlineStatus(): boolean {
 }
 
 export function OfflineStatusPill() {
-  const { user } = useAuth();
+  const { user, session } = useAuth();
   const queryClient = useQueryClient();
   const isOnline = useOnlineStatus();
   const [pending, setPending] = useState<OfflineQueueItem[]>([]);
@@ -59,7 +59,7 @@ export function OfflineStatusPill() {
   }, [reloadQueue]);
 
   const syncNow = useCallback(async () => {
-    if (!user || !isNavigatorOnline() || syncingRef.current) return;
+    if (!user || !session || !isNavigatorOnline() || syncingRef.current) return;
     const queued = listOfflineQueue(user.id);
     if (queued.length === 0) return;
 
@@ -77,13 +77,13 @@ export function OfflineStatusPill() {
       syncingRef.current = false;
       setSyncing(false);
     }
-  }, [queryClient, reloadQueue, user]);
+  }, [queryClient, reloadQueue, session, user]);
 
   useEffect(() => {
-    if (isOnline && pending.length > 0 && !syncingRef.current) {
+    if (isOnline && session && pending.length > 0 && !syncingRef.current) {
       void syncNow();
     }
-  }, [isOnline, pending.length, syncNow]);
+  }, [isOnline, pending.length, session, syncNow]);
 
   const statusTone = !isOnline
     ? 'border-amber-500/50 bg-amber-500/15 text-amber-800 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-200'
@@ -174,7 +174,9 @@ export function OfflineStatusPill() {
             ))}
           </ul>
           <p className="mt-2 text-[10px] text-slate-500 dark:text-slate-400">
-            Hệ thống tự đồng bộ ngay khi thiết bị kết nối lại Internet.
+            {isOnline && !session
+              ? 'Phiên đăng nhập đã hết hạn trong lúc ngoại tuyến — hãy đăng xuất và đăng nhập lại để đồng bộ.'
+              : 'Hệ thống tự đồng bộ ngay khi thiết bị kết nối lại Internet.'}
           </p>
         </div>
       )}
