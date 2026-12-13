@@ -5,6 +5,9 @@ import { useAuth } from './AuthContext';
 
 type AuthMode = 'login' | 'signup';
 
+const INPUT_CLASS =
+  'w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 caret-amber-600 outline-none transition focus:border-amber-500 focus:bg-white focus:ring-2 focus:ring-amber-500/20 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:caret-amber-300 dark:focus:border-amber-400 dark:focus:bg-slate-900 dark:focus:text-white dark:focus:ring-amber-400/20';
+
 function formatLiveTime(now: Date): string {
   return new Intl.DateTimeFormat('vi-VN', {
     timeZone: DEFAULT_TIMEZONE,
@@ -208,7 +211,7 @@ export function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full rounded-xl border border-stone-300 bg-stone-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-amber-500 focus:bg-white disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-amber-400"
+                className={INPUT_CLASS}
               />
             </div>
 
@@ -226,7 +229,7 @@ export function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={mode === 'signup' ? 'Tạo mật khẩu từ 6 ký tự trở lên' : 'Nhập mật khẩu'}
-                className="w-full rounded-xl border border-stone-300 bg-stone-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-amber-500 focus:bg-white disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-amber-400"
+                className={INPUT_CLASS}
               />
             </div>
 
@@ -245,7 +248,7 @@ export function LoginPage() {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Nhập lại mật khẩu để xác nhận"
-                  className="w-full rounded-xl border border-stone-300 bg-stone-50/70 px-3.5 py-2.5 text-sm text-slate-900 outline-none transition focus:border-amber-500 focus:bg-white disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-amber-400"
+                  className={INPUT_CLASS}
                 />
               </div>
             )}
