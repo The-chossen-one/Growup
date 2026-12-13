@@ -270,7 +270,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {drawerOpen && (
           <div className="fixed inset-0 z-40 flex items-end bg-slate-950/50 md:hidden" onClick={() => setDrawerOpen(false)}>
-            <div className="mb-14 w-full rounded-t-2xl border-t border-stone-200 bg-white p-4 shadow-lg dark:border-slate-800 dark:bg-[#0E1422]" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-slide-up mb-14 w-full rounded-t-2xl border-t border-stone-200 bg-white p-4 shadow-lg dark:border-slate-800 dark:bg-[#0E1422]" onClick={(e) => e.stopPropagation()}>
               <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Các phân hệ khác (bấm ? để xem ghi chú hướng dẫn)
               </p>

@@ -97,7 +97,7 @@ export function TodayHeroCard({
               <button
                 type="button"
                 onClick={() => onStartNextFocus(nextPriorityTask)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 active:scale-[0.98] dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
               >
                 <Play className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Vào Focus việc ưu tiên ngay</span>
@@ -105,7 +105,7 @@ export function TodayHeroCard({
             ) : (
               <Link
                 to="/schedule"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 active:scale-[0.98] dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
               >
                 <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Lên lịch hôm nay</span>
@@ -114,7 +114,7 @@ export function TodayHeroCard({
 
             <Link
               to="/finance"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300/90 bg-white/80 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-white dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-stone-300/90 bg-white/80 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-white dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
             >
               <Wallet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-300" aria-hidden="true" />
               <span>Ghi chi tiêu</span>
@@ -122,7 +122,7 @@ export function TodayHeroCard({
 
             <Link
               to="/ai"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300/90 bg-white/80 px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-white dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-stone-300/90 bg-white/80 px-3.5 py-2 text-xs font-medium text-slate-700 transition hover:bg-white dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
             >
               <Sparkles className="h-3.5 w-3.5 text-sky-600 dark:text-sky-300" aria-hidden="true" />
               <span>Hỏi Gemini Pro</span>
@@ -132,7 +132,7 @@ export function TodayHeroCard({
 
         {/* Crisp SVG Completion Ring */}
         <div className="flex shrink-0 items-center gap-4 self-start sm:flex-col sm:items-center sm:gap-1.5">
-          <div className="relative h-24 w-24">
+          <div className={`relative h-24 w-24 ${completionPct >= 100 && totalCount > 0 ? 'ring-complete-glow' : ''}`}>
             <svg className="h-24 w-24 -rotate-90" viewBox="0 0 96 96" aria-hidden="true">
               <circle
                 cx="48"
