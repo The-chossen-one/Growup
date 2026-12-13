@@ -92,6 +92,45 @@ export interface ChatPlanResponse {
   used_web_search: boolean;
 }
 
+export const DEFAULT_AI_MODEL = 'gemini-2.5-pro';
+
+export function normalizeAiModelId(raw: string | null | undefined): string {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed || trimmed === 'gemini-3.1-pro') return DEFAULT_AI_MODEL;
+  return trimmed;
+}
+
+export async function extractEdgeFunctionError(error: unknown, fnName: string): Promise<string> {
+  const fallback = `Chưa gọi được Edge Function ${fnName}. Kiểm tra bạn đã deploy Edge Functions và cài GEMINI_API_KEY trong Supabase Secrets.`;
+  if (!error || typeof error !== 'object') return fallback;
+
+  const maybeContext = (error as { context?: unknown }).context;
+  if (maybeContext instanceof Response) {
+    const status = maybeContext.status;
+    try {
+      const parsed = (await maybeContext.clone().json()) as { error?: unknown; message?: unknown };
+      const detail =
+        typeof parsed.error === 'string'
+          ? parsed.error.trim()
+          : typeof parsed.message === 'string'
+            ? parsed.message.trim()
+            : '';
+      if (detail) return `Lỗi ${fnName} (HTTP ${status}): ${detail}`;
+    } catch {
+      // Non-JSON response body
+    }
+    if (status === 404) {
+      return `Edge Function ${fnName} chưa được deploy lên Supabase (HTTP 404).`;
+    }
+    if (status === 401) {
+      return `Phiên đăng nhập chưa được ${fnName} xác thực (HTTP 401). Hãy đăng xuất rồi đăng nhập lại hoặc deploy hàm kèm --no-verify-jwt.`;
+    }
+    return `${fallback} (HTTP ${status})`;
+  }
+
+  return fallback;
+}
+
 export async function sendAiPrompt(params: {
   conversationId: string;
   prompt: string;
@@ -103,15 +142,13 @@ export async function sendAiPrompt(params: {
     body: {
       conversation_id: params.conversationId,
       prompt: params.prompt,
-      model_id: params.modelId,
+      model_id: normalizeAiModelId(params.modelId),
       use_web_search: params.useWebSearch,
     },
   });
 
   if (error || !data) {
-    throw new Error(
-      'Chưa gọi được Edge Function ai-chat-plan. Kiểm tra bạn đã deploy Edge Functions và cài GEMINI_API_KEY trong Supabase Secrets.',
-    );
+    throw new Error(await extractEdgeFunctionError(error, 'ai-chat-plan'));
   }
 
   return data as ChatPlanResponse;

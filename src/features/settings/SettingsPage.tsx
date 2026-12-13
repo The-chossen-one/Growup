@@ -5,6 +5,7 @@ import { enqueueOfflineAction, isLikelyOfflineError, isNavigatorOnline } from '.
 import { supabase } from '../../lib/supabase';
 import { DEFAULT_TIMEZONE, resolveTimeZone } from '../../lib/timezone';
 import type { UserSettings } from '../../lib/types';
+import { DEFAULT_AI_MODEL, normalizeAiModelId } from '../ai/aiService';
 import { useAuth } from '../auth/AuthContext';
 import { ThemeStudioSettingsCard } from '../../components/ThemeStyleSwitcher';
 import { AlarmSettingsPanel } from './AlarmSettingsPanel';
@@ -17,7 +18,7 @@ const DEFAULT_FORM: Omit<UserSettings, 'user_id'> = {
   work_start_time: '08:00',
   work_end_time: '22:00',
   default_focus_minutes: 25,
-  default_ai_model: 'gemini-3.1-pro',
+  default_ai_model: DEFAULT_AI_MODEL,
   daily_discipline_target_pct: 70,
 };
 
@@ -43,7 +44,7 @@ export function SettingsPage() {
         work_start_time: String(cached.work_start_time ?? '08:00').slice(0, 5),
         work_end_time: String(cached.work_end_time ?? '22:00').slice(0, 5),
         default_focus_minutes: Number(cached.default_focus_minutes ?? 25),
-        default_ai_model: cached.default_ai_model ?? 'gemini-3.1-pro',
+        default_ai_model: normalizeAiModelId(cached.default_ai_model),
         daily_discipline_target_pct: Number(cached.daily_discipline_target_pct ?? 70),
       });
     }
@@ -74,7 +75,7 @@ export function SettingsPage() {
             work_start_time: String(data.work_start_time ?? '08:00').slice(0, 5),
             work_end_time: String(data.work_end_time ?? '22:00').slice(0, 5),
             default_focus_minutes: Number(data.default_focus_minutes ?? 25),
-            default_ai_model: data.default_ai_model ?? 'gemini-3.1-pro',
+            default_ai_model: normalizeAiModelId(data.default_ai_model),
             daily_discipline_target_pct: Number(data.daily_discipline_target_pct ?? 70),
           };
           setForm(nextForm);
@@ -109,7 +110,7 @@ export function SettingsPage() {
         work_start_time: form.work_start_time,
         work_end_time: form.work_end_time,
         default_focus_minutes: Math.min(180, Math.max(5, Math.round(form.default_focus_minutes))),
-        default_ai_model: form.default_ai_model.trim() || 'gemini-3.1-pro',
+        default_ai_model: normalizeAiModelId(form.default_ai_model),
         daily_discipline_target_pct: Math.min(
           100,
           Math.max(1, Number(form.daily_discipline_target_pct)),

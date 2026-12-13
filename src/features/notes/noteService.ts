@@ -1,4 +1,5 @@
 import type { NoteRecord, NoteType, ProposedTaskItem } from '../../lib/domainTypes';
+import { extractEdgeFunctionError } from '../ai/aiService';
 import { patchOfflineQueries } from '../../lib/offlineCache';
 import {
   enqueueOfflineAction,
@@ -115,9 +116,7 @@ export async function extractTasksFromNote(
     body: { note_id: noteId, raw_text: rawText },
   });
   if (error) {
-    throw new Error(
-      'Chưa gọi được Edge Function ai-extract-tasks. Hãy kiểm tra triển khai Edge Functions và GEMINI_API_KEY trên Supabase.',
-    );
+    throw new Error(await extractEdgeFunctionError(error, 'ai-extract-tasks'));
   }
   const tasks = (data as { proposed_tasks?: ProposedTaskItem[] } | null)?.proposed_tasks;
   return Array.isArray(tasks) ? tasks : [];

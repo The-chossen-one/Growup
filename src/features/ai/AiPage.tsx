@@ -7,10 +7,12 @@ import { useTodayKey } from '../../lib/useTodayKey';
 import { useAuth } from '../auth/AuthContext';
 import { ProposedTasksCard } from './ProposedTasksCard';
 import {
+  DEFAULT_AI_MODEL,
   createConversation,
   getDefaultAiModel,
   listConversations,
   listMessages,
+  normalizeAiModelId,
   pushProposedTasksToSchedule,
   renameConversation,
   sendAiPrompt,
@@ -29,7 +31,7 @@ export function AiPage() {
   const isOnline = useOnlineStatus();
 
   const [activeConvId, setActiveConvId] = useState<string>('');
-  const [modelId, setModelId] = useState('gemini-3.1-pro');
+  const [modelId, setModelId] = useState(DEFAULT_AI_MODEL);
   const [useWebSearch, setUseWebSearch] = useState(true);
   const [prompt, setPrompt] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,7 +43,7 @@ export function AiPage() {
     let mounted = true;
     void getDefaultAiModel(user.id)
       .then((saved) => {
-        if (mounted && saved) setModelId(saved);
+        if (mounted && saved) setModelId(normalizeAiModelId(saved));
       })
       .catch((err) => {
         if (mounted) {
@@ -179,11 +181,14 @@ export function AiPage() {
               onChange={(e) => setModelId(e.target.value)}
               className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-950"
             >
-              <option value="gemini-3.1-pro">Gemini 3.1 Pro</option>
-              <option value="gemini-2.0-flash">Gemini 2.0 Flash (Nhanh)</option>
-              {modelId !== 'gemini-3.1-pro' && modelId !== 'gemini-2.0-flash' && (
-                <option value={modelId}>{modelId} (Cài đặt)</option>
-              )}
+              <option value="gemini-2.5-pro">Gemini Pro (Ổn định)</option>
+              <option value="gemini-2.5-flash">Gemini Flash (Nhanh)</option>
+              <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (Preview)</option>
+              {modelId !== 'gemini-2.5-pro' &&
+                modelId !== 'gemini-2.5-flash' &&
+                modelId !== 'gemini-3.1-pro-preview' && (
+                  <option value={modelId}>{modelId} (Cài đặt)</option>
+                )}
             </select>
           </div>
 

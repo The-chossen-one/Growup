@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import {
+  DEFAULT_AI_MODEL,
+  extractEdgeFunctionError,
+  normalizeAiModelId,
+} from '../src/features/ai/aiService';
+import {
   correlateEnergyWithDiscipline,
   parseBackupJson,
   restoreBackupData,
@@ -169,5 +174,27 @@ describe('Group 3: energy correlation and secure JSON backup restore', () => {
     ]);
 
     expect(() => parseBackupJson('{invalid json')).toThrow();
+  });
+
+  it('normalizes legacy Gemini model IDs and surfaces real Edge Function error details', async () => {
+    expect(normalizeAiModelId('gemini-3.1-pro')).toBe(DEFAULT_AI_MODEL);
+    expect(normalizeAiModelId('')).toBe(DEFAULT_AI_MODEL);
+    expect(normalizeAiModelId('gemini-2.5-flash')).toBe('gemini-2.5-flash');
+
+    const jsonErr = {
+      context: new Response(
+        JSON.stringify({ error: 'GEMINI_API_KEY chưa được cấu hình trong Supabase Secrets.' }),
+        { status: 500, headers: { 'Content-Type': 'application/json' } },
+      ),
+    };
+    expect(await extractEdgeFunctionError(jsonErr, 'ai-chat-plan')).toContain(
+      'GEMINI_API_KEY chưa được cấu hình',
+    );
+
+    const notFoundErr = { context: new Response('Not found', { status: 404 }) };
+    expect(await extractEdgeFunctionError(notFoundErr, 'ai-chat-plan')).toContain('HTTP 404');
+
+    const authErr = { context: new Response('Unauthorized', { status: 401 }) };
+    expect(await extractEdgeFunctionError(authErr, 'ai-chat-plan')).toContain('--no-verify-jwt');
   });
 });

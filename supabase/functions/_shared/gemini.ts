@@ -29,14 +29,38 @@ export interface GeminiCallResult {
 
 const VALID_CATEGORIES = new Set(['work', 'health', 'study', 'finance', 'personal']);
 const SAFE_MODEL_PATTERN = /^[a-zA-Z0-9._-]{3,64}$/;
+const DEFAULT_STABLE_MODEL = 'gemini-2.5-pro';
+const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-3.8-flash'];
+
+const LEGACY_MODEL_ALIASES: Record<string, string> = {
+  'gemini-3.1-pro': 'gemini-3.1-pro-preview',
+};
 
 export function sanitizeModelId(input?: string): string {
-  const envDefault = Deno.env.get('GEMINI_DEFAULT_MODEL') ?? 'gemini-3.1-pro';
-  const candidate = (input ?? '').trim();
+  const envDefault = (Deno.env.get('GEMINI_DEFAULT_MODEL') ?? DEFAULT_STABLE_MODEL).trim();
+  const rawCandidate = (input ?? '').trim();
+  const candidate = LEGACY_MODEL_ALIASES[rawCandidate] ?? rawCandidate;
   if (candidate && SAFE_MODEL_PATTERN.test(candidate)) {
     return candidate;
   }
-  return SAFE_MODEL_PATTERN.test(envDefault) ? envDefault : 'gemini-3.1-pro';
+  const normalizedEnv = LEGACY_MODEL_ALIASES[envDefault] ?? envDefault;
+  return SAFE_MODEL_PATTERN.test(normalizedEnv) ? normalizedEnv : DEFAULT_STABLE_MODEL;
+}
+
+async function requestGeminiModel(
+  apiKey: string,
+  modelId: string,
+  payload: Record<string, unknown>,
+): Promise<Response> {
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`;
+  return fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey,
+    },
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function callGemini(options: GeminiCallOptions): Promise<GeminiCallResult> {
@@ -45,10 +69,10 @@ export async function callGemini(options: GeminiCallOptions): Promise<GeminiCall
     throw new Error('GEMINI_API_KEY chưa được cấu hình trong Supabase Secrets.');
   }
 
-  const modelUsed = sanitizeModelId(options.modelId);
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelUsed)}:generateContent`;
+  const primaryModel = sanitizeModelId(options.modelId);
+  const candidates = Array.from(new Set([primaryModel, DEFAULT_STABLE_MODEL, ...FALLBACK_MODELS]));
 
-  const payload: Record<string, unknown> = {
+  const basePayload: Record<string, unknown> = {
     systemInstruction: {
       parts: [{ text: options.systemInstruction }],
     },
@@ -63,21 +87,48 @@ export async function callGemini(options: GeminiCallOptions): Promise<GeminiCall
     },
   };
 
-  if (options.useWebSearch) {
-    payload.tools = [{ google_search: {} }];
+  let response: Response | null = null;
+  let modelUsed = primaryModel;
+  let lastStatus = 500;
+  let lastDetail = '';
+
+  for (const candidate of candidates) {
+    const payload: Record<string, unknown> = options.useWebSearch
+      ? { ...basePayload, tools: [{ google_search: {} }] }
+      : { ...basePayload };
+
+    let res = await requestGeminiModel(apiKey, candidate, payload);
+    if (!res.ok && res.status === 400 && options.useWebSearch) {
+      res = await requestGeminiModel(apiKey, candidate, basePayload);
+    }
+
+    if (res.ok) {
+      response = res;
+      modelUsed = candidate;
+      break;
+    }
+
+    lastStatus = res.status;
+    try {
+      const errBody = (await res.json()) as { error?: { message?: string } };
+      lastDetail = (errBody.error?.message ?? '').slice(0, 180);
+    } catch {
+      lastDetail = '';
+    }
+
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(
+        `GEMINI_API_KEY bị từ chối (HTTP ${res.status}). Kiểm tra lại khóa API trên Google AI Studio.`,
+      );
+    }
+    if (res.status !== 404 && res.status !== 429 && res.status !== 503) {
+      break;
+    }
   }
 
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Gemini API phản hồi lỗi HTTP ${response.status}.`);
+  if (!response) {
+    const suffix = lastDetail ? ` (${lastDetail})` : '';
+    throw new Error(`Gemini API phản hồi lỗi HTTP ${lastStatus}${suffix}.`);
   }
 
   const data = (await response.json()) as {
