@@ -213,9 +213,14 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
 
     case 'update_wallet': {
       if (action.payload.walletId.startsWith('offline-')) return;
+      const patch: Record<string, unknown> = {
+        name: action.payload.name.trim(),
+        balance: action.payload.balance,
+      };
+      if (action.payload.walletType) patch.wallet_type = action.payload.walletType;
       const { error } = await client
         .from('wallets')
-        .update({ name: action.payload.name.trim(), balance: action.payload.balance })
+        .update(patch)
         .eq('id', action.payload.walletId);
       if (error) throw error;
       return;

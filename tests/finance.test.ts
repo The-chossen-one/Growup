@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_FINANCE_CATEGORIES,
   computeBudgetProgress,
+  filterWalletsForCategory,
   formatAmountInput,
   formatCurrency,
+  getAllowedWalletTypesForCategory,
   parseAmountInput,
   planCategoryMigration,
   summarizeCashflow,
@@ -67,7 +69,7 @@ describe('finance helpers', () => {
     expect(parseAmountInput('')).toBe(0);
   });
 
-  it('includes separated single expense categories and Personal in defaults', () => {
+  it('includes separated single expense & income categories plus linked Cash and Bank Transfer', () => {
     const expenseNames = DEFAULT_FINANCE_CATEGORIES
       .filter((c) => c.kind === 'expense')
       .map((c) => c.name);
@@ -78,31 +80,72 @@ describe('finance helpers', () => {
     expect(expenseNames).toContain('Hóa đơn');
     expect(expenseNames).not.toContain('Sức khỏe / Tập luyện');
     expect(expenseNames).not.toContain('Nhà ở / Hóa đơn');
+
+    const incomeNames = DEFAULT_FINANCE_CATEGORIES
+      .filter((c) => c.kind === 'income')
+      .map((c) => c.name);
+    expect(incomeNames).toContain('Lương');
+    expect(incomeNames).toContain('Thu nhập chính');
+    expect(incomeNames).toContain('Thu nhập phụ');
+    expect(incomeNames).toContain('Tiền mặt');
+    expect(incomeNames).toContain('Chuyển khoản');
+    expect(incomeNames).not.toContain('Lương / Thu nhập chính');
   });
 
-  it('plans safe in-place migration for legacy combined categories without duplicates', () => {
+  it('plans safe in-place migration for legacy combined expense and income categories', () => {
     const legacyPlan = planCategoryMigration([
       { id: 'c1', name: 'Ăn uống', kind: 'expense' },
       { id: 'c2', name: 'Nhà ở / Hóa đơn', kind: 'expense' },
       { id: 'c3', name: 'Sức khỏe / Tập luyện', kind: 'expense' },
+      { id: 'c4', name: 'Lương / Thu nhập chính', kind: 'income' },
     ]);
     expect(legacyPlan.renames).toEqual([
       { id: 'c2', toName: 'Nhà ở' },
       { id: 'c3', toName: 'Sức khỏe' },
+      { id: 'c4', toName: 'Lương' },
     ]);
-    expect(legacyPlan.inserts.map((i) => i.name)).toEqual(['Hóa đơn', 'Tập luyện', 'Cá nhân']);
+    expect(legacyPlan.inserts.map((i) => `${i.kind}:${i.name}`)).toEqual([
+      'expense:Hóa đơn',
+      'expense:Tập luyện',
+      'income:Thu nhập chính',
+      'expense:Cá nhân',
+      'income:Tiền mặt',
+      'income:Chuyển khoản',
+    ]);
 
-    // Idempotent when already migrated
     const alreadyMigrated = planCategoryMigration([
       { id: 'c1', name: 'Nhà ở', kind: 'expense' },
       { id: 'c2', name: 'Hóa đơn', kind: 'expense' },
       { id: 'c3', name: 'Sức khỏe', kind: 'expense' },
       { id: 'c4', name: 'Tập luyện', kind: 'expense' },
       { id: 'c5', name: 'Cá nhân', kind: 'expense' },
+      { id: 'c6', name: 'Lương', kind: 'income' },
+      { id: 'c7', name: 'Thu nhập chính', kind: 'income' },
+      { id: 'c8', name: 'Tiền mặt', kind: 'income' },
+      { id: 'c9', name: 'Chuyển khoản', kind: 'income' },
     ]);
     expect(alreadyMigrated).toEqual({ renames: [], inserts: [] });
-
-    // Empty categories handled by seedDefaultCategories instead
     expect(planCategoryMigration([])).toEqual({ renames: [], inserts: [] });
+  });
+
+  it('links Cash category to cash wallets and Bank Transfer to bank + ewallet wallets', () => {
+    const wallets = [
+      { id: 'w-bank', wallet_type: 'bank' as const },
+      { id: 'w-cash', wallet_type: 'cash' as const },
+      { id: 'w-ewallet', wallet_type: 'ewallet' as const },
+    ];
+
+    expect(getAllowedWalletTypesForCategory('Tiền mặt')).toEqual(['cash']);
+    expect(getAllowedWalletTypesForCategory('Chuyển khoản')).toEqual(['bank', 'ewallet']);
+    expect(getAllowedWalletTypesForCategory('Lương')).toBeNull();
+
+    const cashFiltered = filterWalletsForCategory(wallets, 'Tiền mặt');
+    expect(cashFiltered.matchingWallets.map((w) => w.id)).toEqual(['w-cash']);
+
+    const transferFiltered = filterWalletsForCategory(wallets, 'Chuyển khoản');
+    expect(transferFiltered.matchingWallets.map((w) => w.id)).toEqual(['w-bank', 'w-ewallet']);
+
+    const salaryFiltered = filterWalletsForCategory(wallets, 'Lương');
+    expect(salaryFiltered.matchingWallets).toHaveLength(3);
   });
 });

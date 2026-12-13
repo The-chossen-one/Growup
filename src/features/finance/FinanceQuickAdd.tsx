@@ -1,11 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { PlusCircle } from 'lucide-react';
+import { Link2, PlusCircle } from 'lucide-react';
 import type {
   ExpenseCategoryRecord,
   TransactionKind,
   WalletRecord,
+  WalletType,
 } from '../../lib/domainTypes';
-import { formatAmountInput, parseAmountInput } from '../../lib/finance';
+import {
+  WALLET_TYPE_LABELS,
+  filterWalletsForCategory,
+  formatAmountInput,
+  parseAmountInput,
+} from '../../lib/finance';
 import type { CreateTransactionInput } from './financeService';
 
 const QUICK_AMOUNTS = [
@@ -21,9 +27,16 @@ interface FinanceQuickAddProps {
   categories: ExpenseCategoryRecord[];
   busy: boolean;
   onAdd: (input: CreateTransactionInput) => Promise<boolean>;
+  onRequestCreateWalletType?: (type: WalletType) => void;
 }
 
-export function FinanceQuickAdd({ wallets, categories, busy, onAdd }: FinanceQuickAddProps) {
+export function FinanceQuickAdd({
+  wallets,
+  categories,
+  busy,
+  onAdd,
+  onRequestCreateWalletType,
+}: FinanceQuickAddProps) {
   const [kind, setKind] = useState<TransactionKind>('expense');
   const [walletId, setWalletId] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -32,16 +45,39 @@ export function FinanceQuickAdd({ wallets, categories, busy, onAdd }: FinanceQui
   const [note, setNote] = useState('');
 
   const filteredCategories = categories.filter((c) => c.kind === kind);
-  const effectiveWalletId = walletId || wallets[0]?.id || '';
   const effectiveCategoryId =
     filteredCategories.some((c) => c.id === categoryId)
       ? categoryId
       : filteredCategories[0]?.id || '';
+  const selectedCategory =
+    filteredCategories.find((c) => c.id === effectiveCategoryId) ?? null;
+
+  const { allowedTypes, matchingWallets } = filterWalletsForCategory(
+    wallets,
+    selectedCategory?.name,
+  );
+  const effectiveWalletId =
+    matchingWallets.some((w) => w.id === walletId)
+      ? walletId
+      : matchingWallets[0]?.id || '';
+
   const numericAmount = parseAmountInput(amountText);
+  const linkedWalletLabel = allowedTypes
+    ? allowedTypes.map((t) => WALLET_TYPE_LABELS[t]).join(' / ')
+    : null;
+
+  const handleCategoryChange = (nextCategoryId: string) => {
+    setCategoryId(nextCategoryId);
+    const nextCat = filteredCategories.find((c) => c.id === nextCategoryId);
+    const { matchingWallets: nextWallets } = filterWalletsForCategory(wallets, nextCat?.name);
+    if (!nextWallets.some((w) => w.id === walletId)) {
+      setWalletId(nextWallets[0]?.id ?? '');
+    }
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (numericAmount <= 0) return;
+    if (numericAmount <= 0 || !effectiveWalletId) return;
     const ok = await onAdd({
       wallet_id: effectiveWalletId,
       category_id: effectiveCategoryId || null,
@@ -123,9 +159,17 @@ export function FinanceQuickAdd({ wallets, categories, busy, onAdd }: FinanceQui
         </div>
 
         <div className="md:col-span-3">
-          <label htmlFor="tx-wallet" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-            Ví
-          </label>
+          <div className="mb-1 flex items-center justify-between gap-1">
+            <label htmlFor="tx-wallet" className="text-xs font-medium text-slate-600 dark:text-slate-400">
+              Ví
+            </label>
+            {linkedWalletLabel && (
+              <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                <Link2 className="h-3 w-3" aria-hidden="true" />
+                <span>{linkedWalletLabel}</span>
+              </span>
+            )}
+          </div>
           <select
             id="tx-wallet"
             value={effectiveWalletId}
@@ -134,14 +178,25 @@ export function FinanceQuickAdd({ wallets, categories, busy, onAdd }: FinanceQui
           >
             {!wallets.length ? (
               <option value="">Tạo ví trước</option>
+            ) : !matchingWallets.length ? (
+              <option value="">Chưa có ví {linkedWalletLabel}</option>
             ) : (
-              wallets.map((w) => (
+              matchingWallets.map((w) => (
                 <option key={w.id} value={w.id}>
-                  {w.name}
+                  {w.name} ({WALLET_TYPE_LABELS[w.wallet_type]})
                 </option>
               ))
             )}
           </select>
+          {allowedTypes && !matchingWallets.length && onRequestCreateWalletType && (
+            <button
+              type="button"
+              onClick={() => onRequestCreateWalletType(allowedTypes[0])}
+              className="mt-1 text-[11px] font-semibold text-amber-700 underline hover:text-amber-800 dark:text-amber-300"
+            >
+              + Tạo nhanh ví loại {WALLET_TYPE_LABELS[allowedTypes[0]]}
+            </button>
+          )}
         </div>
 
         <div className="md:col-span-3">
@@ -151,7 +206,7 @@ export function FinanceQuickAdd({ wallets, categories, busy, onAdd }: FinanceQui
           <select
             id="tx-cat"
             value={effectiveCategoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
+            onChange={(e) => handleCategoryChange(e.target.value)}
             className="w-full rounded-xl border border-stone-300 bg-white/80 px-2.5 py-2 text-sm dark:border-slate-700 dark:bg-slate-950/80"
           >
             {!filteredCategories.length ? (
@@ -201,7 +256,7 @@ export function FinanceQuickAdd({ wallets, categories, busy, onAdd }: FinanceQui
 
         <button
           type="submit"
-          disabled={busy || !wallets.length || numericAmount <= 0}
+          disabled={busy || !effectiveWalletId || numericAmount <= 0}
           className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
         >
           <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />

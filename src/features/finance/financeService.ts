@@ -77,7 +77,13 @@ export async function createWallet(
   return { ...data, balance: Number(data.balance) } as WalletRecord;
 }
 
-export async function updateWallet(walletId: string, name: string, balance: number, userId?: string): Promise<void> {
+export async function updateWallet(
+  walletId: string,
+  name: string,
+  balance: number,
+  userId?: string,
+  walletType?: WalletType,
+): Promise<void> {
   const client = requireClient();
   const cleanName = name.trim();
   if (!cleanName) throw new Error('Tên ví không được để trống.');
@@ -88,17 +94,23 @@ export async function updateWallet(walletId: string, name: string, balance: numb
     if (userId && !walletId.startsWith('offline-')) {
       enqueueOfflineAction(
         userId,
-        { type: 'update_wallet', payload: { walletId, name: cleanName, balance: safeBalance } },
+        { type: 'update_wallet', payload: { walletId, name: cleanName, balance: safeBalance, walletType } },
         `Sửa ví ${cleanName}: ${safeBalance.toLocaleString('vi-VN')} đ`,
       );
     }
     patchOfflineQueries<WalletRecord[]>(['finance', 'wallets'], (old) =>
-      old.map((w) => (w.id === walletId ? { ...w, name: cleanName, balance: safeBalance } : w)),
+      old.map((w) =>
+        w.id === walletId
+          ? { ...w, name: cleanName, balance: safeBalance, wallet_type: walletType ?? w.wallet_type }
+          : w,
+      ),
     );
   };
 
   if (!isNavigatorOnline() || walletId.startsWith('offline-')) { saveOffline(); return; }
-  const { error } = await client.from('wallets').update({ name: cleanName, balance: safeBalance }).eq('id', walletId);
+  const patch: Record<string, unknown> = { name: cleanName, balance: safeBalance };
+  if (walletType) patch.wallet_type = walletType;
+  const { error } = await client.from('wallets').update(patch).eq('id', walletId);
   if (error) {
     if (isLikelyOfflineError(error) && userId) { saveOffline(); return; }
     throw new Error('Không cập nhật được số dư ví.');

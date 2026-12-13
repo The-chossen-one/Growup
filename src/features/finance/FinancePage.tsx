@@ -4,6 +4,7 @@ import { Check, Pencil, Plus, Wallet, X } from 'lucide-react';
 import { usePrivacy } from '../../components/PrivacyContext';
 import type { WalletRecord, WalletType } from '../../lib/domainTypes';
 import {
+  WALLET_TYPE_LABELS,
   formatAmountInput,
   formatCurrency,
   parseAmountInput,
@@ -44,6 +45,7 @@ export function FinancePage() {
   const [showWalletForm, setShowWalletForm] = useState(false);
   const [editingWalletId, setEditingWalletId] = useState<string | null>(null);
   const [editWalletName, setEditWalletName] = useState('');
+  const [editWalletType, setEditWalletType] = useState<WalletType>('bank');
   const [editWalletBal, setEditWalletBal] = useState('');
   const [editBalFocused, setEditBalFocused] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -131,6 +133,7 @@ export function FinancePage() {
   const startEditWallet = (w: WalletRecord) => {
     setEditingWalletId(w.id);
     setEditWalletName(w.name);
+    setEditWalletType(w.wallet_type);
     setEditWalletBal(String(Math.max(0, Math.round(w.balance))));
     setEditBalFocused(false);
   };
@@ -139,13 +142,26 @@ export function FinancePage() {
     event.preventDefault();
     if (!editingWalletId) return;
     const ok = await runBusy(
-      () => updateWallet(editingWalletId, editWalletName, parseAmountInput(editWalletBal), user?.id),
+      () =>
+        updateWallet(
+          editingWalletId,
+          editWalletName,
+          parseAmountInput(editWalletBal),
+          user?.id,
+          editWalletType,
+        ),
       'Không cập nhật được số dư ví.',
     );
     if (ok) {
       setEditingWalletId(null);
       setEditBalFocused(false);
     }
+  };
+
+  const handleRequestCreateWalletType = (nextType: WalletType) => {
+    setWalletType(nextType);
+    setShowWalletForm(true);
+    document.getElementById('wallet-panel-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   const handleAddTx = (input: CreateTransactionInput) =>
@@ -226,10 +242,16 @@ export function FinancePage() {
         </div>
       </div>
 
-      <FinanceQuickAdd wallets={wallets} categories={categories} busy={busy} onAdd={handleAddTx} />
+      <FinanceQuickAdd
+        wallets={wallets}
+        categories={categories}
+        busy={busy}
+        onAdd={handleAddTx}
+        onRequestCreateWalletType={handleRequestCreateWalletType}
+      />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        <section className="glass-panel rounded-2xl p-5 lg:col-span-5">
+        <section id="wallet-panel-section" className="glass-panel rounded-2xl p-5 lg:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               <Wallet className="h-4 w-4 text-amber-600 dark:text-amber-300" aria-hidden="true" />
@@ -259,14 +281,26 @@ export function FinancePage() {
                   >
                     {isEditing ? (
                       <form onSubmit={handleSaveWalletEdit} className="space-y-2">
-                        <input
-                          aria-label="Sửa tên ví"
-                          type="text"
-                          required
-                          value={editWalletName}
-                          onChange={(e) => setEditWalletName(e.target.value)}
-                          className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-950"
-                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            aria-label="Sửa tên ví"
+                            type="text"
+                            required
+                            value={editWalletName}
+                            onChange={(e) => setEditWalletName(e.target.value)}
+                            className="w-full rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-950"
+                          />
+                          <select
+                            aria-label="Sửa loại ví"
+                            value={editWalletType}
+                            onChange={(e) => setEditWalletType(e.target.value as WalletType)}
+                            className="w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-950"
+                          >
+                            <option value="bank">Ngân hàng</option>
+                            <option value="cash">Tiền mặt</option>
+                            <option value="ewallet">Ví điện tử</option>
+                          </select>
+                        </div>
                         <div className="relative">
                           <input
                             aria-label="Sửa số dư ví"
@@ -319,7 +353,12 @@ export function FinancePage() {
                       </form>
                     ) : (
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-medium">{w.name}</span>
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate font-medium">{w.name}</span>
+                          <span className="shrink-0 rounded-md border border-stone-200/80 bg-stone-100/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                            {WALLET_TYPE_LABELS[w.wallet_type]}
+                          </span>
+                        </div>
                         <div className="flex shrink-0 items-center gap-2">
                           <span className="num-tabular font-semibold">{formatMaskedCurrency(w.balance, hideAmounts)}</span>
                           <button

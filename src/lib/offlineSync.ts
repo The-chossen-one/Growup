@@ -58,7 +58,7 @@ export type OfflineAction =
   | { type: 'create_transaction'; payload: OfflineCreateTransactionPayload }
   | { type: 'delete_transaction'; payload: { transactionId: string } }
   | { type: 'create_wallet'; payload: { userId: string; name: string; walletType: WalletType; initialBalance: number } }
-  | { type: 'update_wallet'; payload: { walletId: string; name: string; balance: number } }
+  | { type: 'update_wallet'; payload: { walletId: string; name: string; balance: number; walletType?: WalletType } }
   | { type: 'upsert_budget'; payload: { userId: string; categoryId: string; monthKey: string; limitAmount: number } }
   | { type: 'create_category'; payload: { userId: string; name: string; kind: TransactionKind } }
   | { type: 'seed_categories'; payload: { userId: string } }

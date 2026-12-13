@@ -3,6 +3,8 @@ import type {
   ExpenseCategoryRecord,
   TransactionKind,
   TransactionRecord,
+  WalletRecord,
+  WalletType,
 } from './domainTypes';
 
 export interface DefaultFinanceCategory {
@@ -10,6 +12,12 @@ export interface DefaultFinanceCategory {
   kind: TransactionKind;
   color_token: string;
 }
+
+export const WALLET_TYPE_LABELS: Record<WalletType, string> = {
+  bank: 'Ngân hàng',
+  cash: 'Tiền mặt',
+  ewallet: 'Ví điện tử',
+};
 
 export const DEFAULT_FINANCE_CATEGORIES: readonly DefaultFinanceCategory[] = [
   { name: 'Ăn uống', kind: 'expense', color_token: 'amber' },
@@ -20,25 +28,43 @@ export const DEFAULT_FINANCE_CATEGORIES: readonly DefaultFinanceCategory[] = [
   { name: 'Sức khỏe', kind: 'expense', color_token: 'emerald' },
   { name: 'Tập luyện', kind: 'expense', color_token: 'lime' },
   { name: 'Cá nhân', kind: 'expense', color_token: 'violet' },
-  { name: 'Lương / Thu nhập chính', kind: 'income', color_token: 'emerald' },
+  { name: 'Lương', kind: 'income', color_token: 'emerald' },
+  { name: 'Thu nhập chính', kind: 'income', color_token: 'green' },
   { name: 'Thu nhập phụ', kind: 'income', color_token: 'teal' },
+  { name: 'Tiền mặt', kind: 'income', color_token: 'amber' },
+  { name: 'Chuyển khoản', kind: 'income', color_token: 'sky' },
 ];
 
-const LEGACY_EXPENSE_SPLITS: readonly {
+const LEGACY_CATEGORY_SPLITS: readonly {
+  kind: TransactionKind;
   legacyName: string;
   renameTo: string;
   companion: DefaultFinanceCategory;
 }[] = [
   {
+    kind: 'expense',
     legacyName: 'Nhà ở / Hóa đơn',
     renameTo: 'Nhà ở',
     companion: { name: 'Hóa đơn', kind: 'expense', color_token: 'cyan' },
   },
   {
+    kind: 'expense',
     legacyName: 'Sức khỏe / Tập luyện',
     renameTo: 'Sức khỏe',
     companion: { name: 'Tập luyện', kind: 'expense', color_token: 'lime' },
   },
+  {
+    kind: 'income',
+    legacyName: 'Lương / Thu nhập chính',
+    renameTo: 'Lương',
+    companion: { name: 'Thu nhập chính', kind: 'income', color_token: 'green' },
+  },
+];
+
+const REQUIRED_EXISTING_USER_CATEGORIES: readonly DefaultFinanceCategory[] = [
+  { name: 'Cá nhân', kind: 'expense', color_token: 'violet' },
+  { name: 'Tiền mặt', kind: 'income', color_token: 'amber' },
+  { name: 'Chuyển khoản', kind: 'income', color_token: 'sky' },
 ];
 
 export interface CategoryMigrationPlan {
@@ -49,38 +75,68 @@ export interface CategoryMigrationPlan {
 export function planCategoryMigration(
   existing: Pick<ExpenseCategoryRecord, 'id' | 'name' | 'kind'>[],
 ): CategoryMigrationPlan {
-  const expenseRows = existing.filter((c) => c.kind === 'expense');
-  if (expenseRows.length === 0) return { renames: [], inserts: [] };
+  if (existing.length === 0) return { renames: [], inserts: [] };
 
-  const existingExpenseNames = new Set(expenseRows.map((c) => c.name.trim().toLowerCase()));
+  const keyOf = (kind: TransactionKind, name: string) => `${kind}:${name.trim().toLowerCase()}`;
+  const existingKeys = new Set(existing.map((c) => keyOf(c.kind, c.name)));
   const renames: { id: string; toName: string }[] = [];
   const inserts: DefaultFinanceCategory[] = [];
-  const plannedInsertNames = new Set<string>();
+  const plannedInsertKeys = new Set<string>();
 
   const queueInsert = (cat: DefaultFinanceCategory) => {
-    const key = cat.name.toLowerCase();
-    if (!existingExpenseNames.has(key) && !plannedInsertNames.has(key)) {
-      plannedInsertNames.add(key);
+    const k = keyOf(cat.kind, cat.name);
+    if (!existingKeys.has(k) && !plannedInsertKeys.has(k)) {
+      plannedInsertKeys.add(k);
       inserts.push(cat);
     }
   };
 
-  for (const split of LEGACY_EXPENSE_SPLITS) {
-    const legacyRow = expenseRows.find(
-      (c) => c.name.trim().toLowerCase() === split.legacyName.toLowerCase(),
+  for (const split of LEGACY_CATEGORY_SPLITS) {
+    const legacyRow = existing.find(
+      (c) => c.kind === split.kind && c.name.trim().toLowerCase() === split.legacyName.toLowerCase(),
     );
     if (!legacyRow) continue;
 
-    const targetKey = split.renameTo.toLowerCase();
-    if (!existingExpenseNames.has(targetKey)) {
+    const targetKey = keyOf(split.kind, split.renameTo);
+    if (!existingKeys.has(targetKey)) {
       renames.push({ id: legacyRow.id, toName: split.renameTo });
-      existingExpenseNames.add(targetKey);
+      existingKeys.add(targetKey);
     }
     queueInsert(split.companion);
   }
 
-  queueInsert({ name: 'Cá nhân', kind: 'expense', color_token: 'violet' });
+  for (const req of REQUIRED_EXISTING_USER_CATEGORIES) {
+    queueInsert(req);
+  }
+
   return { renames, inserts };
+}
+
+export function getAllowedWalletTypesForCategory(
+  categoryName: string | null | undefined,
+): WalletType[] | null {
+  const norm = (categoryName ?? '').trim().toLowerCase();
+  if (norm === 'tiền mặt') return ['cash'];
+  if (norm === 'chuyển khoản') return ['bank', 'ewallet'];
+  return null;
+}
+
+export function filterWalletsForCategory<T extends Pick<WalletRecord, 'id' | 'wallet_type'>>(
+  wallets: T[],
+  categoryName: string | null | undefined,
+): {
+  allowedTypes: WalletType[] | null;
+  matchingWallets: T[];
+} {
+  const allowedTypes = getAllowedWalletTypesForCategory(categoryName);
+  if (!allowedTypes) {
+    return { allowedTypes: null, matchingWallets: wallets };
+  }
+  const allowedSet = new Set<WalletType>(allowedTypes);
+  return {
+    allowedTypes,
+    matchingWallets: wallets.filter((w) => allowedSet.has(w.wallet_type)),
+  };
 }
 
 export interface CashflowSummary {
