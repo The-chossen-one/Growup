@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BUILTIN_ALARM_TONES,
+  DEFAULT_ALARM_PREFS,
   buildIcsForDayTasks,
   findDueStartReminders,
   findOverdueUnfinishedTasks,
   getTaskDeadlineMs,
+  sanitizeAlarmPreferences,
+  validateAlarmAudioFile,
 } from '../src/lib/scheduleAlarm';
 import type { TaskRecord } from '../src/lib/types';
 
@@ -87,5 +91,56 @@ describe('scheduleAlarm deadline, overdue auto-miss, reminders, and ICS export',
     expect(ics).toContain('TRIGGER:-PT5M');
     expect(ics).toContain('TRIGGER;RELATED=END:PT0M');
     expect(ics).not.toContain('ics-untimed');
+  });
+
+  it('provides 9 distinct built-in alarm tones and strictly validates external audio files', () => {
+    expect(BUILTIN_ALARM_TONES.map((t) => t.id)).toEqual([
+      'soft',
+      'standard',
+      'urgent',
+      'zen-bell',
+      'crystal',
+      'marimba',
+      'digital',
+      'sunrise',
+      'radar',
+    ]);
+
+    expect(validateAlarmAudioFile({ name: 'ring.mp3', type: 'audio/mpeg', size: 1_500_000 }).ok).toBe(true);
+    expect(validateAlarmAudioFile({ name: 'bell.wav', type: 'audio/wav', size: 800_000 }).ok).toBe(true);
+    expect(validateAlarmAudioFile({ name: 'voice.m4a', type: '', size: 400_000 }).ok).toBe(true);
+
+    expect(validateAlarmAudioFile({ name: 'evil.svg', type: 'image/svg+xml', size: 1000 }).ok).toBe(false);
+    expect(validateAlarmAudioFile({ name: 'evil.html', type: 'text/html', size: 500 }).ok).toBe(false);
+    expect(validateAlarmAudioFile({ name: 'huge.mp3', type: 'audio/mpeg', size: 12 * 1024 * 1024 }).ok).toBe(false);
+  });
+
+  it('sanitizes alarm preferences including custom sound IDs and volume bounds', () => {
+    expect(sanitizeAlarmPreferences(null)).toEqual(DEFAULT_ALARM_PREFS);
+
+    const customValid = sanitizeAlarmPreferences({
+      tone: 'custom',
+      customSoundId: 'snd_abc12345',
+      volumePct: 120,
+      remindBeforeMinutes: 10,
+    });
+    expect(customValid.tone).toBe('custom');
+    expect(customValid.customSoundId).toBe('snd_abc12345');
+    expect(customValid.volumePct).toBe(100);
+    expect(customValid.remindBeforeMinutes).toBe(10);
+
+    // Rejects malicious customSoundId and falls back cleanly to standard
+    const customInvalid = sanitizeAlarmPreferences({
+      tone: 'custom',
+      customSoundId: '../etc/passwd',
+      volumePct: 2,
+    });
+    expect(customInvalid.tone).toBe('standard');
+    expect(customInvalid.customSoundId).toBeNull();
+    expect(customInvalid.volumePct).toBe(10);
+
+    // Accepts new built-in tones
+    expect(sanitizeAlarmPreferences({ tone: 'zen-bell' }).tone).toBe('zen-bell');
+    expect(sanitizeAlarmPreferences({ tone: 'marimba' }).tone).toBe('marimba');
   });
 });

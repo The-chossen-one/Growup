@@ -11,8 +11,9 @@ import {
   findDueStartReminders,
   findOverdueUnfinishedTasks,
   loadAlarmPreferences,
-  playAlarmTone,
+  playConfiguredAlarm,
   showSystemNotification,
+  stopActiveAlarmAudio,
   triggerDeviceVibration,
   type AlarmPreferences,
 } from '../lib/scheduleAlarm';
@@ -71,7 +72,7 @@ export function ScheduleAlarmHost() {
         if (firedRef.current.has(key)) continue;
         firedRef.current.add(key);
 
-        if (prefs.soundEnabled) playAlarmTone(prefs.tone);
+        if (prefs.soundEnabled) void playConfiguredAlarm(prefs);
         if (prefs.vibrateEnabled) triggerDeviceVibration('reminder');
         showSystemNotification('Đến giờ thực hiện nhiệm vụ', `[P${task.priority}] ${task.title}`);
         setAlerts((prev) => [
@@ -96,7 +97,12 @@ export function ScheduleAlarmHost() {
           void queryClient.invalidateQueries({ queryKey: ['tasks'] });
           void queryClient.invalidateQueries({ queryKey: ['review'] });
         }
-        if (prefs.soundEnabled) playAlarmTone('urgent');
+        if (prefs.soundEnabled) {
+          void playConfiguredAlarm(
+            prefs.tone === 'custom' ? prefs : { ...prefs, tone: 'urgent' },
+            'urgent',
+          );
+        }
         if (prefs.vibrateEnabled) triggerDeviceVibration('overdue');
         showSystemNotification(
           'Quá giờ — Không hoàn thành nhiệm vụ',
@@ -125,7 +131,10 @@ export function ScheduleAlarmHost() {
 
   if (!alerts.length) return null;
 
-  const dismiss = (id: string) => setAlerts((prev) => prev.filter((a) => a.id !== id));
+  const dismiss = (id: string) => {
+    stopActiveAlarmAudio();
+    setAlerts((prev) => prev.filter((a) => a.id !== id));
+  };
 
   const handleMarkDone = async (alert: ActiveAlarmAlert) => {
     await toggleTaskDone(alert.task);
