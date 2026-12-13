@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Check, Moon, Palette, RotateCcw, SlidersHorizontal, Sun } from 'lucide-react';
 import {
-  ACCENT_PRESET_HEXES, APP_STYLE_OPTIONS, STYLE_CHANGE_EVENT,
+  ACCENT_PRESET_HEXES, APP_STYLE_OPTIONS, AURA_SURFACE_OPTIONS, STYLE_CHANGE_EVENT,
   loadAppStyle, loadDarkModePreference, loadThemeCustomOptions,
   resetThemeToDefault, saveAppStyle, saveDarkModePreference, saveThemeCustomOptions,
   type AppStyleKey, type DensityPreset, type FontPreset,
   type RadiusPreset, type SurfacePattern, type ThemeCustomOptions,
 } from '../lib/themeStudio';
+import { pushToast } from './ToastHost';
 
 const RADIUS_OPTS: { key: RadiusPreset; label: string }[] = [
   { key: 'sharp', label: 'Sắc nét' }, { key: 'balanced', label: 'Cân bằng' }, { key: 'soft', label: 'Bo mềm' },
@@ -67,7 +68,7 @@ function ModeToggle({ dark, onSelect, compact = false }: { dark: boolean; onSele
 }
 
 export function ThemeStudioHeaderButton() {
-  const { style, dark, selectStyle, selectDark } = useThemeStudioState();
+  const { style, dark, custom, selectStyle, selectDark, updateCustom } = useThemeStudioState();
   const [open, setOpen] = useState(false);
 
   return (
@@ -77,7 +78,7 @@ export function ThemeStudioHeaderButton() {
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-label="Chọn phong cách giao diện (Theme Studio)"
-        title="Đổi nhanh Theme Studio (9 phong cách × Sáng/Tối)"
+        title="Đổi nhanh AURA 2.0 & 9 bộ màu"
         className={`rounded-full border p-1.5 transition ${open ? 'theme-accent-pill' : 'border-stone-200 bg-white/70 text-slate-600 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300'}`}
       >
         <Palette className="h-3.5 w-3.5" aria-hidden="true" />
@@ -86,13 +87,26 @@ export function ThemeStudioHeaderButton() {
       {open && (
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
-          <div role="dialog" aria-label="Chọn nhanh phong cách giao diện" className="glass-panel animate-fade-up absolute right-0 top-9 z-40 w-72 rounded-2xl p-3 shadow-xl">
+          <div role="dialog" aria-label="Chọn nhanh phong cách giao diện" className="glass-panel animate-fade-up absolute right-0 top-9 z-40 w-76 rounded-2xl p-3 shadow-xl">
             <div className="flex items-center justify-between gap-2 border-b border-stone-200/70 pb-2 dark:border-slate-800">
-              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">Theme Studio (9 bộ)</span>
+              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">AURA 2.0 • Theme Studio</span>
               <ModeToggle dark={dark} onSelect={selectDark} compact />
             </div>
 
-            <div className="mt-2 max-h-72 space-y-1 overflow-y-auto pr-0.5">
+            <div className="mt-2 grid grid-cols-3 gap-1 rounded-xl border border-stone-200/80 p-1 text-[10px] dark:border-slate-800">
+              {AURA_SURFACE_OPTIONS.map((a) => (
+                <button
+                  key={a.key}
+                  type="button"
+                  onClick={() => { updateCustom({ aura: a.key }); pushToast(`Đã chuyển bề mặt: ${a.name}`, 'info', true); }}
+                  className={`rounded-lg px-1.5 py-1 font-semibold transition ${custom.aura === a.key ? 'theme-accent-btn' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'}`}
+                >
+                  {a.key === 'liquid' ? 'Liquid' : a.key === 'swiss' ? 'Swiss' : 'Spatial'}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-2 max-h-64 space-y-1 overflow-y-auto pr-0.5">
               {APP_STYLE_OPTIONS.map((opt) => {
                 const active = style === opt.key;
                 const swatches = dark ? opt.darkSwatches : opt.lightSwatches;
@@ -154,6 +168,21 @@ export function ThemeStudioSettingsCard() {
             <span>Mặc định</span>
           </button>
         </div>
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        {AURA_SURFACE_OPTIONS.map((a) => {
+          const active = custom.aura === a.key;
+          return (
+            <button key={a.key} type="button" aria-pressed={active} onClick={() => { updateCustom({ aura: a.key }); pushToast(`Đã bật kiến trúc ${a.name}`, 'info', true); }} className={`motion-card rounded-xl border p-3 text-left transition ${active ? 'theme-accent-pill' : 'border-stone-200/80 bg-white/60 text-slate-800 hover:border-stone-300 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-200'}`}>
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-xs font-bold">{a.name}</p>
+                {active && <span className="theme-accent-btn inline-flex h-4 w-4 items-center justify-center rounded-full"><Check className="h-2.5 w-2.5" aria-hidden="true" /></span>}
+              </div>
+              <p className="mt-1 text-[10px] opacity-80">{a.tagline}</p>
+            </button>
+          );
+        })}
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">

@@ -6,14 +6,26 @@ export type RadiusPreset = 'sharp' | 'balanced' | 'soft';
 export type FontPreset = 'sans' | 'serif' | 'mono';
 export type DensityPreset = 'compact' | 'comfortable';
 export type SurfacePattern = 'dots' | 'aurora' | 'clean';
+export type AuraSurfaceMode = 'liquid' | 'swiss' | 'spatial';
 
 export interface ThemeCustomOptions {
+  aura: AuraSurfaceMode;
   accentHex: string | null;
   radius: RadiusPreset;
   font: FontPreset;
   density: DensityPreset;
   pattern: SurfacePattern;
 }
+
+export const AURA_SURFACE_OPTIONS: readonly {
+  key: AuraSurfaceMode;
+  name: string;
+  tagline: string;
+}[] = [
+  { key: 'liquid', name: 'Liquid Glass Bento', tagline: 'Kính quang học trong trẻo, nổi khối nhẹ kiểu Apple + Linear' },
+  { key: 'swiss', name: 'Swiss Luxury', tagline: 'Tối giản tạp chí Thụy Sĩ, tiêu đề Serif sang trọng, ít nhiễu' },
+  { key: 'spatial', name: 'Spatial Cockpit', tagline: 'Không gian VisionOS, ánh sáng viền 3D sâu và hiện đại' },
+];
 
 export interface AppStyleMeta {
   key: AppStyleKey;
@@ -47,6 +59,7 @@ export const ACCENT_PRESET_HEXES: readonly { label: string; hex: string }[] = [
 ];
 
 export const DEFAULT_CUSTOM_OPTIONS: ThemeCustomOptions = {
+  aura: 'liquid',
   accentHex: null,
   radius: 'balanced',
   font: 'sans',
@@ -100,6 +113,8 @@ export function computeAccentContrast(hex: string): {
 export function sanitizeCustomOptions(raw: unknown): ThemeCustomOptions {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_CUSTOM_OPTIONS };
   const obj = raw as Record<string, unknown>;
+  const aura: AuraSurfaceMode =
+    obj.aura === 'liquid' || obj.aura === 'swiss' || obj.aura === 'spatial' ? obj.aura : 'liquid';
   const radius: RadiusPreset =
     obj.radius === 'sharp' || obj.radius === 'balanced' || obj.radius === 'soft' ? obj.radius : 'balanced';
   const font: FontPreset =
@@ -109,7 +124,7 @@ export function sanitizeCustomOptions(raw: unknown): ThemeCustomOptions {
   const pattern: SurfacePattern =
     obj.pattern === 'dots' || obj.pattern === 'aurora' || obj.pattern === 'clean' ? obj.pattern : 'dots';
   const accentHex = isValidHexColor(obj.accentHex) ? obj.accentHex.trim().toUpperCase() : null;
-  return { accentHex, radius, font, density, pattern };
+  return { aura, accentHex, radius, font, density, pattern };
 }
 
 export function loadAppStyle(): AppStyleKey {
@@ -147,6 +162,7 @@ export function loadDarkModePreference(): boolean {
 export function applyCustomOptionsToDocument(opts: ThemeCustomOptions, dark: boolean): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  root.dataset.aura = opts.aura;
   root.dataset.radius = opts.radius;
   root.dataset.font = opts.font;
   root.dataset.density = opts.density;

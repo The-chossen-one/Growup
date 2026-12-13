@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Pencil, Plus, Wallet, X } from 'lucide-react';
 import { usePrivacy } from '../../components/PrivacyContext';
+import { pushToast } from '../../components/ToastHost';
 import type { WalletRecord, WalletType } from '../../lib/domainTypes';
 import {
   WALLET_TYPE_LABELS,
@@ -101,12 +102,17 @@ export function FinancePage() {
     await queryClient.invalidateQueries({ queryKey: ['finance'] });
   };
 
-  const runBusy = async (action: () => Promise<void>, fallback: string): Promise<boolean> => {
+  const runBusy = async (
+    action: () => Promise<void>,
+    fallback: string,
+    successToast?: string,
+  ): Promise<boolean> => {
     setErrorMsg(null);
     setBusy(true);
     try {
       await action();
       await refresh();
+      if (successToast) pushToast(successToast, 'success', true);
       return true;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : fallback);
@@ -122,7 +128,7 @@ export function FinancePage() {
     const ok = await runBusy(async () => {
       await createWallet(user.id, walletName, walletType, parseAmountInput(walletInitBal));
       if (!categoriesQuery.data?.length) await seedDefaultCategories(user.id);
-    }, 'Không tạo được ví.');
+    }, 'Không tạo được ví.', 'Đã tạo ví mới thành công.');
     if (ok) {
       setWalletName('');
       setWalletInitBal('');
@@ -151,6 +157,7 @@ export function FinancePage() {
           editWalletType,
         ),
       'Không cập nhật được số dư ví.',
+      'Đã cập nhật thông tin ví.',
     );
     if (ok) {
       setEditingWalletId(null);
@@ -165,13 +172,25 @@ export function FinancePage() {
   };
 
   const handleAddTx = (input: CreateTransactionInput) =>
-    user ? runBusy(() => createTransaction(user.id, input), 'Không lưu được giao dịch.') : Promise.resolve(false);
+    user
+      ? runBusy(
+          () => createTransaction(user.id, input),
+          'Không lưu được giao dịch.',
+          input.kind === 'income' ? 'Đã ghi nhận khoản thu mới.' : 'Đã ghi nhận khoản chi mới.',
+        )
+      : Promise.resolve(false);
 
   const handleSaveBudget = (catId: string, lim: number) =>
-    user ? runBusy(() => upsertBudget(user.id, catId, monthKey, lim), 'Không lưu được hạn mức ngân sách.') : Promise.resolve(false);
+    user
+      ? runBusy(
+          () => upsertBudget(user.id, catId, monthKey, lim),
+          'Không lưu được hạn mức ngân sách.',
+          'Đã cập nhật hạn mức chi tiêu.',
+        )
+      : Promise.resolve(false);
 
   const handleDeleteTx = (id: string) =>
-    runBusy(() => deleteTransaction(id, user?.id), 'Không xóa được giao dịch.');
+    runBusy(() => deleteTransaction(id, user?.id), 'Không xóa được giao dịch.', 'Đã xóa giao dịch.');
 
   const handleSeedCats = () =>
     user ? runBusy(() => seedDefaultCategories(user.id), 'Không khởi tạo được hạng mục mẫu.') : Promise.resolve(false);
@@ -270,14 +289,20 @@ export function FinancePage() {
           {!wallets.length ? (
             <p className="mt-3 text-xs text-slate-500">Chưa có ví nào. Hãy tạo ví đầu tiên bên dưới.</p>
           ) : (
-            <ul className="mt-3 space-y-2">
+            <ul className="mt-3 space-y-2.5">
               {wallets.map((w) => {
                 const isEditing = editingWalletId === w.id;
                 const parsedEditBal = parseAmountInput(editWalletBal);
+                const walletAccent =
+                  w.wallet_type === 'cash'
+                    ? 'border-l-amber-500'
+                    : w.wallet_type === 'ewallet'
+                      ? 'border-l-sky-500'
+                      : 'border-l-emerald-500';
                 return (
                   <li
                     key={w.id}
-                    className="rounded-xl border border-stone-200/80 bg-white/50 px-3 py-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/40"
+                    className={`motion-card rounded-xl border border-l-4 border-stone-200/80 bg-white/60 px-3.5 py-3 text-xs dark:border-slate-800 dark:bg-slate-950/50 ${walletAccent}`}
                   >
                     {isEditing ? (
                       <form onSubmit={handleSaveWalletEdit} className="space-y-2">

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3, CalendarClock, CheckCircle2, Compass, Eye, EyeOff, HelpCircle,
-  Lock, LogOut, Menu, Moon, Plus, Settings, Sparkles, Sun, Timer, Wallet, X, type LucideIcon,
+  Lock, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sparkles, Sun, Timer, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { APP_MODULES } from './modules';
 import { preloadModule } from './routePreload';
@@ -14,6 +14,7 @@ import { PrivacyProvider, usePrivacy } from '../components/PrivacyContext';
 import { QuickCaptureModal, triggerQuickCaptureModal } from '../components/QuickCaptureModal';
 import { ScheduleAlarmHost } from '../components/ScheduleAlarmHost';
 import { ThemeStudioHeaderButton } from '../components/ThemeStyleSwitcher';
+import { ToastHost } from '../components/ToastHost';
 import { WallpaperBackdrop } from '../components/WallpaperBackdrop';
 import {
   STYLE_CHANGE_EVENT,
@@ -120,6 +121,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [guideKey, setGuideKey] = useState<ModuleKey | null>(null);
   const [darkMode, setDarkMode] = useState<boolean>(() => loadDarkModePreference());
+  const [sidebarSlim, setSidebarSlim] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return window.localStorage.getItem('kychu-sidebar-slim') === '1';
+  });
+
+  const toggleSidebarSlim = () => {
+    const next = !sidebarSlim;
+    setSidebarSlim(next);
+    try {
+      window.localStorage.setItem('kychu-sidebar-slim', next ? '1' : '0');
+    } catch { /* ignore */ }
+  };
 
   useEffect(() => {
     const syncDark = () => setDarkMode(loadDarkModePreference());
@@ -153,23 +166,45 @@ export function AppShell({ children }: { children: ReactNode }) {
     <FocusProvider>
       <WallpaperBackdrop />
       <div className="bg-cockpit-grid relative z-10 flex min-h-screen text-slate-900 dark:text-slate-100">
-        <aside aria-label="Điều hướng chính" className="glass-bar hidden w-68 shrink-0 flex-col border-r border-stone-200/80 md:flex dark:border-slate-800/80">
-          <div className="flex items-center gap-2.5 border-b border-stone-200/80 px-5 py-4 dark:border-slate-800/80">
-            <div className="theme-accent-btn flex h-8 w-8 items-center justify-center rounded-lg">
-              <Compass className="h-4 w-4" aria-hidden="true" />
+        <aside
+          aria-label="Điều hướng chính"
+          className={`glass-bar hidden shrink-0 flex-col border-r border-stone-200/80 transition-[width] duration-200 md:flex dark:border-slate-800/80 ${
+            sidebarSlim ? 'w-20' : 'w-68'
+          }`}
+        >
+          <div className={`flex items-center border-b border-stone-200/80 py-4 dark:border-slate-800/80 ${sidebarSlim ? 'justify-center px-2' : 'justify-between gap-2 px-4'}`}>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="theme-accent-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
+                <Compass className="h-4 w-4" aria-hidden="true" />
+              </div>
+              {!sidebarSlim && (
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold tracking-tight">Ky Chu OS</p>
+                  <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{user?.email ?? 'Tài khoản cá nhân'}</p>
+                </div>
+              )}
             </div>
-            <div className="min-w-0">
-              <p className="text-sm font-semibold tracking-tight">Ky Chu OS</p>
-              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{user?.email ?? 'Tài khoản cá nhân'}</p>
-            </div>
+            {!sidebarSlim && (
+              <button
+                type="button"
+                onClick={toggleSidebarSlim}
+                aria-label="Thu gọn thanh bên"
+                title="Thu gọn thanh bên để mở rộng không gian Bento"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-stone-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              >
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
           <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
             {SIDEBAR_GROUPS.map((group) => (
               <div key={group.label}>
-                <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                  {group.label}
-                </p>
+                {!sidebarSlim && (
+                  <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    {group.label}
+                  </p>
+                )}
                 <div className="space-y-0.5">
                   {group.keys.map((key) => {
                     const mod = moduleByKey.get(key);
@@ -180,10 +215,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <NavLink
                           to={mod.path}
                           end={mod.path === '/'}
+                          title={mod.label}
                           onMouseEnter={() => preloadModule(mod.key)}
                           onFocus={() => preloadModule(mod.key)}
                           className={({ isActive }) =>
-                            `flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition ${
+                            `flex min-h-[40px] min-w-0 flex-1 items-center rounded-xl border text-xs font-medium transition ${
+                              sidebarSlim ? 'justify-center px-2' : 'gap-2.5 px-2.5'
+                            } ${
                               isActive
                                 ? 'theme-accent-pill'
                                 : 'border-transparent text-slate-600 hover:bg-stone-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
@@ -191,18 +229,20 @@ export function AppShell({ children }: { children: ReactNode }) {
                           }
                         >
                           <ModuleIcon moduleKey={mod.key} />
-                          <span className="truncate">{mod.label}</span>
+                          {!sidebarSlim && <span className="truncate">{mod.label}</span>}
                         </NavLink>
-                        <button
-                          type="button"
-                          onClick={() => toggleGuide(mod.key)}
-                          aria-label={`Ghi chú hướng dẫn ${mod.label}`}
-                          aria-pressed={guideActive}
-                          title={`Ghi chú hướng dẫn ${mod.label}`}
-                          className={`shrink-0 rounded-lg p-1.5 transition ${guideActive ? 'theme-accent-pill border' : 'text-slate-400 hover:bg-stone-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200'}`}
-                        >
-                          <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
+                        {!sidebarSlim && (
+                          <button
+                            type="button"
+                            onClick={() => toggleGuide(mod.key)}
+                            aria-label={`Ghi chú hướng dẫn ${mod.label}`}
+                            aria-pressed={guideActive}
+                            title={`Ghi chú hướng dẫn ${mod.label}`}
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition ${guideActive ? 'theme-accent-pill border' : 'text-slate-400 hover:bg-stone-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200'}`}
+                          >
+                            <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        )}
                       </div>
                     );
                   })}
@@ -211,19 +251,30 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
 
-          <div className="flex items-center justify-between border-t border-stone-200/80 px-3 py-3 dark:border-slate-800/80">
-            <button type="button" onClick={toggleDarkMode} aria-label="Chuyển giao diện sáng tối" className="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
+          <div className={`flex border-t border-stone-200/80 px-3 py-3 dark:border-slate-800/80 ${sidebarSlim ? 'flex-col items-center gap-1.5' : 'items-center justify-between'}`}>
+            {sidebarSlim && (
+              <button
+                type="button"
+                onClick={toggleSidebarSlim}
+                aria-label="Mở rộng thanh bên"
+                title="Mở rộng thanh bên"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+            <button type="button" onClick={toggleDarkMode} aria-label="Chuyển giao diện sáng tối" title={darkMode ? 'Chuyển sang Sáng' : 'Chuyển sang Tối'} className="inline-flex min-h-[38px] items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
               {darkMode ? <Sun className="h-4 w-4 text-amber-300" /> : <Moon className="h-4 w-4" />}
-              <span>{darkMode ? 'Sáng' : 'Tối'}</span>
+              {!sidebarSlim && <span>{darkMode ? 'Sáng' : 'Tối'}</span>}
             </button>
-            <button type="button" onClick={() => void signOut()} className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
+            <button type="button" onClick={() => void signOut()} aria-label="Đăng xuất" title="Đăng xuất" className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span>Đăng xuất</span>
+              {!sidebarSlim && <span>Đăng xuất</span>}
             </button>
           </div>
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col pb-24 md:pb-0">
+        <div className="pb-safe-dock flex min-w-0 flex-1 flex-col md:pb-0">
           <header className="glass-bar sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-stone-200/80 px-4 py-3 md:px-6 dark:border-slate-800/80">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -292,7 +343,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
         </div>
 
-        <nav aria-label="Điều hướng di động" className="glass-bar fixed inset-x-3 bottom-2.5 z-50 grid grid-cols-5 rounded-2xl border border-stone-200/80 p-1 shadow-lg md:hidden dark:border-slate-800/80">
+        <nav aria-label="Điều hướng di động" className="glass-bar bottom-safe-dock fixed inset-x-3 z-50 grid grid-cols-5 rounded-2xl border border-stone-200/80 p-1 shadow-lg md:hidden dark:border-slate-800/80">
           {primaryMobileModules.map((mod) => (
             <NavLink
               key={mod.key}
@@ -300,7 +351,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               end={mod.path === '/'}
               onClick={() => setDrawerOpen(false)}
               className={({ isActive }) =>
-                `flex flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[11px] font-medium transition ${
+                `flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[11px] font-medium transition ${
                   isActive
                     ? 'theme-accent-pill'
                     : 'border-transparent text-slate-500 dark:text-slate-400'
@@ -311,7 +362,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>{mod.shortLabel}</span>
             </NavLink>
           ))}
-          <button type="button" onClick={() => setDrawerOpen((prev) => !prev)} aria-expanded={drawerOpen} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <button type="button" onClick={() => setDrawerOpen((prev) => !prev)} aria-expanded={drawerOpen} className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
             {drawerOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             <span>Thêm</span>
           </button>
@@ -352,6 +403,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
         <ScheduleAlarmHost />
         <QuickCaptureModal />
+        <ToastHost />
       </div>
     </FocusProvider>
     </PrivacyProvider>

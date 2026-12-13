@@ -1,16 +1,21 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckSquare, Play, Square, Target } from 'lucide-react';
+import { ArrowUpRight, CheckSquare, Play, Square, Target, Wallet } from 'lucide-react';
+import { usePrivacy } from '../../components/PrivacyContext';
+import { pushToast } from '../../components/ToastHost';
 import {
   formatDateDmy, getMonthDateRange, getPriorityTier, parseGoalTier, sortTasksByImportance,
 } from '../../lib/calendar';
 import type { GoalRecord } from '../../lib/domainTypes';
+import { summarizeCashflow } from '../../lib/finance';
+import { formatMaskedCurrency } from '../../lib/privacyLock';
 import { formatTimeHm } from '../../lib/schedule';
 import { useTodayKey } from '../../lib/useTodayKey';
 import type { TaskRecord } from '../../lib/types';
 import { getOrSyncDailyQuote } from '../ai/aiService';
 import { useAuth } from '../auth/AuthContext';
+import { listTransactionsForMonth, listWallets } from '../finance/financeService';
 import { startFocusSession } from '../focus/focusService';
 import { listHabits } from '../habits/habitService';
 import { MonthlyCalendar } from '../schedule/MonthlyCalendar';
@@ -36,9 +41,11 @@ const TIER_BADGE = {
 
 export function TodayPage() {
   const { user } = useAuth();
+  const { hideAmounts } = usePrivacy();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const todayKey = useTodayKey();
+  const currentMonthKey = todayKey.slice(0, 7);
 
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [visibleMonth, setVisibleMonth] = useState(todayKey.slice(0, 7));
@@ -78,10 +85,28 @@ export function TodayPage() {
     staleTime: 60 * 60 * 1000,
     retry: 0,
   });
+  const walletsQuery = useQuery({
+    queryKey: ['finance', 'wallets', user?.id],
+    queryFn: () => (user ? listWallets(user.id) : Promise.resolve([])),
+    enabled: Boolean(user),
+  });
+  const monthTxQuery = useQuery({
+    queryKey: ['finance', 'transactions', user?.id, currentMonthKey],
+    queryFn: () => (user ? listTransactionsForMonth(user.id, currentMonthKey) : Promise.resolve([])),
+    enabled: Boolean(user),
+  });
 
   const monthTasks = monthTasksQuery.data ?? [];
   const monthGoals = monthGoalsQuery.data ?? [];
   const dayNotes = dayNotesQuery.data ?? {};
+  const totalWalletBalance = useMemo(
+    () => (walletsQuery.data ?? []).reduce((sum, w) => sum + w.balance, 0),
+    [walletsQuery.data],
+  );
+  const monthCashflow = useMemo(
+    () => summarizeCashflow(monthTxQuery.data ?? []),
+    [monthTxQuery.data],
+  );
 
   const dayStats = useMemo(() => {
     const stats: Record<string, { total: number; done: number }> = {};
@@ -131,10 +156,16 @@ export function TodayPage() {
 
   const handleToggleTask = async (task: TaskRecord) => {
     setErrorMsg(null);
+    const becomingDone = task.status !== 'done';
     try {
       await toggleTaskDone(task);
       await queryClient.invalidateQueries({ queryKey: ['tasks'] });
       await queryClient.invalidateQueries({ queryKey: ['review'] });
+      pushToast(
+        becomingDone ? `Đã hoàn thành: ${task.title}` : `Đã mở lại: ${task.title}`,
+        'success',
+        becomingDone,
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không cập nhật được trạng thái nhiệm vụ.');
     }
@@ -142,9 +173,15 @@ export function TodayPage() {
 
   const handleToggleGoal = async (goal: GoalRecord) => {
     setErrorMsg(null);
+    const becomingDone = goal.status !== 'completed';
     try {
       await toggleDatedGoalDone(goal);
       await queryClient.invalidateQueries({ queryKey: ['goals'] });
+      pushToast(
+        becomingDone ? `Đã chốt mục tiêu: ${goal.title}` : `Đã mở lại mục tiêu: ${goal.title}`,
+        'success',
+        becomingDone,
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không cập nhật được mục tiêu.');
     }
@@ -203,14 +240,56 @@ export function TodayPage() {
         </p>
       )}
 
-      <TodayHeroCard
-        doneCount={doneCount}
-        totalCount={totalCount}
-        completionPct={completionPct}
-        bestCurrentStreak={bestCurrentStreak}
-        nextPriorityTask={nextPriorityTask}
-        onStartNextFocus={(task) => void handleFocus(task)}
-      />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="lg:col-span-8">
+          <TodayHeroCard
+            doneCount={doneCount}
+            totalCount={totalCount}
+            completionPct={completionPct}
+            bestCurrentStreak={bestCurrentStreak}
+            nextPriorityTask={nextPriorityTask}
+            onStartNextFocus={(task) => void handleFocus(task)}
+          />
+        </div>
+
+        <section className="glass-panel motion-card animate-fade-up stagger-1 flex flex-col justify-between rounded-2xl p-5 lg:col-span-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <Wallet className="h-3.5 w-3.5" style={{ color: 'var(--accent-ring)' }} aria-hidden="true" />
+              <span>Tài chính nhanh</span>
+            </span>
+            <Link
+              to="/finance"
+              className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-slate-600 hover:underline dark:text-slate-300"
+            >
+              <span>Chi tiết</span>
+              <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="my-3">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">Tổng số dư các ví</p>
+            <p className="num-tabular mt-0.5 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              {formatMaskedCurrency(totalWalletBalance, hideAmounts)}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 border-t border-stone-200/70 pt-3 text-xs dark:border-slate-800">
+            <div>
+              <p className="text-[10px] text-slate-500">Thu ({currentMonthKey})</p>
+              <p className="num-tabular font-semibold text-emerald-700 dark:text-emerald-400">
+                +{formatMaskedCurrency(monthCashflow.totalIncome, hideAmounts)}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] text-slate-500">Chi ({currentMonthKey})</p>
+              <p className="num-tabular font-semibold text-rose-700 dark:text-rose-400">
+                -{formatMaskedCurrency(monthCashflow.totalExpense, hideAmounts)}
+              </p>
+            </div>
+          </div>
+        </section>
+      </div>
 
       <DailyRitualBanner
         todayKey={todayKey}

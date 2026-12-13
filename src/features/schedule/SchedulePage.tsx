@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, CalendarRange, Clock, Layers } from 'lucide-react';
+import { pushToast } from '../../components/ToastHost';
 import {
   getMonthDateRange, getWeekDays, type GoalTier,
 } from '../../lib/calendar';
@@ -118,7 +119,10 @@ export function SchedulePage() {
     try {
       const msg = await action();
       await refreshAll();
-      if (msg) setFeedback(msg);
+      if (msg) {
+        setFeedback(msg);
+        pushToast(msg, 'success', true);
+      }
       return true;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : fallbackError);
@@ -229,7 +233,7 @@ export function SchedulePage() {
           const Icon = item.icon;
           const active = tab === item.key;
           return (
-            <button key={item.key} type="button" role="tab" aria-selected={active} onClick={() => setTab(item.key)} className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition sm:flex-none ${active ? 'bg-slate-900 text-white shadow-xs dark:bg-amber-400 dark:text-slate-950' : 'text-slate-600 hover:bg-stone-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70'}`}>
+            <button key={item.key} type="button" role="tab" aria-selected={active} onClick={() => setTab(item.key)} className={`inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition sm:flex-none ${active ? 'theme-accent-btn shadow-xs' : 'text-slate-600 hover:bg-stone-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70'}`}>
               <Icon className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{item.label}</span>
             </button>

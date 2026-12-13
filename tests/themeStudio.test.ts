@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ACCENT_PRESET_HEXES,
   APP_STYLE_OPTIONS,
+  AURA_SURFACE_OPTIONS,
   DEFAULT_CUSTOM_OPTIONS,
   computeAccentContrast,
   isValidAppStyle,
@@ -82,8 +83,10 @@ describe('themeStudio Pro', () => {
 
   it('sanitizes custom theme options strictly and falls back safely in node env', () => {
     expect(sanitizeCustomOptions(null)).toEqual(DEFAULT_CUSTOM_OPTIONS);
+    expect(AURA_SURFACE_OPTIONS.map((a) => a.key)).toEqual(['liquid', 'swiss', 'spatial']);
     expect(
       sanitizeCustomOptions({
+        aura: 'spatial',
         accentHex: '#6366f1',
         radius: 'soft',
         font: 'serif',
@@ -91,6 +94,7 @@ describe('themeStudio Pro', () => {
         pattern: 'aurora',
       }),
     ).toEqual({
+      aura: 'spatial',
       accentHex: '#6366F1',
       radius: 'soft',
       font: 'serif',
@@ -100,6 +104,7 @@ describe('themeStudio Pro', () => {
 
     expect(
       sanitizeCustomOptions({
+        aura: 'invalid-mode',
         accentHex: 'javascript:alert(1)',
         radius: 'giant',
         font: 'comic-sans',
