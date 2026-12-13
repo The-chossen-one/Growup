@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react';
+import { usePrivacy } from '../../components/PrivacyContext';
 import type { TransactionRecord } from '../../lib/domainTypes';
-import { formatCurrency } from '../../lib/finance';
+import { formatMaskedCurrency } from '../../lib/privacyLock';
 import { formatLocalDateKey } from '../../lib/timezone';
 
 interface TransactionHistoryTableProps {
@@ -18,6 +19,7 @@ export function TransactionHistoryTable({
   catNameMap,
   onDelete,
 }: TransactionHistoryTableProps) {
+  const { hideAmounts } = usePrivacy();
   return (
     <section className="glass-panel rounded-2xl p-5">
       <h2 className="text-sm font-semibold">
@@ -59,7 +61,7 @@ export function TransactionHistoryTable({
                     }`}
                   >
                     {tx.kind === 'income' ? '+' : '-'}
-                    {formatCurrency(tx.amount)}
+                    {formatMaskedCurrency(tx.amount, hideAmounts)}
                   </td>
                   <td className="py-2 text-right">
                     <button

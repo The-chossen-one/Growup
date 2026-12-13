@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, Check } from 'lucide-react';
+import { usePrivacy } from '../../components/PrivacyContext';
 import type {
   BudgetRecord,
   ExpenseCategoryRecord,
@@ -8,9 +9,9 @@ import type {
 import {
   computeBudgetProgress,
   formatAmountInput,
-  formatCurrency,
   parseAmountInput,
 } from '../../lib/finance';
+import { formatMaskedCurrency } from '../../lib/privacyLock';
 
 const BUDGET_PRESETS = [
   { label: '500K', value: 500_000 },
@@ -37,6 +38,7 @@ export function BudgetPanel({
   busy,
   onSaveBudget,
 }: BudgetPanelProps) {
+  const { hideAmounts } = usePrivacy();
   const expenseCategories = categories.filter((c) => c.kind === 'expense');
   const [categoryId, setCategoryId] = useState('');
   const [limitText, setLimitText] = useState('');
@@ -192,7 +194,7 @@ export function BudgetPanel({
                     {categoryNameById.get(item.categoryId) ?? 'Hạng mục'}
                   </span>
                   <span className="num-tabular text-slate-600 dark:text-slate-300">
-                    <strong>{formatCurrency(item.spentAmount)}</strong> / {formatCurrency(item.limitAmount)} ({item.usagePct}%)
+                    <strong>{formatMaskedCurrency(item.spentAmount, hideAmounts)}</strong> / {formatMaskedCurrency(item.limitAmount, hideAmounts)} ({item.usagePct}%)
                   </span>
                 </div>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-200/80 dark:bg-slate-800">

@@ -415,6 +415,7 @@ export function FinancePage() {
 
       {user && (
         <FinanceExtrasPanel
+          key={user.id}
           userId={user.id}
           wallets={wallets}
           busy={busy}

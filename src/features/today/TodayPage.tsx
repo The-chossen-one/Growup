@@ -219,7 +219,7 @@ export function TodayPage() {
         onCarryOverYesterday={handleCarryOverYesterday}
       />
 
-      {user && <MilestoneCountdownWidget userId={user.id} todayKey={todayKey} />}
+      {user && <MilestoneCountdownWidget key={user.id} userId={user.id} todayKey={todayKey} />}
 
       {/* Direct Calendar Board on Main Dashboard */}
       <MonthlyCalendar

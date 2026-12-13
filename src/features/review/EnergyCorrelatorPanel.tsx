@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity, BatteryFull, BatteryLow, BatteryMedium } from 'lucide-react';
 import {
@@ -22,6 +22,10 @@ export function EnergyCorrelatorPanel() {
   const { user } = useAuth();
   const todayKey = useTodayKey();
   const [logs, setLogs] = useState<EnergyLogEntry[]>(() => (user ? loadEnergyLogs(user.id) : []));
+
+  useEffect(() => {
+    setLogs(user ? loadEnergyLogs(user.id) : []);
+  }, [user]);
 
   const historyQuery = useQuery({
     queryKey: ['review', 'history', user?.id, todayKey],

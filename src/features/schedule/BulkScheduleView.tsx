@@ -292,6 +292,7 @@ export function BulkScheduleView({
       </form>
       {userId && (
         <TemplatesPanel
+          key={userId}
           userId={userId}
           selectedDates={selectedDates}
           busy={busy}

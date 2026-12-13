@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { BarChart3, Download, PieChart } from 'lucide-react';
+import { usePrivacy } from '../../components/PrivacyContext';
 import {
   buildTransactionsCsv,
   computeExpenseBreakdown,
@@ -7,7 +8,7 @@ import {
   downloadTextFile,
 } from '../../lib/analytics';
 import type { TransactionRecord } from '../../lib/domainTypes';
-import { formatCurrency } from '../../lib/finance';
+import { formatMaskedCurrency } from '../../lib/privacyLock';
 import { useTodayKey } from '../../lib/useTodayKey';
 
 interface FinanceChartsPanelProps {
@@ -24,6 +25,7 @@ export function FinanceChartsPanel({
   catNameMap,
 }: FinanceChartsPanelProps) {
   const todayKey = useTodayKey();
+  const { hideAmounts } = usePrivacy();
   const slices = useMemo(
     () => computeExpenseBreakdown(transactions, catNameMap),
     [transactions, catNameMap],
@@ -102,7 +104,7 @@ export function FinanceChartsPanel({
                     <span className="truncate text-slate-700 dark:text-slate-200">{s.label}</span>
                   </span>
                   <span className="num-tabular shrink-0 font-semibold text-slate-900 dark:text-slate-100">
-                    {s.pct}% ({formatCurrency(s.amount)})
+                    {s.pct}% ({formatMaskedCurrency(s.amount, hideAmounts)})
                   </span>
                 </li>
               ))}
@@ -123,10 +125,10 @@ export function FinanceChartsPanel({
             return (
               <div key={bar.dateKey} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
                 <span className="num-tabular text-[10px] text-slate-500">
-                  {bar.amount > 0 ? `${Math.round(bar.amount / 1000)}k` : ''}
+                  {bar.amount > 0 ? (hideAmounts ? '***' : `${Math.round(bar.amount / 1000)}k`) : ''}
                 </span>
                 <div
-                  title={`${bar.dateKey}: ${formatCurrency(bar.amount)}`}
+                  title={`${bar.dateKey}: ${formatMaskedCurrency(bar.amount, hideAmounts)}`}
                   style={{ height: `${heightPct}%` }}
                   className={`w-full max-w-[28px] rounded-t-lg transition-all ${
                     bar.amount > 0
