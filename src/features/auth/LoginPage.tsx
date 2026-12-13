@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { CalendarClock, Flame, Lock, ShieldCheck, Sparkles, UserPlus, Wallet } from 'lucide-react';
+import { WallpaperBackdrop } from '../../components/WallpaperBackdrop';
 import { DEFAULT_TIMEZONE } from '../../lib/timezone';
 import { useAuth } from './AuthContext';
 
@@ -80,8 +81,9 @@ export function LoginPage() {
   };
 
   return (
-    <main className="bg-cockpit-grid flex min-h-screen items-center justify-center px-4 py-8">
-      <div className="animate-fade-up grid w-full max-w-4xl grid-cols-1 overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-sm lg:grid-cols-12 dark:border-slate-800 dark:bg-slate-900">
+    <main className="bg-cockpit-grid relative flex min-h-screen items-center justify-center px-4 py-8">
+      <WallpaperBackdrop />
+      <div className="animate-fade-up relative z-10 grid w-full max-w-4xl grid-cols-1 overflow-hidden rounded-2xl border border-stone-200/90 bg-white/90 shadow-sm backdrop-blur-md lg:grid-cols-12 dark:border-slate-800 dark:bg-slate-900/90">
         {/* Left Brand & Momentum Showcase */}
         <section className="bg-hero-surface flex flex-col justify-between p-6 text-slate-900 sm:p-8 lg:col-span-6 dark:text-slate-100">
           <div>

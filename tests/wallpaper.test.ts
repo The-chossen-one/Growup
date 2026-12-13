@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_WALLPAPER_SETTINGS,
+  LIVE_SCENE_OPTIONS,
+  formatFileSize,
+  loadWallpaperSettings,
+  sanitizeWallpaperSettings,
+  saveWallpaperSettings,
+  validateWallpaperFile,
+} from '../src/lib/wallpaperStore';
+
+describe('wallpaperStore (Wallpaper Engine & Live Video)', () => {
+  it('exposes 5 built-in animated live scenes', () => {
+    expect(LIVE_SCENE_OPTIONS.map((s) => s.id)).toEqual([
+      'aurora-flow',
+      'starfield',
+      'rain-glass',
+      'cyber-matrix',
+      'sunset-waves',
+    ]);
+  });
+
+  it('strictly allowlists image/GIF/video MIME types and rejects unsafe or oversized files', () => {
+    expect(validateWallpaperFile({ name: 'bg.jpg', type: 'image/jpeg', size: 1_200_000 })).toEqual({
+      ok: true,
+      kind: 'image',
+    });
+    expect(validateWallpaperFile({ name: 'anim.gif', type: 'image/gif', size: 4_000_000 })).toEqual({
+      ok: true,
+      kind: 'image',
+    });
+    expect(
+      validateWallpaperFile({ name: 'tiktok-loop.mp4', type: 'video/mp4', size: 12_000_000 }),
+    ).toEqual({
+      ok: true,
+      kind: 'video',
+    });
+
+    // Reject XSS-capable SVG & HTML files
+    expect(validateWallpaperFile({ name: 'evil.svg', type: 'image/svg+xml', size: 1024 }).ok).toBe(
+      false,
+    );
+    expect(validateWallpaperFile({ name: 'evil.html', type: 'text/html', size: 512 }).ok).toBe(
+      false,
+    );
+
+    // Reject oversized image (> 15 MB) & oversized video (> 50 MB)
+    expect(
+      validateWallpaperFile({ name: 'huge.png', type: 'image/png', size: 20 * 1024 * 1024 }).ok,
+    ).toBe(false);
+    expect(
+      validateWallpaperFile({ name: 'huge.mp4', type: 'video/mp4', size: 60 * 1024 * 1024 }).ok,
+    ).toBe(false);
+  });
+
+  it('sanitizes wallpaper settings, clamps sliders, and falls back safely in node env', () => {
+    expect(sanitizeWallpaperSettings(null)).toEqual(DEFAULT_WALLPAPER_SETTINGS);
+
+    const sanitized = sanitizeWallpaperSettings({
+      mode: 'custom',
+      sceneId: 'rain-glass',
+      customId: 'wp_abc12345',
+      blurPx: 99,
+      dimPct: -10,
+      cardOpacityPct: 10,
+      speed: 1.5,
+      fit: 'contain',
+    });
+    expect(sanitized).toEqual({
+      mode: 'custom',
+      sceneId: 'rain-glass',
+      customId: 'wp_abc12345',
+      blurPx: 20,
+      dimPct: 0,
+      cardOpacityPct: 35,
+      speed: 1.5,
+      fit: 'contain',
+    });
+
+    // Rejects malicious customId and forces mode back to none
+    const badCustom = sanitizeWallpaperSettings({
+      mode: 'custom',
+      customId: '../etc/passwd',
+      speed: 999,
+    });
+    expect(badCustom.mode).toBe('none');
+    expect(badCustom.customId).toBeNull();
+    expect(badCustom.speed).toBe(1);
+
+    expect(formatFileSize(512 * 1024)).toBe('512 KB');
+    expect(formatFileSize(3.5 * 1024 * 1024)).toBe('3.5 MB');
+    expect(loadWallpaperSettings()).toEqual(DEFAULT_WALLPAPER_SETTINGS);
+    expect(() => saveWallpaperSettings({ mode: 'scene', sceneId: 'starfield' })).not.toThrow();
+  });
+});

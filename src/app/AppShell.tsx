@@ -14,6 +14,7 @@ import { PrivacyProvider, usePrivacy } from '../components/PrivacyContext';
 import { QuickCaptureModal, triggerQuickCaptureModal } from '../components/QuickCaptureModal';
 import { ScheduleAlarmHost } from '../components/ScheduleAlarmHost';
 import { ThemeStudioHeaderButton } from '../components/ThemeStyleSwitcher';
+import { WallpaperBackdrop } from '../components/WallpaperBackdrop';
 import {
   STYLE_CHANGE_EVENT,
   loadDarkModePreference,
@@ -150,7 +151,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <PrivacyProvider>
     <FocusProvider>
-      <div className="bg-cockpit-grid flex min-h-screen text-slate-900 dark:text-slate-100">
+      <WallpaperBackdrop />
+      <div className="bg-cockpit-grid relative z-10 flex min-h-screen text-slate-900 dark:text-slate-100">
         <aside aria-label="Điều hướng chính" className="glass-bar hidden w-68 shrink-0 flex-col border-r border-stone-200/80 md:flex dark:border-slate-800/80">
           <div className="flex items-center gap-2.5 border-b border-stone-200/80 px-5 py-4 dark:border-slate-800/80">
             <div className="theme-accent-btn flex h-8 w-8 items-center justify-center rounded-lg">

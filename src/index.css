@@ -475,6 +475,50 @@
   border-color: var(--accent-border);
 }
 
+:root[data-wallpaper-active="true"] .bg-cockpit-grid {
+  background-color: transparent;
+  background-image: none;
+}
+
+:root[data-wallpaper-active="true"] .glass-panel,
+:root[data-wallpaper-active="true"] .glass-bar {
+  background-color: color-mix(
+    in srgb,
+    var(--surface-elevated) calc(var(--wallpaper-card-alpha, 0.8) * 100%),
+    transparent
+  );
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+}
+
+:root[data-wallpaper-active="true"] .bg-hero-surface {
+  background: color-mix(
+    in srgb,
+    var(--surface-elevated) calc(var(--wallpaper-card-alpha, 0.8) * 100%),
+    transparent
+  );
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+}
+
+@keyframes wallpaperDrift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+.wallpaper-aurora {
+  background: linear-gradient(125deg, #04121f, #0a2e3f, #134e4a, #1e1b4b, #0284c7, #04121f);
+  background-size: 320% 320%;
+  animation: wallpaperDrift 18s ease-in-out infinite;
+}
+
+.wallpaper-sunset {
+  background: linear-gradient(130deg, #1b0f1b, #4c1d3d, #9a3412, #d97706, #312e81, #1b0f1b);
+  background-size: 320% 320%;
+  animation: wallpaperDrift 18s ease-in-out infinite;
+}
+
 @supports (backdrop-filter: blur(1px)) {
   .glass-bar {
     backdrop-filter: blur(14px) saturate(145%);

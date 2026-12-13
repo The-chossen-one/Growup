@@ -8,6 +8,7 @@ import type { UserSettings } from '../../lib/types';
 import { DEFAULT_AI_MODEL, normalizeAiModelId } from '../ai/aiService';
 import { useAuth } from '../auth/AuthContext';
 import { ThemeStudioSettingsCard } from '../../components/ThemeStyleSwitcher';
+import { WallpaperStudioCard } from '../../components/WallpaperStudioCard';
 import { AlarmSettingsPanel } from './AlarmSettingsPanel';
 import { DataBackupPanel } from './DataBackupPanel';
 import { PrivacyPinPanel } from './PrivacyPinPanel';
@@ -155,6 +156,7 @@ export function SettingsPage() {
   return (
     <div className="space-y-5">
       <ThemeStudioSettingsCard />
+      <WallpaperStudioCard />
       <AlarmSettingsPanel />
       <section className="glass-panel animate-fade-up max-w-2xl rounded-2xl p-6">
       <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">

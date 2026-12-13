@@ -7,9 +7,11 @@ import { AuthProvider } from './features/auth/AuthContext';
 import { registerOfflineServiceWorker, setOfflineQueryClient } from './lib/offlineCache';
 import { isLikelyOfflineError } from './lib/offlineSync';
 import { initThemeBeforeRender } from './lib/themeStudio';
+import { applyWallpaperCssVars, loadWallpaperSettings } from './lib/wallpaperStore';
 import './index.css';
 
 initThemeBeforeRender();
+applyWallpaperCssVars(loadWallpaperSettings());
 
 registerOfflineServiceWorker();
 
