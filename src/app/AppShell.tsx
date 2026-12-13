@@ -13,6 +13,12 @@ import { OfflineBannerNotice, OfflineStatusPill } from '../components/OfflineSta
 import { PrivacyProvider, usePrivacy } from '../components/PrivacyContext';
 import { QuickCaptureModal, triggerQuickCaptureModal } from '../components/QuickCaptureModal';
 import { ScheduleAlarmHost } from '../components/ScheduleAlarmHost';
+import { ThemeStudioHeaderButton } from '../components/ThemeStyleSwitcher';
+import {
+  STYLE_CHANGE_EVENT,
+  loadDarkModePreference,
+  saveDarkModePreference,
+} from '../lib/themeStudio';
 import { useAuth } from '../features/auth/AuthContext';
 import { ActiveFocusBar } from '../features/focus/ActiveFocusBar';
 import { FocusProvider } from '../features/focus/useRealtimeFocus';
@@ -31,14 +37,6 @@ const MODULE_ICONS: Record<ModuleKey, LucideIcon> = {
 function ModuleIcon({ moduleKey, className }: { moduleKey: ModuleKey; className?: string }) {
   const Icon = MODULE_ICONS[moduleKey];
   return <Icon className={className ?? 'h-4 w-4 shrink-0'} aria-hidden="true" />;
-}
-
-function getInitialDarkMode(): boolean {
-  if (typeof window === 'undefined') return true;
-  const saved = window.localStorage.getItem('kychu-theme');
-  if (saved === 'light') return false;
-  if (saved === 'dark') return true;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
 function ModuleGuideBanner({
@@ -120,12 +118,23 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [guideKey, setGuideKey] = useState<ModuleKey | null>(null);
-  const [darkMode, setDarkMode] = useState<boolean>(getInitialDarkMode);
+  const [darkMode, setDarkMode] = useState<boolean>(() => loadDarkModePreference());
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', darkMode);
-    window.localStorage.setItem('kychu-theme', darkMode ? 'dark' : 'light');
-  }, [darkMode]);
+    const syncDark = () => setDarkMode(loadDarkModePreference());
+    window.addEventListener(STYLE_CHANGE_EVENT, syncDark);
+    window.addEventListener('storage', syncDark);
+    return () => {
+      window.removeEventListener(STYLE_CHANGE_EVENT, syncDark);
+      window.removeEventListener('storage', syncDark);
+    };
+  }, []);
+
+  const toggleDarkMode = () => {
+    const next = !darkMode;
+    setDarkMode(next);
+    saveDarkModePreference(next);
+  };
 
   const activeModule = APP_MODULES.find((item) => item.path === location.pathname) ?? APP_MODULES[0];
   const primaryMobileModules = APP_MODULES.filter((item) => item.primaryMobile);
@@ -141,10 +150,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <PrivacyProvider>
     <FocusProvider>
-      <div className="bg-cockpit-grid flex min-h-screen bg-[#F6F5F0] text-slate-900 dark:bg-[#090D16] dark:text-slate-100">
+      <div className="bg-cockpit-grid flex min-h-screen text-slate-900 dark:text-slate-100">
         <aside aria-label="Điều hướng chính" className="glass-bar hidden w-68 shrink-0 flex-col border-r border-stone-200/80 md:flex dark:border-slate-800/80">
           <div className="flex items-center gap-2.5 border-b border-stone-200/80 px-5 py-4 dark:border-slate-800/80">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-amber-300 dark:bg-amber-400/15">
+            <div className="theme-accent-btn flex h-8 w-8 items-center justify-center rounded-lg">
               <Compass className="h-4 w-4" aria-hidden="true" />
             </div>
             <div className="min-w-0">
@@ -174,7 +183,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           className={({ isActive }) =>
                             `flex min-w-0 flex-1 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition ${
                               isActive
-                                ? 'border-amber-500/30 bg-amber-500/12 text-amber-900 dark:border-amber-400/25 dark:bg-amber-400/12 dark:text-amber-200'
+                                ? 'theme-accent-pill'
                                 : 'border-transparent text-slate-600 hover:bg-stone-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
                             }`
                           }
@@ -188,7 +197,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                           aria-label={`Ghi chú hướng dẫn ${mod.label}`}
                           aria-pressed={guideActive}
                           title={`Ghi chú hướng dẫn ${mod.label}`}
-                          className={`shrink-0 rounded-lg p-1.5 transition ${guideActive ? 'bg-amber-500/20 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300' : 'text-slate-400 hover:bg-stone-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200'}`}
+                          className={`shrink-0 rounded-lg p-1.5 transition ${guideActive ? 'theme-accent-pill border' : 'text-slate-400 hover:bg-stone-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200'}`}
                         >
                           <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -201,7 +210,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
 
           <div className="flex items-center justify-between border-t border-stone-200/80 px-3 py-3 dark:border-slate-800/80">
-            <button type="button" onClick={() => setDarkMode((prev) => !prev)} aria-label="Chuyển giao diện sáng tối" className="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
+            <button type="button" onClick={toggleDarkMode} aria-label="Chuyển giao diện sáng tối" className="inline-flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
               {darkMode ? <Sun className="h-4 w-4 text-amber-300" /> : <Moon className="h-4 w-4" />}
               <span>{darkMode ? 'Sáng' : 'Tối'}</span>
             </button>
@@ -212,7 +221,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
+        <div className="flex min-w-0 flex-1 flex-col pb-24 md:pb-0">
           <header className="glass-bar sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-stone-200/80 px-4 py-3 md:px-6 dark:border-slate-800/80">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -223,7 +232,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-expanded={guideKey === activeModule.key}
                   className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition ${
                     guideKey === activeModule.key
-                      ? 'border-amber-500/50 bg-amber-500/15 text-amber-800 dark:border-amber-400/40 dark:text-amber-300'
+                      ? 'theme-accent-pill'
                       : 'border-stone-200 bg-white/70 text-slate-500 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-400 dark:hover:text-slate-100'
                   }`}
                 >
@@ -239,19 +248,20 @@ export function AppShell({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={triggerQuickCaptureModal}
                 title="Ghi nhận nhanh (Ctrl + K)"
-                className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-slate-800 active:scale-95 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+                className="theme-accent-btn inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition active:scale-95"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Nhanh</span>
                 <kbd className="hidden rounded bg-white/15 px-1 font-mono text-[10px] md:inline dark:bg-slate-950/15">⌘K</kbd>
               </button>
+              <ThemeStudioHeaderButton />
               <PrivacyHeaderControls />
               <OfflineStatusPill />
               <span className="num-tabular hidden items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 sm:inline-flex dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
                 <span>{todayDisplay}</span>
               </span>
               <div className="flex items-center gap-1 md:hidden">
-                <button type="button" onClick={() => setDarkMode((prev) => !prev)} aria-label="Chuyển giao diện sáng tối" className="rounded-lg p-2 text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
+                <button type="button" onClick={toggleDarkMode} aria-label="Chuyển giao diện sáng tối" className="rounded-lg p-2 text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
                   {darkMode ? <Sun className="h-4 w-4 text-amber-300" /> : <Moon className="h-4 w-4" />}
                 </button>
                 <button type="button" onClick={() => void signOut()} aria-label="Đăng xuất" className="rounded-lg p-2 text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
@@ -280,7 +290,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
         </div>
 
-        <nav aria-label="Điều hướng di động" className="glass-bar fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t border-stone-200/80 md:hidden dark:border-slate-800/80">
+        <nav aria-label="Điều hướng di động" className="glass-bar fixed inset-x-3 bottom-2.5 z-50 grid grid-cols-5 rounded-2xl border border-stone-200/80 p-1 shadow-lg md:hidden dark:border-slate-800/80">
           {primaryMobileModules.map((mod) => (
             <NavLink
               key={mod.key}
@@ -288,8 +298,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               end={mod.path === '/'}
               onClick={() => setDrawerOpen(false)}
               className={({ isActive }) =>
-                `flex flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium ${
-                  isActive ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'
+                `flex flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[11px] font-medium transition ${
+                  isActive
+                    ? 'theme-accent-pill'
+                    : 'border-transparent text-slate-500 dark:text-slate-400'
                 }`
               }
             >
@@ -297,7 +309,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>{mod.shortLabel}</span>
             </NavLink>
           ))}
-          <button type="button" onClick={() => setDrawerOpen((prev) => !prev)} aria-expanded={drawerOpen} className="flex flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <button type="button" onClick={() => setDrawerOpen((prev) => !prev)} aria-expanded={drawerOpen} className="flex flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
             {drawerOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             <span>Thêm</span>
           </button>
@@ -305,7 +317,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {drawerOpen && (
           <div className="fixed inset-0 z-40 flex items-end bg-slate-950/50 md:hidden" onClick={() => setDrawerOpen(false)}>
-            <div className="sheet-slide-up mb-14 w-full rounded-t-2xl border-t border-stone-200 bg-white p-4 shadow-lg dark:border-slate-800 dark:bg-[#0E1422]" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-slide-up mb-20 w-full rounded-t-2xl border-t border-stone-200 bg-white p-4 shadow-lg dark:border-slate-800 dark:bg-[#0E1422]" onClick={(e) => e.stopPropagation()}>
               <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Các phân hệ khác (bấm ? để xem ghi chú hướng dẫn)
               </p>
@@ -316,7 +328,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       to={mod.path}
                       onClick={() => setDrawerOpen(false)}
                       className={({ isActive }) =>
-                        `flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-medium ${isActive ? 'border-amber-500/40 bg-amber-500/12 text-amber-900 dark:border-amber-400/30 dark:text-amber-200' : 'border-stone-200 bg-stone-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200'}`
+                        `flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-medium ${isActive ? 'theme-accent-pill' : 'border-stone-200 bg-stone-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200'}`
                       }
                     >
                       <ModuleIcon moduleKey={mod.key} className="h-4 w-4" />

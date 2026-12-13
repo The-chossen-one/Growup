@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase';
 import { DEFAULT_TIMEZONE, resolveTimeZone } from '../../lib/timezone';
 import type { UserSettings } from '../../lib/types';
 import { useAuth } from '../auth/AuthContext';
+import { ThemeStudioSettingsCard } from '../../components/ThemeStyleSwitcher';
 import { AlarmSettingsPanel } from './AlarmSettingsPanel';
 import { DataBackupPanel } from './DataBackupPanel';
 import { PrivacyPinPanel } from './PrivacyPinPanel';
@@ -152,6 +153,7 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-5">
+      <ThemeStudioSettingsCard />
       <AlarmSettingsPanel />
       <section className="glass-panel animate-fade-up max-w-2xl rounded-2xl p-6">
       <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
@@ -274,7 +276,7 @@ export function SettingsPage() {
           <button
             type="submit"
             disabled={saving}
-            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+            className="theme-accent-btn inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50"
           >
             <Save className="h-4 w-4" aria-hidden="true" />
             <span>{saving ? 'Đang lưu...' : 'Lưu cài đặt'}</span>

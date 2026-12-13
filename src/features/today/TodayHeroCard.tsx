@@ -67,15 +67,15 @@ export function TodayHeroCard({
   const dashOffset = circumference - (completionPct / 100) * circumference;
 
   return (
-    <section className="bg-hero-surface relative overflow-hidden rounded-2xl border border-amber-200/80 p-5 text-slate-900 sm:p-6 dark:border-slate-800 dark:text-slate-100">
+    <section className="bg-hero-surface relative overflow-hidden rounded-2xl border border-[var(--accent-border)] p-5 text-slate-900 sm:p-6 dark:text-slate-100">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="num-tabular rounded-full border border-amber-300/80 bg-white/80 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800 dark:border-white/15 dark:bg-white/10 dark:text-amber-300">
+            <span className="num-tabular rounded-full border border-[var(--accent-border)] bg-white/80 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-slate-800 dark:bg-white/10 dark:text-slate-100">
               {clock}
             </span>
             <span className="capitalize text-slate-600 dark:text-slate-300">{dateLabel}</span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/50 bg-amber-100/80 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-300">
+            <span className="theme-accent-pill inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold">
               <Flame className="h-3 w-3" aria-hidden="true" />
               <span className="num-tabular">Streak {bestCurrentStreak} ngày</span>
             </span>
@@ -97,7 +97,7 @@ export function TodayHeroCard({
               <button
                 type="button"
                 onClick={() => onStartNextFocus(nextPriorityTask)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 active:scale-[0.98] dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+                className="theme-accent-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold shadow-sm transition active:scale-[0.98]"
               >
                 <Play className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Vào Focus việc ưu tiên ngay</span>
@@ -105,7 +105,7 @@ export function TodayHeroCard({
             ) : (
               <Link
                 to="/schedule"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-slate-800 active:scale-[0.98] dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+                className="theme-accent-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold shadow-sm transition active:scale-[0.98]"
               >
                 <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Lên lịch hôm nay</span>
@@ -147,7 +147,7 @@ export function TodayHeroCard({
                 cy="48"
                 r={radius}
                 fill="none"
-                stroke={completionPct >= 70 ? '#10B981' : '#F59E0B'}
+                stroke={completionPct >= 70 ? '#10B981' : 'var(--accent-ring)'}
                 strokeWidth="7"
                 strokeLinecap="round"
                 strokeDasharray={circumference}

@@ -6,15 +6,10 @@ import { App } from './App';
 import { AuthProvider } from './features/auth/AuthContext';
 import { registerOfflineServiceWorker, setOfflineQueryClient } from './lib/offlineCache';
 import { isLikelyOfflineError } from './lib/offlineSync';
+import { initThemeBeforeRender } from './lib/themeStudio';
 import './index.css';
 
-if (typeof window !== 'undefined') {
-  const savedTheme = window.localStorage.getItem('kychu-theme');
-  const shouldUseDark =
-    savedTheme === 'dark' ||
-    (savedTheme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.documentElement.classList.toggle('dark', shouldUseDark);
-}
+initThemeBeforeRender();
 
 registerOfflineServiceWorker();
 

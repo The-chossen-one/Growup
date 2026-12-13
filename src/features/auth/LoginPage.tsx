@@ -80,13 +80,13 @@ export function LoginPage() {
   };
 
   return (
-    <main className="bg-cockpit-grid flex min-h-screen items-center justify-center bg-[#F6F5F0] px-4 py-8 dark:bg-[#090D16]">
+    <main className="bg-cockpit-grid flex min-h-screen items-center justify-center px-4 py-8">
       <div className="animate-fade-up grid w-full max-w-4xl grid-cols-1 overflow-hidden rounded-2xl border border-stone-200/90 bg-white shadow-sm lg:grid-cols-12 dark:border-slate-800 dark:bg-slate-900">
         {/* Left Brand & Momentum Showcase */}
         <section className="bg-hero-surface flex flex-col justify-between p-6 text-slate-900 sm:p-8 lg:col-span-6 dark:text-slate-100">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/80 bg-white/80 px-3 py-1 text-[11px] font-semibold text-amber-800 dark:border-white/15 dark:bg-white/5 dark:text-amber-300">
+              <div className="theme-accent-pill inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold">
                 <Flame className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>KY CHU OS • CÁ NHÂN HÓA</span>
               </div>
@@ -267,7 +267,7 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={!configured || submitting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+              className="theme-accent-btn flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
             >
               {mode === 'login' ? (
                 <Lock className="h-4 w-4" aria-hidden="true" />
