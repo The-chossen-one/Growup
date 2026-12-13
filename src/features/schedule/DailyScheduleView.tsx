@@ -10,18 +10,21 @@ import {
 import type { GoalRecord } from '../../lib/domainTypes';
 import { buildIcsForDayTasks, downloadIcsFile } from '../../lib/scheduleAlarm';
 import type { TaskCategory, TaskRecord } from '../../lib/types';
+import { CapacityGuardBanner } from './CapacityGuardBanner';
 import type { DayNoteEntry } from './schedulePlannerService';
 import { CATEGORY_LABELS } from './TaskQuickAddForm';
 import { TaskRowItem } from './TaskRowItem';
 import type { CreateTaskInput } from './taskService';
 
 interface DailyScheduleViewProps {
+  userId?: string;
   selectedDate: string;
   todayKey: string;
   dayTasks: TaskRecord[];
   backlogTasks: TaskRecord[];
   dayGoals: GoalRecord[];
   dayNote?: DayNoteEntry;
+  lightestNextDate?: string | null;
   busy: boolean;
   onSelectDate: (dateKey: string) => void;
   onJumpToday: () => void;
@@ -30,6 +33,7 @@ interface DailyScheduleViewProps {
   onToggleTaskDone: (task: TaskRecord) => void;
   onStartFocus: (task: TaskRecord) => void;
   onCarryOver: (task: TaskRecord) => void;
+  onDeferTasks?: (tasks: TaskRecord[], targetDate: string) => void;
   onDeleteTask: (taskId: string) => void;
   onCreateGoal: (title: string, tier: GoalTier) => Promise<boolean>;
   onUpdateGoalTitle: (goalId: string, title: string) => Promise<boolean>;
@@ -45,9 +49,9 @@ const TASK_BOARDS: { tier: TaskImportanceTier; priority: 1 | 2 | 3; label: strin
 ];
 
 export function DailyScheduleView({
-  selectedDate, todayKey, dayTasks, backlogTasks, dayGoals, dayNote, busy,
+  userId, selectedDate, todayKey, dayTasks, backlogTasks, dayGoals, dayNote, lightestNextDate, busy,
   onSelectDate, onJumpToday, onCreateTask, onAutoSchedule, onToggleTaskDone,
-  onStartFocus, onCarryOver, onDeleteTask, onCreateGoal, onUpdateGoalTitle,
+  onStartFocus, onCarryOver, onDeferTasks, onDeleteTask, onCreateGoal, onUpdateGoalTitle,
   onToggleGoalDone, onDeleteGoal, onSaveDayNote,
 }: DailyScheduleViewProps) {
   const [activeGoalBoard, setActiveGoalBoard] = useState<GoalTier | null>(null);
@@ -104,6 +108,15 @@ export function DailyScheduleView({
 
   return (
     <div className="space-y-5">
+      {userId && onDeferTasks && (
+        <CapacityGuardBanner
+          userId={userId}
+          dayTasks={dayTasks}
+          lightestNextDate={lightestNextDate ?? null}
+          busy={busy}
+          onDeferLowPriority={onDeferTasks}
+        />
+      )}
       {/* Date bar + direct day note */}
       <div className="glass-panel flex flex-col gap-3 rounded-2xl p-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">

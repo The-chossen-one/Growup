@@ -20,6 +20,7 @@ import {
 } from '../schedule/schedulePlannerService';
 import { listBacklogTasks, carryOverTask, toggleTaskDone } from '../schedule/taskService';
 import { DailyRitualBanner } from './DailyRitualBanner';
+import { MilestoneCountdownWidget } from './MilestoneCountdownWidget';
 import { TodayHabitsGoalsWidget } from './TodayHabitsGoalsWidget';
 import { TodayHeroCard } from './TodayHeroCard';
 import { TodayQuickNotesWidget } from './TodayQuickNotesWidget';
@@ -217,6 +218,8 @@ export function TodayPage() {
         todayRemainingCount={todayRemainingCount}
         onCarryOverYesterday={handleCarryOverYesterday}
       />
+
+      {user && <MilestoneCountdownWidget userId={user.id} todayKey={todayKey} />}
 
       {/* Direct Calendar Board on Main Dashboard */}
       <MonthlyCalendar

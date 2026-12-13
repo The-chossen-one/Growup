@@ -6,6 +6,7 @@ import {
 import type { TaskCategory } from '../../lib/types';
 import type { BulkTaskPayload } from './schedulePlannerService';
 import { CATEGORY_LABELS } from './TaskQuickAddForm';
+import { TemplatesPanel } from './TemplatesPanel';
 
 type BulkMode = 'task' | 'goal' | 'note';
 
@@ -19,6 +20,7 @@ const QUICK_NOTE_PRESETS = [
 ];
 
 interface BulkScheduleViewProps {
+  userId?: string;
   monthKey: string;
   todayKey: string;
   busy: boolean;
@@ -29,7 +31,7 @@ interface BulkScheduleViewProps {
 }
 
 export function BulkScheduleView({
-  monthKey, todayKey, busy, onMonthChange, onBulkCreateTasks, onBulkCreateGoals, onBulkSaveNotes,
+  userId, monthKey, todayKey, busy, onMonthChange, onBulkCreateTasks, onBulkCreateGoals, onBulkSaveNotes,
 }: BulkScheduleViewProps) {
   const allMonthCells = buildMonthCalendarCells(monthKey);
   const monthCells = allMonthCells.filter((c) => c.inCurrentMonth);
@@ -288,6 +290,14 @@ export function BulkScheduleView({
           </button>
         </div>
       </form>
+      {userId && (
+        <TemplatesPanel
+          userId={userId}
+          selectedDates={selectedDates}
+          busy={busy}
+          onApplyTask={onBulkCreateTasks}
+        />
+      )}
     </div>
   );
 }

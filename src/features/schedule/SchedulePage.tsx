@@ -6,6 +6,7 @@ import {
   getMonthDateRange, getWeekDays, type GoalTier,
 } from '../../lib/calendar';
 import type { GoalRecord } from '../../lib/domainTypes';
+import { findLightestFutureDateInWeek } from '../../lib/productivityUtils';
 import { autoPlaceTasksInDay, shiftDateKey } from '../../lib/schedule';
 import { useTodayKey } from '../../lib/useTodayKey';
 import type { TaskRecord } from '../../lib/types';
@@ -207,6 +208,20 @@ export function SchedulePage() {
   const handleBulkDeleteWeek = (taskIds: string[], goalIds: string[]) =>
     runBusy(async () => `Đã xóa hàng loạt ${await bulkDeleteWeekItems(taskIds, goalIds, user?.id)} mục.`, 'Không xóa hàng loạt được.');
 
+  const lightestNextDate = findLightestFutureDateInWeek(
+    weekTasks,
+    selectedDate,
+    weekDays.map((d) => d.dateKey),
+  );
+  const handleDeferLowPriority = (tasksToDefer: TaskRecord[], targetDate: string) => {
+    void runBusy(async () => {
+      for (const t of tasksToDefer) {
+        await carryOverTask(t, targetDate);
+      }
+      return `Đã đẩy ${tasksToDefer.length} việc P3–P4 sang ngày ${targetDate} để tránh quá tải.`;
+    }, 'Không dời được nhiệm vụ.');
+  };
+
   return (
     <div className="space-y-5">
       <div className="glass-panel flex flex-wrap items-center gap-1.5 rounded-2xl p-2" role="tablist" aria-label="Phân hệ con Lịch và Nhiệm vụ">
@@ -230,7 +245,7 @@ export function SchedulePage() {
       )}
 
       {tab === 'day' && (
-        <DailyScheduleView selectedDate={selectedDate} todayKey={todayKey} dayTasks={dayTasksQuery.data ?? []} backlogTasks={backlogQuery.data ?? []} dayGoals={dayGoals} dayNote={dayNotes[selectedDate]} busy={busy} onSelectDate={handleSelectDate} onJumpToday={handleJumpToday} onCreateTask={handleCreateTask} onAutoSchedule={handleAutoSchedule} onToggleTaskDone={(t) => void runBusy(() => toggleTaskDone(t), 'Không cập nhật được trạng thái.')} onStartFocus={handleStartFocus} onCarryOver={(t) => void runBusy(() => carryOverTask(t, shiftDateKey(selectedDate, 1)), 'Không dời được nhiệm vụ.')} onDeleteTask={(id) => void runBusy(() => deleteTask(id, user?.id), 'Không xóa được nhiệm vụ.')} onCreateGoal={(title, tier) => handleCreateGoal(title, tier)} onUpdateGoalTitle={handleUpdateGoalTitle} onToggleGoalDone={(g: GoalRecord) => void runBusy(() => toggleDatedGoalDone(g), 'Không cập nhật được mục tiêu.')} onDeleteGoal={(id) => void runBusy(() => deleteGoal(id, user?.id), 'Không xóa được mục tiêu.')} onSaveDayNote={handleSaveDayNote} />
+        <DailyScheduleView userId={user?.id} selectedDate={selectedDate} todayKey={todayKey} dayTasks={dayTasksQuery.data ?? []} backlogTasks={backlogQuery.data ?? []} dayGoals={dayGoals} dayNote={dayNotes[selectedDate]} lightestNextDate={lightestNextDate} busy={busy} onSelectDate={handleSelectDate} onJumpToday={handleJumpToday} onCreateTask={handleCreateTask} onAutoSchedule={handleAutoSchedule} onToggleTaskDone={(t) => void runBusy(() => toggleTaskDone(t), 'Không cập nhật được trạng thái.')} onStartFocus={handleStartFocus} onCarryOver={(t) => void runBusy(() => carryOverTask(t, shiftDateKey(selectedDate, 1)), 'Không dời được nhiệm vụ.')} onDeferTasks={handleDeferLowPriority} onDeleteTask={(id) => void runBusy(() => deleteTask(id, user?.id), 'Không xóa được nhiệm vụ.')} onCreateGoal={(title, tier) => handleCreateGoal(title, tier)} onUpdateGoalTitle={handleUpdateGoalTitle} onToggleGoalDone={(g: GoalRecord) => void runBusy(() => toggleDatedGoalDone(g), 'Không cập nhật được mục tiêu.')} onDeleteGoal={(id) => void runBusy(() => deleteGoal(id, user?.id), 'Không xóa được mục tiêu.')} onSaveDayNote={handleSaveDayNote} />
       )}
 
       {tab === 'week' && (
@@ -242,7 +257,7 @@ export function SchedulePage() {
       )}
 
       {tab === 'bulk' && (
-        <BulkScheduleView monthKey={visibleMonth} todayKey={todayKey} busy={busy} onMonthChange={setVisibleMonth} onBulkCreateTasks={handleBulkCreateTasks} onBulkCreateGoals={handleBulkCreateGoals} onBulkSaveNotes={handleBulkSaveNotes} />
+        <BulkScheduleView userId={user?.id} monthKey={visibleMonth} todayKey={todayKey} busy={busy} onMonthChange={setVisibleMonth} onBulkCreateTasks={handleBulkCreateTasks} onBulkCreateGoals={handleBulkCreateGoals} onBulkSaveNotes={handleBulkSaveNotes} />
       )}
     </div>
   );
