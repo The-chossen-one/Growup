@@ -210,6 +210,69 @@ export function summarizeCashflow(
   };
 }
 
+export interface CategoryTransactionGroup<
+  T extends Pick<TransactionRecord, 'id' | 'category_id' | 'kind' | 'amount' | 'occurred_at'> = TransactionRecord,
+> {
+  groupKey: string;
+  categoryId: string | null;
+  categoryName: string;
+  kind: TransactionKind;
+  totalAmount: number;
+  sharePct: number;
+  items: T[];
+}
+
+export function groupTransactionsByCategory<
+  T extends Pick<TransactionRecord, 'id' | 'category_id' | 'kind' | 'amount' | 'occurred_at'>,
+>(
+  transactions: T[],
+  catNameMap: Map<string, string>,
+): CategoryTransactionGroup<T>[] {
+  const byKey = new Map<string, CategoryTransactionGroup<T>>();
+  let totalExpense = 0;
+  let totalIncome = 0;
+
+  for (const tx of transactions) {
+    const amount = Number(tx.amount);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    if (tx.kind === 'income') totalIncome += amount;
+    else totalExpense += amount;
+
+    const catKey = tx.category_id ?? '__other__';
+    const groupKey = `${tx.kind}:${catKey}`;
+    const existing = byKey.get(groupKey);
+    if (existing) {
+      existing.totalAmount += amount;
+      existing.items.push(tx);
+    } else {
+      const categoryName = (tx.category_id && catNameMap.get(tx.category_id)) || 'Khác';
+      byKey.set(groupKey, {
+        groupKey,
+        categoryId: tx.category_id,
+        categoryName,
+        kind: tx.kind,
+        totalAmount: amount,
+        sharePct: 0,
+        items: [tx],
+      });
+    }
+  }
+
+  const groups = Array.from(byKey.values());
+  for (const group of groups) {
+    const denom = group.kind === 'income' ? totalIncome : totalExpense;
+    group.sharePct = denom > 0 ? Math.round((group.totalAmount / denom) * 100) : 0;
+    group.items.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
+  }
+
+  groups.sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind === 'expense' ? -1 : 1;
+    return b.totalAmount - a.totalAmount;
+  });
+
+  return groups;
+}
+
 export function computeBudgetProgress(
   budgets: Pick<BudgetRecord, 'id' | 'category_id' | 'limit_amount'>[],
   transactions: Pick<TransactionRecord, 'category_id' | 'kind' | 'amount'>[],

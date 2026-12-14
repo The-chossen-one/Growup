@@ -6,6 +6,7 @@ import {
   formatAmountInput,
   formatCurrency,
   getAllowedWalletTypesForCategory,
+  groupTransactionsByCategory,
   parseAmountInput,
   planCategoryMigration,
   summarizeCashflow,
@@ -147,5 +148,34 @@ describe('finance helpers', () => {
 
     const salaryFiltered = filterWalletsForCategory(wallets, 'Lương');
     expect(salaryFiltered.matchingWallets).toHaveLength(3);
+  });
+
+  it('groups transactions by category with totals, percentage shares, and newest-first ordering', () => {
+    const catMap = new Map([
+      ['c-food', 'Ăn uống'],
+      ['c-personal', 'Cá nhân'],
+      ['c-salary', 'Lương'],
+    ]);
+    const groups = groupTransactionsByCategory(
+      [
+        { id: 't1', category_id: 'c-food', kind: 'expense', amount: 50_000, occurred_at: '2026-12-10T12:00:00Z' },
+        { id: 't2', category_id: 'c-food', kind: 'expense', amount: 150_000, occurred_at: '2026-12-12T18:00:00Z' },
+        { id: 't3', category_id: 'c-personal', kind: 'expense', amount: 50_000, occurred_at: '2026-12-11T09:00:00Z' },
+        { id: 't4', category_id: null, kind: 'expense', amount: 50_000, occurred_at: '2026-12-13T09:00:00Z' },
+        { id: 't5', category_id: 'c-salary', kind: 'income', amount: 10_000_000, occurred_at: '2026-12-05T08:00:00Z' },
+      ],
+      catMap,
+    );
+
+    // Expenses appear before income, sorted by highest total first
+    expect(groups.map((g) => `${g.kind}:${g.categoryName}:${g.totalAmount}`)).toEqual([
+      'expense:Ăn uống:200000',
+      'expense:Cá nhân:50000',
+      'expense:Khác:50000',
+      'income:Lương:10000000',
+    ]);
+    expect(groups[0].sharePct).toBe(67);
+    expect(groups[0].items.map((i) => i.id)).toEqual(['t2', 't1']);
+    expect(groups[3].sharePct).toBe(100);
   });
 });
