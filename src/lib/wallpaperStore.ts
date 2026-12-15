@@ -185,11 +185,40 @@ export function loadWallpaperSettings(): WallpaperSettings {
   }
 }
 
-export function applyWallpaperCssVars(settings: WallpaperSettings): void {
+export function computeCanvasScale(
+  viewportWidth: number,
+  viewportHeight: number,
+  maxDim = 960,
+): { width: number; height: number } {
+  const safeW = Math.max(1, Math.round(viewportWidth || 1));
+  const safeH = Math.max(1, Math.round(viewportHeight || 1));
+  const longest = Math.max(safeW, safeH);
+  if (longest <= maxDim) return { width: safeW, height: safeH };
+  const ratio = maxDim / longest;
+  return {
+    width: Math.max(1, Math.round(safeW * ratio)),
+    height: Math.max(1, Math.round(safeH * ratio)),
+  };
+}
+
+export function isMotionWallpaper(
+  settings: WallpaperSettings,
+  mediaKind?: 'image' | 'video' | null,
+): boolean {
+  if (settings.mode === 'none' || settings.speed === 0) return false;
+  if (settings.mode === 'scene') return true;
+  return mediaKind === 'video';
+}
+
+export function applyWallpaperCssVars(
+  settings: WallpaperSettings,
+  mediaKind?: 'image' | 'video' | null,
+): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   const active = settings.mode !== 'none';
   root.dataset.wallpaperActive = active ? 'true' : 'false';
+  root.dataset.wallpaperMotion = isMotionWallpaper(settings, mediaKind) ? 'true' : 'false';
   if (active) {
     root.style.setProperty('--wallpaper-card-alpha', (settings.cardOpacityPct / 100).toFixed(2));
   } else {

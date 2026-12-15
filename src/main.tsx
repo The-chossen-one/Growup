@@ -19,9 +19,11 @@ registerOfflineServiceWorker();
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 30_000,
+      staleTime: 2 * 60_000,
       gcTime: 1000 * 60 * 60 * 24,
       networkMode: 'online',
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: true,
       retry: (failureCount, error) => {
         if (isLikelyOfflineError(error)) return false;
         return failureCount < 1;

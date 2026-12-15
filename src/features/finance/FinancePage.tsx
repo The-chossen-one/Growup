@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Pencil, Plus, Wallet, X } from 'lucide-react';
 import { usePrivacy } from '../../components/PrivacyContext';
@@ -98,29 +98,32 @@ export function FinancePage() {
     };
   }, [queryClient, user]);
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: ['finance'] });
-  };
+  }, [queryClient]);
 
-  const runBusy = async (
-    action: () => Promise<void>,
-    fallback: string,
-    successToast?: string,
-  ): Promise<boolean> => {
-    setErrorMsg(null);
-    setBusy(true);
-    try {
-      await action();
-      await refresh();
-      if (successToast) pushToast(successToast, 'success', true);
-      return true;
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : fallback);
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+  const runBusy = useCallback(
+    async (
+      action: () => Promise<void>,
+      fallback: string,
+      successToast?: string,
+    ): Promise<boolean> => {
+      setErrorMsg(null);
+      setBusy(true);
+      try {
+        await action();
+        await refresh();
+        if (successToast) pushToast(successToast, 'success', true);
+        return true;
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : fallback);
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refresh],
+  );
 
   const handleAddWallet = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -165,43 +168,54 @@ export function FinancePage() {
     }
   };
 
-  const handleRequestCreateWalletType = (nextType: WalletType) => {
+  const handleRequestCreateWalletType = useCallback((nextType: WalletType) => {
     setWalletType(nextType);
     setShowWalletForm(true);
     document.getElementById('wallet-panel-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  };
+  }, []);
 
-  const handleAddTx = (input: CreateTransactionInput) =>
-    user
-      ? runBusy(
-          () => createTransaction(user.id, input),
-          'Không lưu được giao dịch.',
-          input.kind === 'income' ? 'Đã ghi nhận khoản thu mới.' : 'Đã ghi nhận khoản chi mới.',
-        )
-      : Promise.resolve(false);
+  const handleAddTx = useCallback(
+    (input: CreateTransactionInput) =>
+      user
+        ? runBusy(
+            () => createTransaction(user.id, input),
+            'Không lưu được giao dịch.',
+            input.kind === 'income' ? 'Đã ghi nhận khoản thu mới.' : 'Đã ghi nhận khoản chi mới.',
+          )
+        : Promise.resolve(false),
+    [runBusy, user],
+  );
 
-  const handleSaveBudget = (catId: string, lim: number) =>
-    user
-      ? runBusy(
-          () => upsertBudget(user.id, catId, monthKey, lim),
-          'Không lưu được hạn mức ngân sách.',
-          'Đã cập nhật hạn mức chi tiêu.',
-        )
-      : Promise.resolve(false);
+  const handleSaveBudget = useCallback(
+    (catId: string, lim: number) =>
+      user
+        ? runBusy(
+            () => upsertBudget(user.id, catId, monthKey, lim),
+            'Không lưu được hạn mức ngân sách.',
+            'Đã cập nhật hạn mức chi tiêu.',
+          )
+        : Promise.resolve(false),
+    [monthKey, runBusy, user],
+  );
 
-  const handleDeleteTx = (id: string) =>
-    runBusy(() => deleteTransaction(id, user?.id), 'Không xóa được giao dịch.', 'Đã xóa giao dịch.');
+  const handleDeleteTx = useCallback(
+    (id: string) => {
+      void runBusy(() => deleteTransaction(id, user?.id), 'Không xóa được giao dịch.', 'Đã xóa giao dịch.');
+    },
+    [runBusy, user?.id],
+  );
 
   const handleSeedCats = () =>
     user ? runBusy(() => seedDefaultCategories(user.id), 'Không khởi tạo được hạng mục mẫu.') : Promise.resolve(false);
 
-  const wallets = walletsQuery.data ?? [];
-  const categories = categoriesQuery.data ?? [];
-  const transactions = txQuery.data ?? [];
-  const totalBalance = wallets.reduce((sum, w) => sum + w.balance, 0);
-  const cashflow = summarizeCashflow(transactions);
-  const walletNameMap = new Map(wallets.map((w) => [w.id, w.name]));
-  const catNameMap = new Map(categories.map((c) => [c.id, c.name]));
+  const wallets = useMemo(() => walletsQuery.data ?? [], [walletsQuery.data]);
+  const categories = useMemo(() => categoriesQuery.data ?? [], [categoriesQuery.data]);
+  const transactions = useMemo(() => txQuery.data ?? [], [txQuery.data]);
+  const budgets = useMemo(() => budgetsQuery.data ?? [], [budgetsQuery.data]);
+  const totalBalance = useMemo(() => wallets.reduce((sum, w) => sum + w.balance, 0), [wallets]);
+  const cashflow = useMemo(() => summarizeCashflow(transactions), [transactions]);
+  const walletNameMap = useMemo(() => new Map(wallets.map((w) => [w.id, w.name])), [wallets]);
+  const catNameMap = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
 
   return (
     <div className="space-y-5">
@@ -469,7 +483,7 @@ export function FinancePage() {
           <BudgetPanel
             monthKey={monthKey}
             categories={categories}
-            budgets={budgetsQuery.data ?? []}
+            budgets={budgets}
             transactions={transactions}
             busy={busy}
             onSaveBudget={handleSaveBudget}
@@ -500,7 +514,7 @@ export function FinancePage() {
         transactions={transactions}
         walletNameMap={walletNameMap}
         catNameMap={catNameMap}
-        onDelete={(id) => void handleDeleteTx(id)}
+        onDelete={handleDeleteTx}
       />
     </div>
   );

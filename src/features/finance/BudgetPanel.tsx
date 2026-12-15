@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { memo, useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, Check } from 'lucide-react';
 import { usePrivacy } from '../../components/PrivacyContext';
 import type {
@@ -30,7 +30,7 @@ interface BudgetPanelProps {
   onSaveBudget: (categoryId: string, limitAmount: number) => Promise<boolean>;
 }
 
-export function BudgetPanel({
+export const BudgetPanel = memo(function BudgetPanel({
   monthKey,
   categories,
   budgets,
@@ -39,15 +39,24 @@ export function BudgetPanel({
   onSaveBudget,
 }: BudgetPanelProps) {
   const { hideAmounts } = usePrivacy();
-  const expenseCategories = categories.filter((c) => c.kind === 'expense');
+  const expenseCategories = useMemo(
+    () => categories.filter((c) => c.kind === 'expense'),
+    [categories],
+  );
   const [categoryId, setCategoryId] = useState('');
   const [limitText, setLimitText] = useState('');
   const [limitFocused, setLimitFocused] = useState(false);
 
   const effectiveCatId = categoryId || expenseCategories[0]?.id || '';
   const numericLimit = parseAmountInput(limitText);
-  const progressList = computeBudgetProgress(budgets, transactions);
-  const categoryNameById = new Map(categories.map((c) => [c.id, c.name]));
+  const progressList = useMemo(
+    () => computeBudgetProgress(budgets, transactions),
+    [budgets, transactions],
+  );
+  const categoryNameById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c.name])),
+    [categories],
+  );
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -216,4 +225,4 @@ export function BudgetPanel({
       )}
     </section>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, CalendarRange, Clock, Layers } from 'lucide-react';
@@ -53,10 +53,10 @@ export function SchedulePage() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const weekDays = getWeekDays(selectedDate);
+  const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
   const weekStart = weekDays[0]?.dateKey ?? selectedDate;
   const weekEnd = weekDays[6]?.dateKey ?? selectedDate;
-  const monthRange = getMonthDateRange(visibleMonth);
+  const monthRange = useMemo(() => getMonthDateRange(visibleMonth), [visibleMonth]);
 
   const rangeStart = weekStart < monthRange.startDate ? weekStart : monthRange.startDate;
   const rangeEnd = weekEnd > monthRange.endDate ? weekEnd : monthRange.endDate;
@@ -187,16 +187,37 @@ export function SchedulePage() {
     }, 'Không mở được phiên tập trung.');
   };
 
-  const allRangeTasks = rangeTasksQuery.data ?? [];
-  const allRangeGoals = rangeGoalsQuery.data ?? [];
-  const dayNotes = dayNotesQuery.data ?? {};
-  const dayGoals = allRangeGoals.filter((g) => g.target_date === selectedDate);
-  const weekTasks = allRangeTasks.filter((t) => t.scheduled_date && t.scheduled_date >= weekStart && t.scheduled_date <= weekEnd);
-  const weekGoals = allRangeGoals.filter((g) => g.target_date && g.target_date >= weekStart && g.target_date <= weekEnd);
-  const monthTasks = allRangeTasks.filter((t) => t.scheduled_date && t.scheduled_date >= monthRange.startDate && t.scheduled_date <= monthRange.endDate);
-  const monthGoals = allRangeGoals.filter((g) => g.target_date && g.target_date >= monthRange.startDate && g.target_date <= monthRange.endDate);
-  const monthTaskStats = buildDateStats(monthTasks.map((t) => ({ date: t.scheduled_date, done: t.status === 'done' })));
-  const monthGoalStats = buildDateStats(monthGoals.map((g) => ({ date: g.target_date, done: g.status === 'completed' })));
+  const allRangeTasks = useMemo(() => rangeTasksQuery.data ?? [], [rangeTasksQuery.data]);
+  const allRangeGoals = useMemo(() => rangeGoalsQuery.data ?? [], [rangeGoalsQuery.data]);
+  const dayNotes = useMemo(() => dayNotesQuery.data ?? {}, [dayNotesQuery.data]);
+  const dayGoals = useMemo(
+    () => allRangeGoals.filter((g) => g.target_date === selectedDate),
+    [allRangeGoals, selectedDate],
+  );
+  const weekTasks = useMemo(
+    () => allRangeTasks.filter((t) => t.scheduled_date && t.scheduled_date >= weekStart && t.scheduled_date <= weekEnd),
+    [allRangeTasks, weekStart, weekEnd],
+  );
+  const weekGoals = useMemo(
+    () => allRangeGoals.filter((g) => g.target_date && g.target_date >= weekStart && g.target_date <= weekEnd),
+    [allRangeGoals, weekStart, weekEnd],
+  );
+  const monthTasks = useMemo(
+    () => allRangeTasks.filter((t) => t.scheduled_date && t.scheduled_date >= monthRange.startDate && t.scheduled_date <= monthRange.endDate),
+    [allRangeTasks, monthRange.startDate, monthRange.endDate],
+  );
+  const monthGoals = useMemo(
+    () => allRangeGoals.filter((g) => g.target_date && g.target_date >= monthRange.startDate && g.target_date <= monthRange.endDate),
+    [allRangeGoals, monthRange.startDate, monthRange.endDate],
+  );
+  const monthTaskStats = useMemo(
+    () => buildDateStats(monthTasks.map((t) => ({ date: t.scheduled_date, done: t.status === 'done' }))),
+    [monthTasks],
+  );
+  const monthGoalStats = useMemo(
+    () => buildDateStats(monthGoals.map((g) => ({ date: g.target_date, done: g.status === 'completed' }))),
+    [monthGoals],
+  );
 
   const handleBulkCreateTasks = (dates: string[], payload: BulkTaskPayload) =>
     user ? runBusy(async () => `Đã thêm đồng loạt nhiệm vụ cho ${await bulkCreateTasksForDates(user.id, dates, payload)} ngày.`, 'Không thêm đồng loạt được nhiệm vụ.') : Promise.resolve(false);
@@ -212,10 +233,14 @@ export function SchedulePage() {
   const handleBulkDeleteWeek = (taskIds: string[], goalIds: string[]) =>
     runBusy(async () => `Đã xóa hàng loạt ${await bulkDeleteWeekItems(taskIds, goalIds, user?.id)} mục.`, 'Không xóa hàng loạt được.');
 
-  const lightestNextDate = findLightestFutureDateInWeek(
-    weekTasks,
-    selectedDate,
-    weekDays.map((d) => d.dateKey),
+  const lightestNextDate = useMemo(
+    () =>
+      findLightestFutureDateInWeek(
+        weekTasks,
+        selectedDate,
+        weekDays.map((d) => d.dateKey),
+      ),
+    [weekTasks, selectedDate, weekDays],
   );
   const handleDeferLowPriority = (tasksToDefer: TaskRecord[], targetDate: string) => {
     void runBusy(async () => {

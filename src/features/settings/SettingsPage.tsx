@@ -23,37 +23,37 @@ const DEFAULT_FORM: Omit<UserSettings, 'user_id'> = {
   daily_discipline_target_pct: 70,
 };
 
+function mapSettingsToForm(data: Partial<UserSettings> | null | undefined): Omit<UserSettings, 'user_id'> {
+  if (!data) return DEFAULT_FORM;
+  return {
+    timezone: data.timezone ?? DEFAULT_TIMEZONE,
+    currency: data.currency ?? 'VND',
+    work_start_time: String(data.work_start_time ?? '08:00').slice(0, 5),
+    work_end_time: String(data.work_end_time ?? '22:00').slice(0, 5),
+    default_focus_minutes: Number(data.default_focus_minutes ?? 25),
+    default_ai_model: normalizeAiModelId(data.default_ai_model),
+    daily_discipline_target_pct: Number(data.daily_discipline_target_pct ?? 70),
+  };
+}
+
 export function SettingsPage() {
   const { user } = useAuth();
-  const [form, setForm] = useState(DEFAULT_FORM);
-  const [loading, setLoading] = useState(true);
+  const [form, setForm] = useState<Omit<UserSettings, 'user_id'>>(() =>
+    user ? mapSettingsToForm(loadLocalSettings<UserSettings>(user.id)) : DEFAULT_FORM,
+  );
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user) {
-      setLoading(false);
-      return;
-    }
+    if (!user) return;
 
     const cached = loadLocalSettings<UserSettings>(user.id);
     if (cached) {
-      setForm({
-        timezone: cached.timezone ?? DEFAULT_TIMEZONE,
-        currency: cached.currency ?? 'VND',
-        work_start_time: String(cached.work_start_time ?? '08:00').slice(0, 5),
-        work_end_time: String(cached.work_end_time ?? '22:00').slice(0, 5),
-        default_focus_minutes: Number(cached.default_focus_minutes ?? 25),
-        default_ai_model: normalizeAiModelId(cached.default_ai_model),
-        daily_discipline_target_pct: Number(cached.daily_discipline_target_pct ?? 70),
-      });
+      setForm(mapSettingsToForm(cached));
     }
 
-    if (!supabase || !isNavigatorOnline()) {
-      setLoading(false);
-      return;
-    }
+    if (!supabase || !isNavigatorOnline()) return;
 
     let active = true;
     supabase
@@ -70,19 +70,10 @@ export function SettingsPage() {
             setErrorMsg('Không tải được cài đặt. Kiểm tra bảng user_settings trên Supabase.');
           }
         } else if (data) {
-          const nextForm = {
-            timezone: data.timezone ?? DEFAULT_TIMEZONE,
-            currency: data.currency ?? 'VND',
-            work_start_time: String(data.work_start_time ?? '08:00').slice(0, 5),
-            work_end_time: String(data.work_end_time ?? '22:00').slice(0, 5),
-            default_focus_minutes: Number(data.default_focus_minutes ?? 25),
-            default_ai_model: normalizeAiModelId(data.default_ai_model),
-            daily_discipline_target_pct: Number(data.daily_discipline_target_pct ?? 70),
-          };
+          const nextForm = mapSettingsToForm(data);
           setForm(nextForm);
           saveLocalSettings(user.id, { user_id: user.id, ...nextForm });
         }
-        setLoading(false);
       });
 
     return () => {
@@ -144,14 +135,6 @@ export function SettingsPage() {
       setSaving(false);
     }
   };
-
-  if (loading) {
-    return (
-      <div className="glass-panel rounded-2xl p-6 text-sm text-slate-500">
-        Đang tải cài đặt...
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-5">

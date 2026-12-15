@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, BellRing, Check, Play, X } from 'lucide-react';
@@ -27,7 +27,7 @@ interface ActiveAlarmAlert {
   message: string;
 }
 
-export function ScheduleAlarmHost() {
+export const ScheduleAlarmHost = memo(function ScheduleAlarmHost() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -51,7 +51,7 @@ export function ScheduleAlarmHost() {
     queryKey: ['tasks', 'day', user?.id, todayKey],
     queryFn: () => (user ? listTasksByDate(user.id, todayKey) : Promise.resolve([])),
     enabled: Boolean(user),
-    staleTime: 20_000,
+    staleTime: 2 * 60_000,
   });
 
   const tasks = todayTasksQuery.data ?? [];
@@ -222,4 +222,4 @@ export function ScheduleAlarmHost() {
       })}
     </div>
   );
-}
+});

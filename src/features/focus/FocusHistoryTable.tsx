@@ -1,6 +1,11 @@
+import { memo } from 'react';
 import type { FocusSessionWithTask } from './focusService';
 
-export function FocusHistoryTable({ sessions }: { sessions: FocusSessionWithTask[] }) {
+export const FocusHistoryTable = memo(function FocusHistoryTable({
+  sessions,
+}: {
+  sessions: FocusSessionWithTask[];
+}) {
   return (
     <section className="glass-panel rounded-2xl p-5">
       <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -48,4 +53,4 @@ export function FocusHistoryTable({ sessions }: { sessions: FocusSessionWithTask
       )}
     </section>
   );
-}
+});

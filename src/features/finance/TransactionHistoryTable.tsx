@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Layers, List, Trash2 } from 'lucide-react';
 import { usePrivacy } from '../../components/PrivacyContext';
 import type { TransactionKind, TransactionRecord } from '../../lib/domainTypes';
@@ -17,7 +17,7 @@ interface TransactionHistoryTableProps {
 type HistoryViewMode = 'grouped' | 'list';
 type HistoryKindFilter = 'all' | TransactionKind;
 
-export function TransactionHistoryTable({
+export const TransactionHistoryTable = memo(function TransactionHistoryTable({
   monthKey,
   transactions,
   walletNameMap,
@@ -58,7 +58,7 @@ export function TransactionHistoryTable({
   };
 
   return (
-    <section className="glass-panel rounded-2xl p-5">
+    <section className="glass-panel perf-section rounded-2xl p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
@@ -160,7 +160,7 @@ export function TransactionHistoryTable({
             return (
               <div
                 key={group.groupKey}
-                className={`overflow-hidden rounded-xl border border-l-4 border-stone-200/80 bg-white/55 dark:border-slate-800 dark:bg-slate-950/45 ${
+                className={`list-virtual-row overflow-hidden rounded-xl border border-l-4 border-stone-200/80 bg-white/55 dark:border-slate-800 dark:bg-slate-950/45 ${
                   isIncome ? 'border-l-emerald-500' : 'border-l-rose-500'
                 }`}
               >
@@ -325,4 +325,4 @@ export function TransactionHistoryTable({
       )}
     </section>
   );
-}
+});

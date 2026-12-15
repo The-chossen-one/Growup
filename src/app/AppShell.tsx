@@ -36,6 +36,16 @@ const MODULE_ICONS: Record<ModuleKey, LucideIcon> = {
   finance: Wallet, ai: Sparkles, review: BarChart3, settings: Settings,
 };
 
+const PRIMARY_MOBILE_MODULES = APP_MODULES.filter((item) => item.primaryMobile);
+const SECONDARY_MOBILE_MODULES = APP_MODULES.filter((item) => !item.primaryMobile);
+const MODULE_BY_KEY = new Map<ModuleKey, ModuleDefinition>(APP_MODULES.map((m) => [m.key, m]));
+const TODAY_DATE_FORMATTER = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: DEFAULT_TIMEZONE,
+  weekday: 'short',
+  day: '2-digit',
+  month: '2-digit',
+});
+
 function ModuleIcon({ moduleKey, className }: { moduleKey: ModuleKey; className?: string }) {
   const Icon = MODULE_ICONS[moduleKey];
   return <Icon className={className ?? 'h-4 w-4 shrink-0'} aria-hidden="true" />;
@@ -151,15 +161,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const activeModule = APP_MODULES.find((item) => item.path === location.pathname) ?? APP_MODULES[0];
-  const primaryMobileModules = APP_MODULES.filter((item) => item.primaryMobile);
-  const secondaryMobileModules = APP_MODULES.filter((item) => !item.primaryMobile);
-  const moduleByKey = new Map(APP_MODULES.map((m) => [m.key, m]));
-  const activeGuideMod = guideKey ? moduleByKey.get(guideKey) ?? null : null;
+  const activeGuideMod = guideKey ? MODULE_BY_KEY.get(guideKey) ?? null : null;
   const toggleGuide = (key: ModuleKey) => setGuideKey((prev) => (prev === key ? null : key));
-
-  const todayDisplay = new Intl.DateTimeFormat('vi-VN', {
-    timeZone: DEFAULT_TIMEZONE, weekday: 'short', day: '2-digit', month: '2-digit',
-  }).format(new Date());
+  const todayDisplay = TODAY_DATE_FORMATTER.format(new Date());
 
   return (
     <PrivacyProvider>
@@ -207,7 +211,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 )}
                 <div className="space-y-0.5">
                   {group.keys.map((key) => {
-                    const mod = moduleByKey.get(key);
+                    const mod = MODULE_BY_KEY.get(key);
                     if (!mod) return null;
                     const guideActive = guideKey === mod.key;
                     return (
@@ -344,7 +348,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <nav aria-label="Điều hướng di động" className="glass-bar bottom-safe-dock fixed inset-x-3 z-50 grid grid-cols-5 rounded-2xl border border-stone-200/80 p-1 shadow-lg md:hidden dark:border-slate-800/80">
-          {primaryMobileModules.map((mod) => (
+          {PRIMARY_MOBILE_MODULES.map((mod) => (
             <NavLink
               key={mod.key}
               to={mod.path}
@@ -375,7 +379,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 Các phân hệ khác (bấm ? để xem ghi chú hướng dẫn)
               </p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {secondaryMobileModules.map((mod) => (
+                {SECONDARY_MOBILE_MODULES.map((mod) => (
                   <div key={mod.key} className="flex items-center gap-1.5">
                     <NavLink
                       to={mod.path}

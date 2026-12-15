@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { BarChart3, Download, PieChart } from 'lucide-react';
 import { usePrivacy } from '../../components/PrivacyContext';
 import {
@@ -18,7 +18,7 @@ interface FinanceChartsPanelProps {
   catNameMap: Map<string, string>;
 }
 
-export function FinanceChartsPanel({
+export const FinanceChartsPanel = memo(function FinanceChartsPanel({
   monthKey,
   transactions,
   walletNameMap,
@@ -50,7 +50,7 @@ export function FinanceChartsPanel({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+    <div className="perf-section grid grid-cols-1 gap-5 lg:grid-cols-12">
       {/* Donut chart */}
       <section className="glass-panel rounded-2xl p-5 lg:col-span-6">
         <div className="flex items-center justify-between gap-2">
@@ -144,4 +144,4 @@ export function FinanceChartsPanel({
       </section>
     </div>
   );
-}
+});

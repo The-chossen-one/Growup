@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_WALLPAPER_SETTINGS,
   LIVE_SCENE_OPTIONS,
+  computeCanvasScale,
   computeSmartMediaFit,
   formatFileSize,
+  isMotionWallpaper,
   loadWallpaperSettings,
   sanitizeWallpaperSettings,
   saveWallpaperSettings,
@@ -122,5 +124,20 @@ describe('wallpaperStore (Wallpaper Engine & Live Video)', () => {
     // Explicit cover / contain overrides
     expect(computeSmartMediaFit(1920, 1080, 390, 844, 'cover').strategy).toBe('cover');
     expect(computeSmartMediaFit(1080, 1920, 390, 844, 'contain').strategy).toBe('ambient-contain');
+  });
+
+  it('caps live canvas resolution to reduce GPU/CPU fill cost and classifies motion wallpapers accurately', () => {
+    // 4K desktop downscales proportionally to max 960px longest edge
+    expect(computeCanvasScale(3840, 2160, 960)).toEqual({ width: 960, height: 540 });
+    // Portrait phone under 960px stays crisp without upscaling
+    expect(computeCanvasScale(390, 844, 960)).toEqual({ width: 390, height: 844 });
+
+    // Motion classification drives GPU backdrop-filter bypass on live video / scenes
+    expect(isMotionWallpaper({ ...DEFAULT_WALLPAPER_SETTINGS, mode: 'none' }, null)).toBe(false);
+    expect(isMotionWallpaper({ ...DEFAULT_WALLPAPER_SETTINGS, mode: 'scene', speed: 1 }, null)).toBe(true);
+    expect(isMotionWallpaper({ ...DEFAULT_WALLPAPER_SETTINGS, mode: 'scene', speed: 0 }, null)).toBe(false);
+    expect(isMotionWallpaper({ ...DEFAULT_WALLPAPER_SETTINGS, mode: 'custom', customId: 'wp_1234', speed: 1 }, 'video')).toBe(true);
+    expect(isMotionWallpaper({ ...DEFAULT_WALLPAPER_SETTINGS, mode: 'custom', customId: 'wp_1234', speed: 1 }, 'image')).toBe(false);
+    expect(isMotionWallpaper({ ...DEFAULT_WALLPAPER_SETTINGS, mode: 'custom', customId: 'wp_1234', speed: 0 }, 'video')).toBe(false);
   });
 });

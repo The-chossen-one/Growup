@@ -28,6 +28,8 @@ const FIT_OPTS: { value: WallpaperFit; label: string }[] = [
 export function WallpaperStudioCard() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const activeUrlsRef = useRef<string[]>([]);
+  const pendingPatchRef = useRef<Partial<WallpaperSettings>>({});
+  const sliderRafRef = useRef<number>(0);
   const [settings, setSettings] = useState<WallpaperSettings>(() => loadWallpaperSettings());
   const [gallery, setGallery] = useState<GalleryItem[]>([]);
   const [busy, setBusy] = useState(false);
@@ -54,6 +56,7 @@ export function WallpaperStudioCard() {
     window.addEventListener(WALLPAPER_CHANGE_EVENT, sync);
     return () => {
       mounted = false;
+      window.cancelAnimationFrame(sliderRafRef.current);
       window.removeEventListener(WALLPAPER_CHANGE_EVENT, sync);
       activeUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
       activeUrlsRef.current = [];
@@ -61,6 +64,18 @@ export function WallpaperStudioCard() {
   }, []);
 
   const update = (patch: Partial<WallpaperSettings>) => setSettings(saveWallpaperSettings(patch));
+
+  const updateSmooth = (patch: Partial<WallpaperSettings>) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+    pendingPatchRef.current = { ...pendingPatchRef.current, ...patch };
+    if (sliderRafRef.current) return;
+    sliderRafRef.current = window.requestAnimationFrame(() => {
+      sliderRafRef.current = 0;
+      const toCommit = pendingPatchRef.current;
+      pendingPatchRef.current = {};
+      saveWallpaperSettings(toCommit);
+    });
+  };
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -185,8 +200,8 @@ export function WallpaperStudioCard() {
                   <button type="button" onClick={() => update({ mode: 'custom', customId: item.id, fit: 'auto', zoomPct: 100, posX: 50, posY: 50 })} className="w-full text-left">
                     <div className="relative mb-2 h-20 overflow-hidden rounded-lg bg-slate-900">
                       {item.kind === 'video'
-                        ? <video src={item.previewUrl} muted playsInline className="h-full w-full object-cover" />
-                        : <img src={item.previewUrl} alt={item.name} className="h-full w-full object-cover" />}
+                        ? <video src={item.previewUrl} preload="metadata" muted playsInline className="h-full w-full object-cover" />
+                        : <img src={item.previewUrl} alt={item.name} loading="lazy" decoding="async" className="h-full w-full object-cover" />}
                       <span className="absolute left-1.5 top-1.5 rounded bg-black/65 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-white">
                         {item.kind === 'video' ? 'LIVE VIDEO' : 'ẢNH / GIF'}
                       </span>
@@ -224,7 +239,7 @@ export function WallpaperStudioCard() {
                   <span className="font-medium">{s.label}</span>
                   <span className="num-tabular font-mono text-[11px]">{s.value}{s.unit}</span>
                 </div>
-                <input type="range" min={s.min} max={s.max} value={s.value} onChange={(e) => update({ [s.field]: Number(e.target.value) })} className="w-full accent-amber-500" />
+                <input type="range" min={s.min} max={s.max} value={s.value} onChange={(e) => updateSmooth({ [s.field]: Number(e.target.value) })} className="w-full accent-amber-500" />
               </label>
             ))}
           </div>
@@ -243,7 +258,7 @@ export function WallpaperStudioCard() {
                     <span className="font-medium">{s.label}</span>
                     <span className="num-tabular font-mono text-[11px]">{s.value}{s.unit}</span>
                   </div>
-                  <input type="range" min={s.min} max={s.max} value={s.value} onChange={(e) => update({ [s.field]: Number(e.target.value) })} className="w-full accent-amber-500" />
+                  <input type="range" min={s.min} max={s.max} value={s.value} onChange={(e) => updateSmooth({ [s.field]: Number(e.target.value) })} className="w-full accent-amber-500" />
                 </label>
               ))}
             </div>
