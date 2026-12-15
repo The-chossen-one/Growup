@@ -279,33 +279,35 @@ export function AppShell({ children }: { children: ReactNode }) {
         </aside>
 
         <div className="pb-safe-dock flex min-w-0 flex-1 flex-col md:pb-0">
-          <header className="glass-bar sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-stone-200/80 px-4 py-3 md:px-6 dark:border-slate-800/80">
+          <header className="glass-bar pt-safe-top sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-stone-200/80 px-3.5 pb-2.5 md:px-6 md:py-3 dark:border-slate-800/80">
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100">{activeModule.label}</h1>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <h1 className="truncate text-[15px] font-semibold tracking-tight text-slate-900 sm:text-base dark:text-slate-100">{activeModule.label}</h1>
                 <button
                   type="button"
                   onClick={() => toggleGuide(activeModule.key)}
+                  aria-label={`Hướng dẫn ${activeModule.label}`}
                   aria-expanded={guideKey === activeModule.key}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition ${
+                  className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] font-medium transition active:scale-95 ${
                     guideKey === activeModule.key
                       ? 'theme-accent-pill'
                       : 'border-stone-200 bg-white/70 text-slate-500 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-400 dark:hover:text-slate-100'
                   }`}
                 >
-                  <HelpCircle className="h-3 w-3" aria-hidden="true" />
-                  <span>Hướng dẫn</span>
+                  <HelpCircle className="h-3.5 w-3.5 sm:h-3 sm:w-3" aria-hidden="true" />
+                  <span className="hidden sm:inline">Hướng dẫn</span>
                 </button>
               </div>
               <p className="hidden truncate text-xs text-slate-500 sm:block dark:text-slate-400">{activeModule.summary}</p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={triggerQuickCaptureModal}
+                aria-label="Ghi nhận nhanh"
                 title="Ghi nhận nhanh (Ctrl + K)"
-                className="theme-accent-btn inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition active:scale-95"
+                className="theme-accent-btn inline-flex min-h-[34px] items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition active:scale-95"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Nhanh</span>
@@ -317,21 +319,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="num-tabular hidden items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 sm:inline-flex dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
                 <span>{todayDisplay}</span>
               </span>
-              <div className="flex items-center gap-1 md:hidden">
-                <button type="button" onClick={toggleDarkMode} aria-label="Chuyển giao diện sáng tối" className="rounded-lg p-2 text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
-                  {darkMode ? <Sun className="h-4 w-4 text-amber-300" /> : <Moon className="h-4 w-4" />}
-                </button>
-                <button type="button" onClick={() => void signOut()} aria-label="Đăng xuất" className="rounded-lg p-2 text-slate-600 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800">
-                  <LogOut className="h-4 w-4" />
-                </button>
-              </div>
             </div>
           </header>
 
           <OfflineBannerNotice />
           <ActiveFocusBar />
 
-          <main className="animate-fade-up mx-auto w-full max-w-6xl flex-1 p-4 md:p-6">
+          <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-3.5 sm:p-4 md:p-6">
             {activeGuideMod && (
               <ModuleGuideBanner
                 mod={activeGuideMod}
@@ -347,7 +341,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </main>
         </div>
 
-        <nav aria-label="Điều hướng di động" className="glass-bar bottom-safe-dock fixed inset-x-3 z-50 grid grid-cols-5 rounded-2xl border border-stone-200/80 p-1 shadow-lg md:hidden dark:border-slate-800/80">
+        <nav aria-label="Điều hướng di động" className="glass-bar bottom-safe-dock fixed inset-x-2.5 z-50 grid grid-cols-5 rounded-2xl border border-stone-200/80 p-1 shadow-lg md:hidden dark:border-slate-800/80">
           {PRIMARY_MOBILE_MODULES.map((mod) => (
             <NavLink
               key={mod.key}
@@ -355,7 +349,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               end={mod.path === '/'}
               onClick={() => setDrawerOpen(false)}
               className={({ isActive }) =>
-                `flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl border py-1.5 text-[11px] font-medium transition ${
+                `flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl border py-1 text-[11px] font-medium transition active:scale-95 ${
                   isActive
                     ? 'theme-accent-pill'
                     : 'border-transparent text-slate-500 dark:text-slate-400'
@@ -363,20 +357,21 @@ export function AppShell({ children }: { children: ReactNode }) {
               }
             >
               <ModuleIcon moduleKey={mod.key} className="h-4 w-4" />
-              <span>{mod.shortLabel}</span>
+              <span className="leading-tight">{mod.shortLabel}</span>
             </NavLink>
           ))}
-          <button type="button" onClick={() => setDrawerOpen((prev) => !prev)} aria-expanded={drawerOpen} className="flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <button type="button" onClick={() => setDrawerOpen((prev) => !prev)} aria-expanded={drawerOpen} className="flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[11px] font-medium text-slate-500 transition active:scale-95 dark:text-slate-400">
             {drawerOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-            <span>Thêm</span>
+            <span className="leading-tight">Thêm</span>
           </button>
         </nav>
 
         {drawerOpen && (
           <div className="fixed inset-0 z-40 flex items-end bg-slate-950/50 md:hidden" onClick={() => setDrawerOpen(false)}>
-            <div className="sheet-slide-up mb-20 w-full rounded-t-2xl border-t border-stone-200 bg-white p-4 shadow-lg dark:border-slate-800 dark:bg-[#0E1422]" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-slide-up mb-20 w-full rounded-t-3xl border-t border-stone-200 bg-white px-4 pt-3 pb-4 shadow-xl dark:border-slate-800 dark:bg-[#0E1422]" onClick={(e) => e.stopPropagation()}>
+              <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300 dark:bg-slate-700" aria-hidden="true" />
               <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                Các phân hệ khác (bấm ? để xem ghi chú hướng dẫn)
+                Các phân hệ khác &amp; Tùy chọn nhanh
               </p>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {SECONDARY_MOBILE_MODULES.map((mod) => (
@@ -385,7 +380,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       to={mod.path}
                       onClick={() => setDrawerOpen(false)}
                       className={({ isActive }) =>
-                        `flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-medium ${isActive ? 'theme-accent-pill' : 'border-stone-200 bg-stone-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200'}`
+                        `flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-medium active:scale-[0.99] ${isActive ? 'theme-accent-pill' : 'border-stone-200 bg-stone-50 text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200'}`
                       }
                     >
                       <ModuleIcon moduleKey={mod.key} className="h-4 w-4" />
@@ -395,12 +390,30 @@ export function AppShell({ children }: { children: ReactNode }) {
                       type="button"
                       aria-label={`Ghi chú hướng dẫn ${mod.label}`}
                       onClick={() => { setGuideKey(mod.key); setDrawerOpen(false); }}
-                      className="rounded-xl border border-stone-200 p-2.5 text-slate-500 hover:text-amber-600 dark:border-slate-800 dark:text-slate-400 dark:hover:text-amber-300"
+                      className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-stone-200 text-slate-500 hover:text-amber-600 dark:border-slate-800 dark:text-slate-400 dark:hover:text-amber-300"
                     >
                       <HelpCircle className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
                 ))}
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-stone-200/80 pt-3 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => { toggleDarkMode(); setDrawerOpen(false); }}
+                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-medium text-slate-700 active:scale-95 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200"
+                >
+                  {darkMode ? <Sun className="h-4 w-4 text-amber-300" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+                  <span>{darkMode ? 'Chế độ Sáng' : 'Chế độ Tối'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setDrawerOpen(false); void signOut(); }}
+                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-rose-200/80 bg-rose-50/70 px-3 py-2 text-xs font-medium text-rose-700 active:scale-95 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
+                >
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                  <span>Đăng xuất</span>
+                </button>
               </div>
             </div>
           </div>

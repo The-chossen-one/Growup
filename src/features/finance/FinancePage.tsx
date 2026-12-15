@@ -252,26 +252,26 @@ export function FinancePage() {
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-        <div className="glass-panel motion-card rounded-2xl p-4">
-          <p className="text-xs text-slate-500">Tổng số dư các ví</p>
-          <p className="num-tabular mt-1 text-lg font-semibold">{formatMaskedCurrency(totalBalance, hideAmounts)}</p>
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-4">
+        <div className="glass-panel motion-card rounded-2xl p-3.5 sm:p-4">
+          <p className="text-[11px] text-slate-500 sm:text-xs">Tổng số dư ví</p>
+          <p className="num-tabular mt-1 truncate text-base font-semibold sm:text-lg">{formatMaskedCurrency(totalBalance, hideAmounts)}</p>
         </div>
-        <div className="glass-panel motion-card rounded-2xl p-4">
-          <p className="text-xs text-slate-500">Tổng thu ({monthKey})</p>
-          <p className="num-tabular mt-1 text-lg font-semibold text-emerald-700 dark:text-emerald-400">
+        <div className="glass-panel motion-card rounded-2xl p-3.5 sm:p-4">
+          <p className="text-[11px] text-slate-500 sm:text-xs">Tổng thu ({monthKey})</p>
+          <p className="num-tabular mt-1 truncate text-base font-semibold text-emerald-700 sm:text-lg dark:text-emerald-400">
             +{formatMaskedCurrency(cashflow.totalIncome, hideAmounts)}
           </p>
         </div>
-        <div className="glass-panel motion-card rounded-2xl p-4">
-          <p className="text-xs text-slate-500">Tổng chi ({monthKey})</p>
-          <p className="num-tabular mt-1 text-lg font-semibold text-rose-700 dark:text-rose-400">
+        <div className="glass-panel motion-card rounded-2xl p-3.5 sm:p-4">
+          <p className="text-[11px] text-slate-500 sm:text-xs">Tổng chi ({monthKey})</p>
+          <p className="num-tabular mt-1 truncate text-base font-semibold text-rose-700 sm:text-lg dark:text-rose-400">
             -{formatMaskedCurrency(cashflow.totalExpense, hideAmounts)}
           </p>
         </div>
-        <div className="glass-panel motion-card rounded-2xl p-4">
-          <p className="text-xs text-slate-500">Dòng tiền ròng</p>
-          <p className="num-tabular mt-1 text-lg font-semibold">{formatMaskedCurrency(cashflow.netCashflow, hideAmounts)}</p>
+        <div className="glass-panel motion-card rounded-2xl p-3.5 sm:p-4">
+          <p className="text-[11px] text-slate-500 sm:text-xs">Dòng tiền ròng</p>
+          <p className="num-tabular mt-1 truncate text-base font-semibold sm:text-lg">{formatMaskedCurrency(cashflow.netCashflow, hideAmounts)}</p>
         </div>
       </div>
 

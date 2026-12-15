@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, CheckSquare, Play, Square, Target, Wallet } from 'lucide-react';
@@ -50,7 +50,20 @@ export function TodayPage() {
   const [selectedDate, setSelectedDate] = useState(todayKey);
   const [visibleMonth, setVisibleMonth] = useState(todayKey.slice(0, 7));
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const monthRange = getMonthDateRange(visibleMonth);
+  const [belowFoldReady, setBelowFoldReady] = useState(false);
+  const monthRange = useMemo(() => getMonthDateRange(visibleMonth), [visibleMonth]);
+
+  useEffect(() => {
+    let rafId = 0;
+    let timerId = 0;
+    rafId = window.requestAnimationFrame(() => {
+      timerId = window.setTimeout(() => setBelowFoldReady(true), 60);
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timerId);
+    };
+  }, []);
 
   const monthTasksQuery = useQuery({
     queryKey: ['tasks', 'range', user?.id, monthRange.startDate, monthRange.endDate],
@@ -191,7 +204,7 @@ export function TodayPage() {
     }
   };
 
-  const handleSaveDayNote = async (dateKey: string, text: string): Promise<boolean> => {
+  const handleSaveDayNote = useCallback(async (dateKey: string, text: string): Promise<boolean> => {
     if (!user) return false;
     setErrorMsg(null);
     try {
@@ -202,9 +215,9 @@ export function TodayPage() {
       setErrorMsg(err instanceof Error ? err.message : 'Không lưu được lưu ý ngày.');
       return false;
     }
-  };
+  }, [dayNotes, queryClient, user]);
 
-  const handleFocus = async (task: TaskRecord) => {
+  const handleFocus = useCallback(async (task: TaskRecord) => {
     if (!user) return;
     setErrorMsg(null);
     try {
@@ -215,13 +228,21 @@ export function TodayPage() {
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không khởi tạo được phiên Focus.');
     }
-  };
+  }, [navigate, queryClient, user]);
 
-  const handleSelectDate = (dateKey: string) => {
+  const handleSelectDate = useCallback((dateKey: string) => {
     setSelectedDate(dateKey);
     const nextMonth = dateKey.slice(0, 7);
-    if (nextMonth !== visibleMonth) setVisibleMonth(nextMonth);
-  };
+    setVisibleMonth((prev) => (prev === nextMonth ? prev : nextMonth));
+  }, []);
+
+  const handleJumpToday = useCallback(() => {
+    handleSelectDate(todayKey);
+  }, [handleSelectDate, todayKey]);
+
+  const handleStartNextFocus = useCallback((task: TaskRecord) => {
+    void handleFocus(task);
+  }, [handleFocus]);
 
   const handleCarryOverYesterday = async (tasks: TaskRecord[]) => {
     setErrorMsg(null);
@@ -252,7 +273,7 @@ export function TodayPage() {
             completionPct={completionPct}
             bestCurrentStreak={bestCurrentStreak}
             nextPriorityTask={nextPriorityTask}
-            onStartNextFocus={(task) => void handleFocus(task)}
+            onStartNextFocus={handleStartNextFocus}
           />
         </div>
 
@@ -314,7 +335,7 @@ export function TodayPage() {
         dayNotes={dayNotes}
         onMonthChange={setVisibleMonth}
         onSelectDate={handleSelectDate}
-        onJumpToday={() => handleSelectDate(todayKey)}
+        onJumpToday={handleJumpToday}
         onSaveDayNote={handleSaveDayNote}
       />
 
@@ -420,10 +441,19 @@ export function TodayPage() {
         />
       </div>
 
-      {/* Embedded Habits/Goals + Quick Notes/Journal directly on Main Dashboard */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <TodayHabitsGoalsWidget todayKey={todayKey} />
-        <TodayQuickNotesWidget todayKey={todayKey} />
+      {/* Embedded Habits/Goals + Quick Notes/Journal deferred past first paint for instant app launch */}
+      <div className="perf-section grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+        {belowFoldReady ? (
+          <>
+            <TodayHabitsGoalsWidget todayKey={todayKey} />
+            <TodayQuickNotesWidget todayKey={todayKey} />
+          </>
+        ) : (
+          <>
+            <div className="glass-panel h-48 rounded-2xl p-5" aria-hidden="true" />
+            <div className="glass-panel h-48 rounded-2xl p-5" aria-hidden="true" />
+          </>
+        )}
       </div>
     </div>
   );

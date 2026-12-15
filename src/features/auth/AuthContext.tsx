@@ -49,15 +49,16 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
+  // Instant-boot: hydrate returning user snapshot immediately (both online & offline)
+  // so mobile/PWA renders the cached dashboard on Frame 1 while getSession() revalidates silently.
   const [offlineUser, setOfflineUser] = useState<User | null>(() => {
-    if (isNavigatorOnline()) return null;
     const snap = loadOfflineUserSnapshot();
     if (!snap) return null;
     return buildOfflineStubUser(snap.id, snap.email);
   });
   const [loading, setLoading] = useState<boolean>(() => {
     if (!isSupabaseConfigured) return false;
-    if (!isNavigatorOnline() && loadOfflineUserSnapshot()) return false;
+    if (loadOfflineUserSnapshot()) return false;
     return true;
   });
 
@@ -100,6 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           setSession(null);
         } else {
+          clearOfflineUserSnapshot();
           setSession(null);
           setOfflineUser(null);
         }

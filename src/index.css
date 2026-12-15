@@ -366,6 +366,11 @@
     font-family: "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace;
   }
 
+  html {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+
   body {
     background-color: var(--surface-canvas);
     font-family:
@@ -378,6 +383,24 @@
       sans-serif;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
+    overscroll-behavior-y: contain;
+  }
+
+  button,
+  a,
+  select,
+  input,
+  textarea {
+    touch-action: manipulation;
+  }
+
+  /* Prevent iOS Safari / mobile WebView automatic zoom when focusing compact inputs */
+  @media (max-width: 767px) {
+    input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
   }
 
   input:-webkit-autofill,
@@ -584,13 +607,17 @@
     0 0 0 1px var(--accent-soft);
 }
 
-/* Safe-area mobile dock & tactile feedback */
+/* Safe-area mobile header, dock & tactile feedback */
+.pt-safe-top {
+  padding-top: max(0.625rem, env(safe-area-inset-top));
+}
+
 .bottom-safe-dock {
-  bottom: max(0.625rem, env(safe-area-inset-bottom));
+  bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
 .pb-safe-dock {
-  padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(5.75rem + env(safe-area-inset-bottom));
 }
 
 @keyframes toastSlideIn {

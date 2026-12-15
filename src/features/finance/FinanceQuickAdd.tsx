@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { memo, useState, type FormEvent } from 'react';
 import { Link2, PlusCircle } from 'lucide-react';
 import type {
   ExpenseCategoryRecord,
@@ -30,7 +30,7 @@ interface FinanceQuickAddProps {
   onRequestCreateWalletType?: (type: WalletType) => void;
 }
 
-export function FinanceQuickAdd({
+export const FinanceQuickAdd = memo(function FinanceQuickAdd({
   wallets,
   categories,
   busy,
@@ -236,7 +236,7 @@ export function FinanceQuickAdd({
         </div>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-[11px] text-slate-500">Mốc nhanh:</span>
           {QUICK_AMOUNTS.map((item) => (
@@ -247,7 +247,7 @@ export function FinanceQuickAdd({
                 setAmountFocused(false);
                 setAmountText(String(item.value));
               }}
-              className="num-tabular rounded-lg border border-stone-200 bg-stone-50/70 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:border-stone-300 hover:bg-stone-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="num-tabular min-h-[34px] rounded-lg border border-stone-200 bg-stone-50/70 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition active:scale-95 hover:border-stone-300 hover:bg-stone-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               {item.label}
             </button>
@@ -257,7 +257,7 @@ export function FinanceQuickAdd({
         <button
           type="submit"
           disabled={busy || !effectiveWalletId || numericAmount <= 0}
-          className="theme-accent-btn inline-flex min-h-[42px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold shadow-sm transition active:scale-95 disabled:opacity-50"
+          className="theme-accent-btn inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold shadow-sm transition active:scale-95 disabled:opacity-50 sm:w-auto"
         >
           <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Lưu giao dịch</span>
@@ -265,4 +265,4 @@ export function FinanceQuickAdd({
       </div>
     </form>
   );
-}
+});

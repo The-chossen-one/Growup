@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { memo, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Clock, Flame, Lock, Plus, Target, Trash2 } from 'lucide-react';
 import { encodeGoalTier, parseGoalTier, type GoalTier } from '../../lib/calendar';
@@ -22,10 +22,10 @@ const FLAME_STYLE: Record<StreakTierColor, string> = {
   gold: 'bg-yellow-400/25 text-yellow-700 dark:text-yellow-300',
 };
 
-export function TodayHabitsGoalsWidget({ todayKey }: { todayKey: string }) {
+export const TodayHabitsGoalsWidget = memo(function TodayHabitsGoalsWidget({ todayKey }: { todayKey: string }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const gridDays = buildRecentDateGrid(todayKey, 14);
+  const gridDays = useMemo(() => buildRecentDateGrid(todayKey, 14), [todayKey]);
 
   const [tab, setTab] = useState<'habits' | 'goals'>('habits');
   const [habitTitle, setHabitTitle] = useState('');
@@ -102,13 +102,16 @@ export function TodayHabitsGoalsWidget({ todayKey }: { todayKey: string }) {
     if (ok) setGoalTitle('');
   };
 
-  const logsByHabit = new Map<string, Set<string>>();
-  for (const log of logsQuery.data ?? []) {
-    if (!log.completed) continue;
-    const s = logsByHabit.get(log.habit_id) ?? new Set<string>();
-    s.add(log.log_date);
-    logsByHabit.set(log.habit_id, s);
-  }
+  const logsByHabit = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    for (const log of logsQuery.data ?? []) {
+      if (!log.completed) continue;
+      const s = map.get(log.habit_id) ?? new Set<string>();
+      s.add(log.log_date);
+      map.set(log.habit_id, s);
+    }
+    return map;
+  }, [logsQuery.data]);
 
   const habits = habitsQuery.data ?? [];
   const goals = goalsQuery.data ?? [];
@@ -312,4 +315,4 @@ export function TodayHabitsGoalsWidget({ todayKey }: { todayKey: string }) {
       )}
     </section>
   );
-}
+});

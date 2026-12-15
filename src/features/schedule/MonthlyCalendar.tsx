@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { memo, useMemo, useState, type FormEvent } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Pencil, Save, StickyNote, X } from 'lucide-react';
 import {
   buildMonthCalendarCells,
@@ -25,7 +25,7 @@ interface MonthlyCalendarProps {
   onSaveDayNote?: (dateKey: string, text: string) => Promise<boolean>;
 }
 
-export function MonthlyCalendar({
+export const MonthlyCalendar = memo(function MonthlyCalendar({
   monthKey,
   selectedDate,
   todayKey,
@@ -38,9 +38,9 @@ export function MonthlyCalendar({
   onJumpToday,
   onSaveDayNote,
 }: MonthlyCalendarProps) {
-  const cells = buildMonthCalendarCells(monthKey);
+  const cells = useMemo(() => buildMonthCalendarCells(monthKey), [monthKey]);
   const { year, month } = parseMonthKey(monthKey);
-  const yearOptions = Array.from({ length: 7 }, (_, i) => year - 2 + i);
+  const yearOptions = useMemo(() => Array.from({ length: 7 }, (_, i) => year - 2 + i), [year]);
   const [editingDate, setEditingDate] = useState<string | null>(null);
   const [noteText, setNoteText] = useState('');
 
@@ -61,37 +61,39 @@ export function MonthlyCalendar({
   };
 
   return (
-    <section className="glass-panel animate-fade-up rounded-2xl p-4 sm:p-5">
+    <section className="glass-panel rounded-2xl p-3.5 sm:p-5">
       {/* Calendar Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3.5 dark:border-slate-800/80">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-500/12 text-amber-600 dark:text-amber-300">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-stone-100 pb-3 dark:border-slate-800/80 sm:gap-3 sm:pb-3.5">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/12 text-amber-600 sm:h-9 sm:w-9 dark:text-amber-300">
             <CalendarDays className="h-4 w-4" aria-hidden="true" />
           </div>
           <div>
-            <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+            <h2 className="text-sm font-semibold tracking-tight text-slate-900 sm:text-base dark:text-slate-100">
               {formatVietnameseMonthTitle(monthKey)}
             </h2>
-            <p className="text-[11px] text-slate-500">
+            <p className="hidden text-[11px] text-slate-500 sm:block">
               Bấm ô ngày để xem chi tiết, hoặc bấm biểu tượng bút để ghi thẳng lưu ý nhỏ lên bảng lịch
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" aria-label="Tháng trước" onClick={() => onMonthChange(shiftMonthKey(monthKey, -1))} className="rounded-lg border border-stone-300 p-1.5 text-slate-700 hover:bg-stone-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <select aria-label="Chọn tháng" value={month} onChange={(e) => onMonthChange(`${year}-${String(Number(e.target.value)).padStart(2, '0')}`)} className="num-tabular rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-950">
-            {Array.from({ length: 12 }, (_, idx) => idx + 1).map((m) => <option key={m} value={m}>Tháng {m}</option>)}
-          </select>
-          <select aria-label="Chọn năm" value={year} onChange={(e) => onMonthChange(`${Number(e.target.value)}-${String(month).padStart(2, '0')}`)} className="num-tabular rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-950">
-            {yearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
-          </select>
-          <button type="button" aria-label="Tháng sau" onClick={() => onMonthChange(shiftMonthKey(monthKey, 1))} className="rounded-lg border border-stone-300 p-1.5 text-slate-700 hover:bg-stone-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-            <ChevronRight className="h-4 w-4" />
-          </button>
-          <button type="button" onClick={onJumpToday} className="ml-1 rounded-lg bg-amber-500/15 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-500/25 dark:bg-amber-400/15 dark:text-amber-300">
+        <div className="flex w-full flex-wrap items-center justify-between gap-1.5 sm:w-auto sm:justify-end">
+          <div className="flex items-center gap-1">
+            <button type="button" aria-label="Tháng trước" onClick={() => onMonthChange(shiftMonthKey(monthKey, -1))} className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-stone-300 text-slate-700 hover:bg-stone-100 active:scale-95 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <select aria-label="Chọn tháng" value={month} onChange={(e) => onMonthChange(`${year}-${String(Number(e.target.value)).padStart(2, '0')}`)} className="num-tabular min-h-[36px] rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs font-medium dark:border-slate-700 dark:bg-slate-950">
+              {Array.from({ length: 12 }, (_, idx) => idx + 1).map((m) => <option key={m} value={m}>Tháng {m}</option>)}
+            </select>
+            <select aria-label="Chọn năm" value={year} onChange={(e) => onMonthChange(`${Number(e.target.value)}-${String(month).padStart(2, '0')}`)} className="num-tabular min-h-[36px] rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs font-medium dark:border-slate-700 dark:bg-slate-950">
+              {yearOptions.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+            <button type="button" aria-label="Tháng sau" onClick={() => onMonthChange(shiftMonthKey(monthKey, 1))} className="flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-stone-300 text-slate-700 hover:bg-stone-100 active:scale-95 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+          <button type="button" onClick={onJumpToday} className="min-h-[36px] rounded-lg bg-amber-500/15 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-500/25 active:scale-95 dark:bg-amber-400/15 dark:text-amber-300">
             Hôm nay
           </button>
         </div>
@@ -137,11 +139,11 @@ export function MonthlyCalendar({
       )}
 
       {/* Weekday Row (T2 -> CN) */}
-      <div className="mt-3 grid grid-cols-7 gap-1.5 text-center">
+      <div className="mt-2.5 grid grid-cols-7 gap-1 text-center sm:mt-3 sm:gap-1.5">
         {WEEKDAY_HEADERS.map((dayLabel, idx) => (
           <div
             key={dayLabel}
-            className={`py-1 text-[11px] font-semibold uppercase tracking-wide ${
+            className={`py-1 text-[10px] font-semibold uppercase tracking-wide sm:text-[11px] ${
               idx >= 5 ? 'text-amber-700/80 dark:text-amber-300/80' : 'text-slate-500'
             }`}
           >
@@ -151,7 +153,7 @@ export function MonthlyCalendar({
       </div>
 
       {/* Full Month Day Grid */}
-      <div className="mt-1 grid grid-cols-7 gap-1.5">
+      <div className="mt-1 grid grid-cols-7 gap-1 sm:gap-1.5">
         {cells.map((cell) => {
           const isSelected = cell.dateKey === selectedDate;
           const isToday = cell.dateKey === todayKey;
@@ -174,7 +176,7 @@ export function MonthlyCalendar({
                 }
               }}
               aria-pressed={isSelected}
-              className={`group flex min-h-[70px] cursor-pointer flex-col justify-between rounded-xl border p-1.5 text-left transition sm:min-h-[84px] sm:p-2 ${
+              className={`group flex min-h-[54px] cursor-pointer flex-col justify-between rounded-xl border p-1 text-left transition active:scale-[0.97] sm:min-h-[82px] sm:p-2 ${
                 isSelected
                   ? 'border-amber-500 bg-slate-900 text-white shadow-xs dark:border-amber-400 dark:bg-amber-400 dark:text-slate-950'
                   : isToday
@@ -184,11 +186,11 @@ export function MonthlyCalendar({
                       : 'border-transparent bg-transparent text-slate-400 opacity-50 hover:opacity-80 dark:text-slate-600'
               }`}
             >
-              <div className="flex w-full items-center justify-between gap-1">
+              <div className="flex w-full items-center justify-between gap-0.5 sm:gap-1">
                 <span className="num-tabular text-xs font-semibold sm:text-sm">
                   {cell.dayNumber}
                 </span>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-0.5 sm:gap-1">
                   {isToday && (
                     <span
                       className={`h-1.5 w-1.5 rounded-full ${
@@ -209,7 +211,9 @@ export function MonthlyCalendar({
                       className={`rounded p-0.5 transition ${
                         note
                           ? 'text-amber-500 opacity-100 dark:text-amber-600'
-                          : 'opacity-40 hover:opacity-100 group-hover:opacity-100'
+                          : isSelected
+                            ? 'opacity-90'
+                            : 'hidden opacity-40 hover:opacity-100 group-hover:opacity-100 sm:inline-flex'
                       }`}
                     >
                       <Pencil className="h-3 w-3" aria-hidden="true" />
@@ -289,4 +293,4 @@ export function MonthlyCalendar({
       </div>
     </section>
   );
-}
+});

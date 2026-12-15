@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { memo, useMemo, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, CalendarCheck, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { NoteRecord, NoteType, ProposedTaskItem } from '../../lib/domainTypes';
@@ -14,7 +14,7 @@ const NOTE_LABELS: Record<NoteType, string> = {
   idea: 'Ý tưởng',
 };
 
-export function TodayQuickNotesWidget({ todayKey }: { todayKey: string }) {
+export const TodayQuickNotesWidget = memo(function TodayQuickNotesWidget({ todayKey }: { todayKey: string }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
@@ -106,7 +106,10 @@ export function TodayQuickNotesWidget({ todayKey }: { todayKey: string }) {
     }
   };
 
-  const visibleNotes = (notesQuery.data ?? []).filter((n) => filter === 'all' || n.note_type === filter);
+  const visibleNotes = useMemo(
+    () => (notesQuery.data ?? []).filter((n) => filter === 'all' || n.note_type === filter),
+    [notesQuery.data, filter],
+  );
 
   return (
     <section className="glass-panel rounded-2xl p-5">
@@ -223,4 +226,4 @@ export function TodayQuickNotesWidget({ todayKey }: { todayKey: string }) {
       )}
     </section>
   );
-}
+});

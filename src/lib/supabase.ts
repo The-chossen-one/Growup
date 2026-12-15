@@ -9,6 +9,21 @@ const isPlaceholder = (value: string): boolean =>
 export const isSupabaseConfigured: boolean =
   rawUrl.startsWith('https://') && !isPlaceholder(rawAnonKey);
 
+if (isSupabaseConfigured && typeof document !== 'undefined') {
+  try {
+    const origin = new URL(rawUrl).origin;
+    if (!document.querySelector(`link[rel="preconnect"][href="${origin}"]`)) {
+      const link = document.createElement('link');
+      link.rel = 'preconnect';
+      link.href = origin;
+      link.crossOrigin = '';
+      document.head.appendChild(link);
+    }
+  } catch {
+    // Ignore malformed URL
+  }
+}
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(rawUrl, rawAnonKey, {
       auth: {
