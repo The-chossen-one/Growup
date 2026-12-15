@@ -52,9 +52,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [offlineUser, setOfflineUser] = useState<User | null>(() => {
     if (isNavigatorOnline()) return null;
     const snap = loadOfflineUserSnapshot();
-    return snap ? buildOfflineStubUser(snap.id, snap.email) : null;
+    if (!snap) return null;
+    return buildOfflineStubUser(snap.id, snap.email);
   });
-  const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+  const [loading, setLoading] = useState<boolean>(() => {
+    if (!isSupabaseConfigured) return false;
+    if (!isNavigatorOnline() && loadOfflineUserSnapshot()) return false;
+    return true;
+  });
 
   useEffect(() => {
     if (!supabase) {
@@ -63,10 +68,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let active = true;
+    const fallbackTimer = window.setTimeout(() => {
+      if (!active) return;
+      const snap = loadOfflineUserSnapshot();
+      if (!isNavigatorOnline() && snap) {
+        hydrateQueryCache(queryClient, snap.id);
+        setOfflineUser((prev) => prev ?? buildOfflineStubUser(snap.id, snap.email));
+        setLoading(false);
+      }
+    }, 2500);
 
     supabase.auth
       .getSession()
       .then(({ data }) => {
+        window.clearTimeout(fallbackTimer);
         if (!active) return;
         const nextSession = data.session ?? null;
         if (nextSession?.user?.id) {
@@ -91,13 +106,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       })
       .catch(() => {
+        window.clearTimeout(fallbackTimer);
         if (!active) return;
-        if (!isNavigatorOnline()) {
-          const snap = loadOfflineUserSnapshot();
-          if (snap) {
-            hydrateQueryCache(queryClient, snap.id);
-            setOfflineUser(buildOfflineStubUser(snap.id, snap.email));
-          }
+        const snap = loadOfflineUserSnapshot();
+        if (snap && !isNavigatorOnline()) {
+          hydrateQueryCache(queryClient, snap.id);
+          setOfflineUser(buildOfflineStubUser(snap.id, snap.email));
         }
         setSession(null);
         setLoading(false);
@@ -145,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     return () => {
       active = false;
+      window.clearTimeout(fallbackTimer);
       window.removeEventListener('online', handleBackOnline);
       listener.subscription.unsubscribe();
     };

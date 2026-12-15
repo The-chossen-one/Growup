@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
 import {
@@ -204,5 +206,39 @@ describe('offlineCache persistence and hydration', () => {
 
     clearOfflineUserSnapshot(storage);
     expect(loadOfflineUserSnapshot(storage)).toBeNull();
+  });
+});
+
+describe('PWA shell cache safety (vercel.json, sw.js, eager routes)', () => {
+  const rootDir = path.resolve(__dirname, '..');
+
+  it('prevents Vercel SPA rewrite from returning index.html for missing /assets/ or /sw.js', () => {
+    const raw = fs.readFileSync(path.join(rootDir, 'vercel.json'), 'utf8');
+    const config = JSON.parse(raw) as {
+      rewrites: { source: string; destination: string }[];
+      headers: { source: string; headers: { key: string; value: string }[] }[];
+    };
+
+    expect(config.rewrites[0]?.destination).toBe('/index.html');
+    expect(config.rewrites[0]?.source).toContain('(?!assets/');
+    expect(config.rewrites[0]?.source).toContain('sw\\.js');
+
+    const swHeaders = config.headers.find((h) => h.source === '/sw.js');
+    expect(swHeaders?.headers.some((h) => h.key === 'Cache-Control' && h.value.includes('no-cache'))).toBe(true);
+  });
+
+  it('validates MIME types in public/sw.js and never caches HTML as JS/CSS assets', () => {
+    const swSource = fs.readFileSync(path.join(rootDir, 'public/sw.js'), 'utf8');
+    expect(swSource).toContain('isValidResponseForPath');
+    expect(swSource).toContain('javascript');
+    expect(swSource).toContain('text/css');
+    expect(swSource).toContain('NAVIGATE_TIMEOUT_MS');
+    expect(swSource).not.toContain("cache.put('/index.html'");
+  });
+
+  it('bundles all 7 app routes eagerly without React.lazy dynamic chunks', () => {
+    const appSource = fs.readFileSync(path.join(rootDir, 'src/App.tsx'), 'utf8');
+    expect(appSource).not.toContain('lazy(');
+    expect(appSource).not.toContain('import(');
   });
 });

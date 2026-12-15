@@ -264,17 +264,87 @@ export function subscribeQueryCachePersistence(
   };
 }
 
+const SW_SHELL_CACHE_PREFIX = 'kychu-shell-';
+const SW_RELOAD_GUARD_KEY = 'kychu-sw-reload-at';
+const SW_RELOAD_COOLDOWN_MS = 15_000;
+
+function canTriggerGuardedReload(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const last = Number(window.sessionStorage.getItem(SW_RELOAD_GUARD_KEY) ?? '0');
+    const now = Date.now();
+    if (Number.isFinite(last) && now - last < SW_RELOAD_COOLDOWN_MS) {
+      return false;
+    }
+    window.sessionStorage.setItem(SW_RELOAD_GUARD_KEY, String(now));
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+export async function clearShellCachesOnly(): Promise<void> {
+  if (typeof window === 'undefined' || !('caches' in window)) return;
+  try {
+    const keys = await window.caches.keys();
+    await Promise.all(
+      keys
+        .filter((key) => key.startsWith(SW_SHELL_CACHE_PREFIX))
+        .map((key) => window.caches.delete(key)),
+    );
+  } catch {
+    // Ignore Cache Storage access errors
+  }
+}
+
+export async function resetShellCacheAndReload(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  await clearShellCachesOnly();
+  if ('serviceWorker' in navigator) {
+    try {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(
+        registrations.map((reg) => (navigator.onLine ? reg.update().catch(() => undefined) : Promise.resolve())),
+      );
+    } catch {
+      // Ignore SW update errors
+    }
+  }
+  window.location.reload();
+}
+
 export function registerOfflineServiceWorker(): void {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
   const protocol = window.location.protocol;
   if (protocol !== 'https:' && protocol !== 'http:') return;
   if (!import.meta.env.PROD) return;
 
+  window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    if (canTriggerGuardedReload()) {
+      void resetShellCacheAndReload();
+    }
+  });
+
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && canTriggerGuardedReload()) {
+      window.location.reload();
+    }
+  });
+
   window.addEventListener('load', () => {
     void navigator.serviceWorker
       .register('/sw.js', { scope: '/' })
       .then((reg) => {
-        void reg.update();
+        if (navigator.onLine) {
+          void reg.update();
+        }
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && navigator.onLine) {
+            void reg.update().catch(() => undefined);
+          }
+        });
       })
       .catch(() => {
         // Ignore registration error in unsupported WebView contexts

@@ -96,16 +96,20 @@ export function TodayPage() {
     enabled: Boolean(user),
   });
 
-  const monthTasks = monthTasksQuery.data ?? [];
-  const monthGoals = monthGoalsQuery.data ?? [];
-  const dayNotes = dayNotesQuery.data ?? {};
+  const monthTasks = Array.isArray(monthTasksQuery.data) ? monthTasksQuery.data : [];
+  const monthGoals = Array.isArray(monthGoalsQuery.data) ? monthGoalsQuery.data : [];
+  const dayNotes = dayNotesQuery.data && typeof dayNotesQuery.data === 'object' ? dayNotesQuery.data : {};
+  const walletsList = Array.isArray(walletsQuery.data) ? walletsQuery.data : [];
+  const monthTxList = Array.isArray(monthTxQuery.data) ? monthTxQuery.data : [];
+  const habitsList = Array.isArray(habitsQuery.data) ? habitsQuery.data : [];
+  const backlogList = Array.isArray(backlogQuery.data) ? backlogQuery.data : [];
   const totalWalletBalance = useMemo(
-    () => (walletsQuery.data ?? []).reduce((sum, w) => sum + w.balance, 0),
-    [walletsQuery.data],
+    () => walletsList.reduce((sum, w) => sum + (Number(w.balance) || 0), 0),
+    [walletsList],
   );
   const monthCashflow = useMemo(
-    () => summarizeCashflow(monthTxQuery.data ?? []),
-    [monthTxQuery.data],
+    () => summarizeCashflow(monthTxList),
+    [monthTxList],
   );
 
   const dayStats = useMemo(() => {
@@ -144,7 +148,7 @@ export function TodayPage() {
   const totalCount = selectedTasks.length;
   const completionPct = totalCount === 0 ? 0 : Math.round((doneCount / totalCount) * 100);
   const focusTotal = selectedTasks.reduce((sum, t) => sum + t.actual_focus_minutes, 0);
-  const bestCurrentStreak = (habitsQuery.data ?? []).reduce((max, h) => Math.max(max, h.current_streak), 0);
+  const bestCurrentStreak = habitsList.reduce((max, h) => Math.max(max, Number(h.current_streak) || 0), 0);
   const nextPriorityTask =
     selectedTasks.find((t) => t.status !== 'done' && t.status !== 'missed') ??
     selectedTasks.find((t) => t.status !== 'done') ??
@@ -412,7 +416,7 @@ export function TodayPage() {
           todayKey={todayKey}
           focusTotal={focusTotal}
           bestCurrentStreak={bestCurrentStreak}
-          backlogCount={backlogQuery.data?.length ?? 0}
+          backlogCount={backlogList.length}
         />
       </div>
 

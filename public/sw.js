@@ -1,19 +1,86 @@
 const CACHE_VERSION = '__KYCHU_SW_VERSION__';
 const CACHE_PREFIX = 'kychu-shell-';
 const PRECACHE_URLS = /*__KYCHU_PRECACHE_URLS__*/ ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
+const NAVIGATE_TIMEOUT_MS = 3500;
+
+function isValidResponseForPath(pathname, response) {
+  if (!response || !response.ok) return false;
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (pathname === '/' || pathname === '/index.html' || pathname.endsWith('.html')) {
+    return contentType.includes('text/html');
+  }
+  if (/\.(?:m?js)$/i.test(pathname)) {
+    return contentType.includes('javascript') || contentType.includes('ecmascript');
+  }
+  if (/\.css$/i.test(pathname)) {
+    return contentType.includes('text/css');
+  }
+  if (/\.svg$/i.test(pathname)) {
+    return contentType.includes('image/svg');
+  }
+  if (/\.(?:webmanifest|json)$/i.test(pathname)) {
+    return contentType.includes('json') || contentType.includes('manifest');
+  }
+  return !contentType.includes('text/html');
+}
+
+function isCorePrecachePath(url) {
+  return url === '/index.html' || /\.(?:m?js|css)$/i.test(url);
+}
+
+async function precacheAppShell() {
+  const cache = await caches.open(CACHE_VERSION);
+  const results = await Promise.all(
+    PRECACHE_URLS.map(async (url) => {
+      try {
+        const res = await fetch(new Request(url, { cache: 'reload' }));
+        if (!isValidResponseForPath(url, res)) {
+          return { url, ok: false };
+        }
+        await cache.put(url, res.clone());
+        return { url, ok: true };
+      } catch {
+        return { url, ok: false };
+      }
+    }),
+  );
+
+  const coreFailed = results.some((item) => isCorePrecachePath(item.url) && !item.ok);
+  if (coreFailed) {
+    throw new Error('Core app shell precache incomplete');
+  }
+}
+
+async function fetchWithTimeout(request, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(request, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function getCachedShellHtml() {
+  const cache = await caches.open(CACHE_VERSION);
+  const cachedIndex = await cache.match('/index.html');
+  if (cachedIndex && isValidResponseForPath('/index.html', cachedIndex)) {
+    return cachedIndex;
+  }
+  const cachedRoot = await cache.match('/');
+  if (cachedRoot && isValidResponseForPath('/', cachedRoot)) {
+    return cachedRoot;
+  }
+  const fallback = await caches.match('/index.html');
+  if (fallback && isValidResponseForPath('/index.html', fallback)) {
+    return fallback;
+  }
+  return Response.error();
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE_VERSION)
-      .then((cache) =>
-        Promise.all(
-          PRECACHE_URLS.map((url) =>
-            cache.add(new Request(url, { cache: 'reload' })).catch(() => undefined),
-          ),
-        ),
-      )
-      .then(() => self.skipWaiting()),
+    precacheAppShell().then(() => self.skipWaiting()),
   );
 });
 
@@ -48,18 +115,14 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetchWithTimeout(request, NAVIGATE_TIMEOUT_MS)
         .then((response) => {
-          if (response.ok) {
-            const copy = response.clone();
-            void caches.open(CACHE_VERSION).then((cache) => cache.put('/index.html', copy));
+          if (isValidResponseForPath('/index.html', response)) {
+            return response;
           }
-          return response;
+          return getCachedShellHtml();
         })
-        .catch(async () => {
-          const cached = await caches.match('/index.html');
-          return cached ?? Response.error();
-        }),
+        .catch(() => getCachedShellHtml()),
     );
     return;
   }
@@ -68,22 +131,29 @@ self.addEventListener('fetch', (event) => {
     url.pathname.startsWith('/assets/') ||
     url.pathname === '/manifest.webmanifest' ||
     url.pathname === '/icon.svg' ||
-    /\.(?:js|css|svg|png|jpg|jpeg|webp|woff2?)$/i.test(url.pathname);
+    /\.(?:m?js|css|svg|png|jpg|jpeg|webp|woff2?)$/i.test(url.pathname);
 
   if (!isStaticAsset) return;
 
   event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request)
-        .then((response) => {
-          if (response.ok && response.type === 'basic') {
-            const copy = response.clone();
-            void caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
-          }
+    caches.open(CACHE_VERSION).then(async (cache) => {
+      const cached = await cache.match(request);
+      if (cached && isValidResponseForPath(url.pathname, cached)) {
+        return cached;
+      }
+      if (cached) {
+        await cache.delete(request);
+      }
+      try {
+        const response = await fetch(request);
+        if (response.type === 'basic' && isValidResponseForPath(url.pathname, response)) {
+          await cache.put(request, response.clone());
           return response;
-        })
-        .catch(() => Response.error());
+        }
+        return response;
+      } catch {
+        return Response.error();
+      }
     }),
   );
 });
