@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { TrendingDown, TrendingUp } from 'lucide-react';
-import { formatCurrency } from '../../lib/finance';
+import { usePrivacy } from '../../components/PrivacyContext';
+import { formatMaskedCurrency } from '../../lib/privacyLock';
 import { formatSignedDelta } from '../../lib/review';
 import { formatMonthKey } from '../../lib/timezone';
 import { useAuth } from '../auth/AuthContext';
@@ -18,15 +19,19 @@ interface GrowthRow {
 
 export function MonthlyGrowthPanel() {
   const { user } = useAuth();
+  const { hideAmounts } = usePrivacy();
   const [monthKey, setMonthKey] = useState(() => formatMonthKey(new Date()));
 
   const growthQuery = useQuery({
     queryKey: ['review', 'monthly', user?.id, monthKey],
-    queryFn: () => fetchMonthlyGrowth(monthKey),
+    queryFn: () => fetchMonthlyGrowth(monthKey, user?.id),
     enabled: Boolean(user),
   });
 
   const data = growthQuery.data;
+  const fmtMoney = (v: number) => formatMaskedCurrency(v, hideAmounts);
+  const fmtSignedMoney = (v: number) =>
+    hideAmounts ? '*** đ' : v > 0 ? `+${fmtMoney(v)}` : fmtMoney(v);
 
   const rows: GrowthRow[] = data
     ? [
@@ -60,23 +65,17 @@ export function MonthlyGrowthPanel() {
         },
         {
           label: 'Tổng chi tiêu trong tháng',
-          currentText: formatCurrency(data.total_expense),
-          prevText: formatCurrency(data.prev_total_expense),
-          deltaText:
-            data.delta_expense > 0
-              ? `+${formatCurrency(data.delta_expense)}`
-              : formatCurrency(data.delta_expense),
+          currentText: fmtMoney(data.total_expense),
+          prevText: fmtMoney(data.prev_total_expense),
+          deltaText: fmtSignedMoney(data.delta_expense),
           deltaNumeric: data.delta_expense,
           lowerIsBetter: true,
         },
         {
           label: 'Tiết kiệm ròng (Thu - Chi)',
-          currentText: formatCurrency(data.net_savings),
-          prevText: formatCurrency(data.prev_net_savings),
-          deltaText:
-            data.delta_net_savings > 0
-              ? `+${formatCurrency(data.delta_net_savings)}`
-              : formatCurrency(data.delta_net_savings),
+          currentText: fmtMoney(data.net_savings),
+          prevText: fmtMoney(data.prev_net_savings),
+          deltaText: fmtSignedMoney(data.delta_net_savings),
           deltaNumeric: data.delta_net_savings,
         },
       ]
@@ -90,7 +89,7 @@ export function MonthlyGrowthPanel() {
             Bảng số liệu tăng trưởng bản thân theo tháng
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            Đối chiếu trực tiếp kế hoạch thực hiện, giờ tập trung, streak và tài chính giữa 2 tháng liền kề.
+            Tự động liên kết dữ liệu từ Lịch, Focus, Thói quen và Chi tiêu giữa 2 tháng liền kề (không cần nhập thủ công).
           </p>
         </div>
 

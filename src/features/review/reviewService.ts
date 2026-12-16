@@ -1,3 +1,4 @@
+import { shiftMonthKey } from '../../lib/calendar';
 import type {
   DailyReviewRecord,
   HabitLogRecord,
@@ -5,9 +6,14 @@ import type {
   MonthlyGrowthRecord,
   TransactionRecord,
 } from '../../lib/domainTypes';
+import { isTransferTransaction } from '../../lib/finance';
 import { getOfflineQueryClient, loadLocalSettings, patchOfflineQueries } from '../../lib/offlineCache';
 import { enqueueOfflineAction, isLikelyOfflineError, isNavigatorOnline } from '../../lib/offlineSync';
-import { computeDisciplineScore } from '../../lib/review';
+import {
+  buildAutoMonthlyGrowth,
+  computeDisciplineScore,
+  synthesizeAutoDailyReviews,
+} from '../../lib/review';
 import { shiftDateKey } from '../../lib/schedule';
 import { supabase } from '../../lib/supabase';
 import type { TaskRecord, UserSettings } from '../../lib/types';
@@ -54,7 +60,12 @@ function buildOfflineDailySnapshot(userId: string, dateKey: string): DailyReview
   const monthKey = dateKey.slice(0, 7);
   const txs = qc?.getQueryData<TransactionRecord[]>(['finance', 'transactions', userId, monthKey]) ?? [];
   const dayExpenseTotal = txs
-    .filter((tx) => tx.kind === 'expense' && tx.occurred_at.slice(0, 10) === dateKey)
+    .filter(
+      (tx) =>
+        tx.kind === 'expense' &&
+        !isTransferTransaction(tx) &&
+        tx.occurred_at.slice(0, 10) === dateKey,
+    )
     .reduce((sum, tx) => sum + Number(tx.amount), 0);
 
   const settings = loadLocalSettings<UserSettings>(userId);
@@ -97,7 +108,7 @@ export async function loadDailyReviewSnapshot(
       client.from('tasks').select('*').eq('user_id', userId).eq('scheduled_date', dateKey).order('priority', { ascending: true }),
       client.from('habits').select('id').eq('user_id', userId).eq('is_active', true),
       client.from('habit_logs').select('id').eq('user_id', userId).eq('log_date', dateKey).eq('completed', true),
-      client.from('transactions').select('amount').eq('user_id', userId).eq('kind', 'expense').gte('occurred_at', startIso).lt('occurred_at', endIso),
+      client.from('transactions').select('amount, note').eq('user_id', userId).eq('kind', 'expense').gte('occurred_at', startIso).lt('occurred_at', endIso),
       client.from('daily_reviews').select('*').eq('user_id', userId).eq('review_date', dateKey).maybeSingle(),
       client.from('user_settings').select('daily_discipline_target_pct').eq('user_id', userId).maybeSingle(),
     ]);
@@ -108,7 +119,9 @@ export async function loadDailyReviewSnapshot(
     const focusMinutesTotal = tasks.reduce((sum, t) => sum + t.actual_focus_minutes, 0);
     const habitsTotal = (habitsRes.data ?? []).length;
     const habitsCompleted = (logsRes.data ?? []).length;
-    const dayExpenseTotal = (txRes.data ?? []).reduce((sum, r) => sum + Number(r.amount), 0);
+    const dayExpenseTotal = (txRes.data ?? [])
+      .filter((r) => !isTransferTransaction(r))
+      .reduce((sum, r) => sum + Number(r.amount), 0);
     const targetPct = Number(settingsRes.data?.daily_discipline_target_pct ?? 70);
 
     const disciplinePct = computeDisciplineScore({
@@ -213,25 +226,200 @@ export async function saveDailyReview(
   }
 }
 
+function collectOfflineAutoReviews(userId: string, startDate: string): DailyReviewRecord[] {
+  const qc = getOfflineQueryClient();
+  const taskMap = new Map<string, TaskRecord>();
+  const txMap = new Map<string, TransactionRecord>();
+  const logMap = new Map<string, HabitLogRecord>();
+  let savedReviews: DailyReviewRecord[] = [];
+
+  if (qc) {
+    for (const q of qc.getQueriesData<TaskRecord[]>({ queryKey: ['tasks'] })) {
+      for (const t of q[1] ?? []) {
+        if (t?.id && t.scheduled_date && t.scheduled_date >= startDate) taskMap.set(t.id, t);
+      }
+    }
+    for (const q of qc.getQueriesData<TransactionRecord[]>({ queryKey: ['finance', 'transactions'] })) {
+      for (const tx of q[1] ?? []) {
+        if (tx?.id && String(tx.occurred_at).slice(0, 10) >= startDate) txMap.set(tx.id, tx);
+      }
+    }
+    for (const q of qc.getQueriesData<HabitLogRecord[]>({ queryKey: ['habits', 'logs'] })) {
+      for (const l of q[1] ?? []) {
+        if (l?.id && l.log_date >= startDate) logMap.set(l.id, l);
+      }
+    }
+    for (const q of qc.getQueriesData<DailyReviewRecord[]>({ queryKey: ['review', 'history'] })) {
+      if (Array.isArray(q[1]) && q[1].length > savedReviews.length) savedReviews = q[1];
+    }
+  }
+
+  const habits = qc?.getQueryData<HabitRecord[]>(['habits', 'list', userId]) ?? [];
+  const settings = loadLocalSettings<UserSettings>(userId);
+  const targetPct = Number(settings?.daily_discipline_target_pct ?? 70);
+
+  return synthesizeAutoDailyReviews({
+    userId,
+    tasks: Array.from(taskMap.values()),
+    activeHabitCount: habits.length,
+    habitLogs: Array.from(logMap.values()),
+    transactions: Array.from(txMap.values()),
+    savedReviews,
+    targetPct,
+  });
+}
+
 export async function listRecentDailyReviews(
   userId: string,
   endDateKey: string,
   days: number = 90,
 ): Promise<DailyReviewRecord[]> {
-  const client = requireClient();
   const startDate = shiftDateKey(endDateKey, -days);
-  const { data, error } = await client
-    .from('daily_reviews')
-    .select('*')
-    .eq('user_id', userId)
-    .gte('review_date', startDate)
-    .order('review_date', { ascending: true });
-  if (error) throw new Error('Không tải được lịch sử kỷ luật 90 ngày.');
-  return (data ?? []) as DailyReviewRecord[];
+  if (!isNavigatorOnline()) {
+    return collectOfflineAutoReviews(userId, startDate);
+  }
+  const client = requireClient();
+  const startIso = `${startDate}T00:00:00+07:00`;
+
+  try {
+    const [tasksRes, habitsRes, logsRes, txRes, reviewsRes, settingsRes] = await Promise.all([
+      client
+        .from('tasks')
+        .select('scheduled_date, status, actual_focus_minutes')
+        .eq('user_id', userId)
+        .gte('scheduled_date', startDate)
+        .lte('scheduled_date', endDateKey),
+      client.from('habits').select('id').eq('user_id', userId).eq('is_active', true),
+      client
+        .from('habit_logs')
+        .select('log_date, completed')
+        .eq('user_id', userId)
+        .gte('log_date', startDate)
+        .lte('log_date', endDateKey)
+        .eq('completed', true),
+      client
+        .from('transactions')
+        .select('kind, amount, occurred_at, note')
+        .eq('user_id', userId)
+        .gte('occurred_at', startIso),
+      client
+        .from('daily_reviews')
+        .select('*')
+        .eq('user_id', userId)
+        .gte('review_date', startDate)
+        .order('review_date', { ascending: true }),
+      client
+        .from('user_settings')
+        .select('daily_discipline_target_pct')
+        .eq('user_id', userId)
+        .maybeSingle(),
+    ]);
+
+    const targetPct = Number(settingsRes.data?.daily_discipline_target_pct ?? 70);
+    return synthesizeAutoDailyReviews({
+      userId,
+      tasks: (tasksRes.data ?? []) as { scheduled_date: string | null; status: string; actual_focus_minutes: number }[],
+      activeHabitCount: (habitsRes.data ?? []).length,
+      habitLogs: (logsRes.data ?? []) as { log_date: string; completed: boolean }[],
+      transactions: (txRes.data ?? []) as { kind: 'income' | 'expense'; amount: number; occurred_at: string; note?: string | null }[],
+      savedReviews: (reviewsRes.data ?? []) as DailyReviewRecord[],
+      targetPct,
+    });
+  } catch (err) {
+    if (isLikelyOfflineError(err)) {
+      return collectOfflineAutoReviews(userId, startDate);
+    }
+    throw new Error('Không tải được dữ liệu kỷ luật tự động.');
+  }
 }
 
-export async function fetchMonthlyGrowth(monthKey: string): Promise<MonthlyGrowthRecord | null> {
+export async function fetchMonthlyGrowth(
+  monthKey: string,
+  userId?: string,
+): Promise<MonthlyGrowthRecord | null> {
+  const prevMonthKey = shiftMonthKey(monthKey, -1);
+  const startDate = `${prevMonthKey}-01`;
+  const [y, m] = monthKey.split('-').map(Number);
+  const nextYear = m === 12 ? y + 1 : y;
+  const nextMonth = m === 12 ? 1 : m + 1;
+  const endExclusiveDate = `${nextYear}-${String(nextMonth).padStart(2, '0')}-01`;
+
+  if (!isNavigatorOnline() && userId) {
+    const qc = getOfflineQueryClient();
+    const txMap = new Map<string, TransactionRecord>();
+    if (qc) {
+      for (const q of qc.getQueriesData<TransactionRecord[]>({ queryKey: ['finance', 'transactions'] })) {
+        for (const tx of q[1] ?? []) {
+          if (tx?.id) txMap.set(tx.id, tx);
+        }
+      }
+    }
+    const autoReviews = collectOfflineAutoReviews(userId, startDate);
+    return buildAutoMonthlyGrowth(monthKey, prevMonthKey, autoReviews, Array.from(txMap.values()));
+  }
+
   const client = requireClient();
+
+  if (userId) {
+    try {
+      const startIso = `${startDate}T00:00:00+07:00`;
+      const endIso = `${endExclusiveDate}T00:00:00+07:00`;
+      const [tasksRes, habitsRes, logsRes, txRes, reviewsRes, settingsRes] = await Promise.all([
+        client
+          .from('tasks')
+          .select('scheduled_date, status, actual_focus_minutes')
+          .eq('user_id', userId)
+          .gte('scheduled_date', startDate)
+          .lt('scheduled_date', endExclusiveDate),
+        client.from('habits').select('id').eq('user_id', userId).eq('is_active', true),
+        client
+          .from('habit_logs')
+          .select('log_date, completed')
+          .eq('user_id', userId)
+          .gte('log_date', startDate)
+          .lt('log_date', endExclusiveDate)
+          .eq('completed', true),
+        client
+          .from('transactions')
+          .select('kind, amount, occurred_at, note')
+          .eq('user_id', userId)
+          .gte('occurred_at', startIso)
+          .lt('occurred_at', endIso),
+        client
+          .from('daily_reviews')
+          .select('*')
+          .eq('user_id', userId)
+          .gte('review_date', startDate)
+          .lt('review_date', endExclusiveDate),
+        client
+          .from('user_settings')
+          .select('daily_discipline_target_pct')
+          .eq('user_id', userId)
+          .maybeSingle(),
+      ]);
+
+      const targetPct = Number(settingsRes.data?.daily_discipline_target_pct ?? 70);
+      const txs = (txRes.data ?? []) as { kind: 'income' | 'expense'; amount: number; occurred_at: string; note?: string | null }[];
+      const autoReviews = synthesizeAutoDailyReviews({
+        userId,
+        tasks: (tasksRes.data ?? []) as { scheduled_date: string | null; status: string; actual_focus_minutes: number }[],
+        activeHabitCount: (habitsRes.data ?? []).length,
+        habitLogs: (logsRes.data ?? []) as { log_date: string; completed: boolean }[],
+        transactions: txs,
+        savedReviews: (reviewsRes.data ?? []) as DailyReviewRecord[],
+        targetPct,
+      });
+
+      return buildAutoMonthlyGrowth(monthKey, prevMonthKey, autoReviews, txs);
+    } catch (err) {
+      if (isLikelyOfflineError(err)) {
+        const autoReviews = collectOfflineAutoReviews(userId, startDate);
+        return buildAutoMonthlyGrowth(monthKey, prevMonthKey, autoReviews, []);
+      }
+      // Fall through to RPC fallback below
+    }
+  }
+
   const { data, error } = await client.rpc('get_monthly_growth', {
     p_month_key: monthKey,
   });

@@ -40,7 +40,7 @@ export function DisciplineHeatmap() {
             <span>Bản đồ nhiệt kỷ luật (12 tuần gần nhất)</span>
           </h2>
           <p className="text-[11px] text-slate-500">
-            Mỗi ô thể hiện mức độ kỷ luật của 1 ngày đã chốt sổ — giữ Streak {preservedCount}/84 ngày
+            Tự động đồng bộ từ Lịch, Focus và Thói quen (không cần chốt sổ thủ công) — đạt kỷ luật {preservedCount}/84 ngày
           </p>
         </div>
         <div className="flex items-center gap-1 text-[10px] text-slate-500">
