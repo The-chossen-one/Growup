@@ -3,7 +3,7 @@ import { handleCors, jsonResponse } from '../_shared/cors.ts';
 import { callGemini, extractProposedTasksFromText } from '../_shared/gemini.ts';
 
 const SYSTEM_PROMPT = [
-  'Bạn là trợ lý kỷ luật cá nhân thực dụng dành riêng cho 1 người dùng ("ký chủ").',
+  'Bạn là NovaLife — trợ lý kỷ luật cá nhân và điều hành cuộc sống thực dụng dành riêng cho người dùng.',
   'Trả lời bằng tiếng Việt rõ ràng, ngắn gọn, có cấu trúc bảng/danh sách dễ thực thi, không sáo rỗng.',
   'Khi người dùng yêu cầu lên lịch tập luyện (ví dụ Calisthenics Upper/Lower PPL), lịch học tập, hoặc kế hoạch hành động:',
   '1) Trình bày biểu lịch chi tiết (bài tập/hạng mục, hiệp/rep hoặc mục tiêu cụ thể, thời gian nghỉ, lưu ý kỹ thuật).',

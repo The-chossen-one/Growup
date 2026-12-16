@@ -20,9 +20,9 @@ interface PersistedCachePayload {
   entries: PersistedQueryEntry[];
 }
 
-const CACHE_KEY_PREFIX = 'kychu-query-cache:v1:';
-const OFFLINE_USER_KEY = 'kychu-offline-user:v1';
-const LOCAL_SETTINGS_PREFIX = 'kychu-settings:v1:';
+const CACHE_KEY_PREFIX = 'novalife-query-cache:v1:';
+const OFFLINE_USER_KEY = 'novalife-offline-user:v1';
+const LOCAL_SETTINGS_PREFIX = 'novalife-settings:v1:';
 const MAX_CACHE_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_ENTRIES = 160;
 const MAX_SERIALIZED_CHARS = 2_000_000;
@@ -276,8 +276,9 @@ export function subscribeQueryCachePersistence(
   };
 }
 
-const SW_SHELL_CACHE_PREFIX = 'kychu-shell-';
-const SW_RELOAD_GUARD_KEY = 'kychu-sw-reload-at';
+const SW_SHELL_CACHE_PREFIX = 'novalife-shell-';
+const LEGACY_SW_SHELL_CACHE_PREFIX = 'kychu-shell-';
+const SW_RELOAD_GUARD_KEY = 'novalife-sw-reload-at';
 const SW_RELOAD_COOLDOWN_MS = 15_000;
 
 function canTriggerGuardedReload(): boolean {
@@ -301,7 +302,7 @@ export async function clearShellCachesOnly(): Promise<void> {
     const keys = await window.caches.keys();
     await Promise.all(
       keys
-        .filter((key) => key.startsWith(SW_SHELL_CACHE_PREFIX))
+        .filter((key) => key.startsWith(SW_SHELL_CACHE_PREFIX) || key.startsWith(LEGACY_SW_SHELL_CACHE_PREFIX))
         .map((key) => window.caches.delete(key)),
     );
   } catch {

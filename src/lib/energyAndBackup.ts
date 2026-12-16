@@ -64,7 +64,7 @@ export interface ParsedBackupPreview {
   energyCount: number;
 }
 
-const ENERGY_PREFIX = 'kychu-energy-logs:v1:';
+const ENERGY_PREFIX = 'novalife-energy-logs:v1:';
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export function loadEnergyLogs(userId: string): EnergyLogEntry[] {

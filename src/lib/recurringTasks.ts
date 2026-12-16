@@ -18,7 +18,7 @@ export interface RecurringTaskRule {
   createdAt: string;
 }
 
-const STORAGE_PREFIX = 'kychu-recurring-tasks:v1:';
+const STORAGE_PREFIX = 'novalife-recurring-tasks:v1:';
 const VALID_CATS = new Set<TaskCategory>(['work', 'health', 'study', 'finance', 'personal']);
 
 export function getIsoWeekdayFromDateKey(dateKey: string): number {

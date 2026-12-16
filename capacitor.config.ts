@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'com.kychu.personalsystem',
+  appId: 'com.novalife.app',
   appName: 'NovaLife',
   webDir: 'dist',
   server: {

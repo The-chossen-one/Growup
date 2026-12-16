@@ -39,9 +39,9 @@ export interface FixedExpenseTemplate {
   note: string;
 }
 
-const MILESTONE_PREFIX = 'kychu-milestones:v1:';
-const SCHED_TPL_PREFIX = 'kychu-sched-templates:v1:';
-const FIXED_EXP_PREFIX = 'kychu-fixed-expenses:v1:';
+const MILESTONE_PREFIX = 'novalife-milestones:v1:';
+const SCHED_TPL_PREFIX = 'novalife-sched-templates:v1:';
+const FIXED_EXP_PREFIX = 'novalife-fixed-expenses:v1:';
 
 const DEFAULT_SCHEDULE_TEMPLATES: ScheduleTemplate[] = [
   {

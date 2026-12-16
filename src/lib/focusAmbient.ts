@@ -14,7 +14,7 @@ export const FOCUS_AMBIENT_OPTIONS: readonly FocusAmbientOption[] = [
   { id: 'fan', label: 'Quạt lo-fi', description: 'Âm nền gió tĩnh ấm cho Deep Work' },
 ];
 
-const PREFS_KEY = 'kychu-focus-ambient:v1';
+const PREFS_KEY = 'novalife-focus-ambient:v1';
 
 interface AmbientPrefs {
   preset: FocusAmbientPreset;

@@ -133,14 +133,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [darkMode, setDarkMode] = useState<boolean>(() => loadDarkModePreference());
   const [sidebarSlim, setSidebarSlim] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
-    return window.localStorage.getItem('kychu-sidebar-slim') === '1';
+    return window.localStorage.getItem('novalife-sidebar-slim') === '1';
   });
 
   const toggleSidebarSlim = () => {
     const next = !sidebarSlim;
     setSidebarSlim(next);
     try {
-      window.localStorage.setItem('kychu-sidebar-slim', next ? '1' : '0');
+      window.localStorage.setItem('novalife-sidebar-slim', next ? '1' : '0');
     } catch { /* ignore */ }
   };
 

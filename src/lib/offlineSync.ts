@@ -101,9 +101,9 @@ export interface LocalOfflineFocusSession extends FocusSessionRecord {
   task_title: string;
 }
 
-const QUEUE_KEY_PREFIX = 'kychu-offline-queue:v1:';
-const LOCAL_FOCUS_PREFIX = 'kychu-offline-focus:v1:';
-export const OFFLINE_QUEUE_EVENT = 'kychu-offline-queue-changed';
+const QUEUE_KEY_PREFIX = 'novalife-offline-queue:v1:';
+const LOCAL_FOCUS_PREFIX = 'novalife-offline-focus:v1:';
+export const OFFLINE_QUEUE_EVENT = 'novalife-offline-queue-changed';
 
 function getStorage(override?: StorageLike): StorageLike | null {
   if (override) return override;

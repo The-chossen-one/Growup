@@ -1,6 +1,7 @@
-const CACHE_VERSION = '__KYCHU_SW_VERSION__';
-const CACHE_PREFIX = 'kychu-shell-';
-const PRECACHE_URLS = /*__KYCHU_PRECACHE_URLS__*/ ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
+const CACHE_VERSION = '__NOVALIFE_SW_VERSION__';
+const CACHE_PREFIX = 'novalife-shell-';
+const LEGACY_CACHE_PREFIX = 'kychu-shell-';
+const PRECACHE_URLS = /*__NOVALIFE_PRECACHE_URLS__*/ ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 const NAVIGATE_TIMEOUT_MS = 3500;
 
 function isValidResponseForPath(pathname, response) {
@@ -91,7 +92,11 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_VERSION)
+            .filter(
+              (key) =>
+                (key.startsWith(CACHE_PREFIX) || key.startsWith(LEGACY_CACHE_PREFIX)) &&
+                key !== CACHE_VERSION,
+            )
             .map((key) => caches.delete(key)),
         ),
       )

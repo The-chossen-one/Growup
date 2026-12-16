@@ -64,11 +64,11 @@ const VIDEO_MIMES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
 const MAX_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024;
 const VALID_SCENES = new Set<string>(LIVE_SCENE_OPTIONS.map((s) => s.id));
-const SETTINGS_KEY = 'kychu-wallpaper-settings';
+const SETTINGS_KEY = 'novalife-wallpaper-settings';
 const DB_NAME = 'kychu-wallpapers-db';
 const STORE_NAME = 'wallpapers';
 
-export const WALLPAPER_CHANGE_EVENT = 'kychu-wallpaper-changed';
+export const WALLPAPER_CHANGE_EVENT = 'novalife-wallpaper-changed';
 export const ACCEPTED_WALLPAPER_ATTR =
   'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime';
 

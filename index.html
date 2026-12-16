@@ -12,10 +12,19 @@
     <title>NovaLife — Trợ lý AI Điều hành Cuộc sống</title>
     <script>
       try {
-        var t = localStorage.getItem('kychu-theme');
+        var ks = [];
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          if (k && k.indexOf('kychu-') === 0) ks.push(k);
+        }
+        for (var j = 0; j < ks.length; j++) {
+          var ok = ks[j], nk = 'novalife-' + ok.slice(6);
+          if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(ok) || '');
+        }
+        var t = localStorage.getItem('novalife-theme');
         var d = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
         if (d) document.documentElement.classList.add('dark');
-        var s = localStorage.getItem('kychu-style');
+        var s = localStorage.getItem('novalife-style');
         if (s) document.documentElement.dataset.style = s;
       } catch (e) {}
     </script>

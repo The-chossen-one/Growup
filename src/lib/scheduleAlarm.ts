@@ -81,11 +81,11 @@ const ALLOWED_AUDIO_MIMES = new Set([
 ]);
 const ALLOWED_AUDIO_EXT_RE = /\.(mp3|wav|ogg|m4a|aac|webm)$/i;
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
-const ALARM_PREFS_KEY = 'kychu-alarm-prefs:v1';
+const ALARM_PREFS_KEY = 'novalife-alarm-prefs:v1';
 const AUDIO_DB_NAME = 'kychu-alarm-sounds-db';
 const AUDIO_STORE_NAME = 'sounds';
 
-export const ALARM_PREFS_EVENT = 'kychu-alarm-prefs-changed';
+export const ALARM_PREFS_EVENT = 'novalife-alarm-prefs-changed';
 export const ACCEPTED_ALARM_AUDIO_ATTR =
   'audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/x-m4a,audio/aac,audio/webm,.mp3,.wav,.ogg,.m4a,.aac,.webm';
 
@@ -437,7 +437,7 @@ export function showSystemNotification(title: string, body: string): void {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
   try {
-    new Notification(title, { body, icon: '/icon.svg', tag: `kychu-${title}` });
+    new Notification(title, { body, icon: '/icon.svg', tag: `novalife-${title}` });
   } catch { /* ignore WebView notification errors */ }
 }
 
@@ -470,7 +470,7 @@ export function buildIcsForDayTasks(tasks: TaskRecord[], dateKey: string): strin
     if (startMs === null || endMs === null) continue;
     lines.push(
       'BEGIN:VEVENT',
-      `UID:${task.id}@kychu.local`,
+      `UID:${task.id}@novalife.local`,
       `DTSTAMP:${stamp}`,
       `DTSTART:${toIcsUtcStamp(startMs)}`,
       `DTEND:${toIcsUtcStamp(endMs)}`,

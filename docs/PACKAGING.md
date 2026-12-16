@@ -1,4 +1,4 @@
-# Hướng dẫn Đóng gói App cài đặt riêng (Android APK & Windows EXE)
+# Hướng dẫn Đóng gói NovaLife (Android APK & Windows EXE)
 
 Dự án dùng chung 1 bộ mã nguồn React + Vite (`dist/`) cho cả 3 nền tảng: **Web/PWA**, **Android (Capacitor)** và **Desktop Windows (Tauri v2)**.
 

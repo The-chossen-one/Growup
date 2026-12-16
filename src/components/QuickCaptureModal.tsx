@@ -16,7 +16,7 @@ import {
 import type { TaskRecord } from '../lib/types';
 import { useTodayKey } from '../lib/useTodayKey';
 
-export const OPEN_QUICK_CAPTURE_EVENT = 'kychu-open-quick-capture';
+export const OPEN_QUICK_CAPTURE_EVENT = 'novalife-open-quick-capture';
 
 export function triggerQuickCaptureModal(): void {
   if (typeof window !== 'undefined') {

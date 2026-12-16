@@ -5,8 +5,8 @@ export interface PinRecord {
   hashHex: string;
 }
 
-const MASK_KEY = 'kychu-privacy-mask:v1';
-const PIN_PREFIX = 'kychu-pin-lock:v1:';
+const MASK_KEY = 'novalife-privacy-mask:v1';
+const PIN_PREFIX = 'novalife-pin-lock:v1:';
 const PIN_PATTERN = /^\d{4,6}$/;
 
 function bytesToHex(bytes: Uint8Array): string {

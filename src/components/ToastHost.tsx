@@ -9,7 +9,7 @@ export interface ToastItem {
   tone: ToastTone;
 }
 
-const TOAST_EVENT = 'kychu-toast-push';
+const TOAST_EVENT = 'novalife-toast-push';
 
 export function triggerHaptic(durationMs = 10): void {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return;

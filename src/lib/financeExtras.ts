@@ -29,8 +29,8 @@ export interface JarPaceInfo {
   weeklyRequired: number;
 }
 
-const DEBTS_PREFIX = 'kychu-debts:v1:';
-const JARS_PREFIX = 'kychu-savings-jars:v1:';
+const DEBTS_PREFIX = 'novalife-debts:v1:';
+const JARS_PREFIX = 'novalife-savings-jars:v1:';
 
 function readJson<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback;

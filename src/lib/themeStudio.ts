@@ -69,15 +69,15 @@ export const DEFAULT_CUSTOM_OPTIONS: ThemeCustomOptions = {
 
 const VALID_STYLE_KEYS = new Set<string>(APP_STYLE_OPTIONS.map((o) => o.key));
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
-const STYLE_STORAGE_KEY = 'kychu-style';
-const THEME_STORAGE_KEY = 'kychu-theme';
-const CUSTOM_STORAGE_KEY = 'kychu-theme-custom';
+const STYLE_STORAGE_KEY = 'novalife-style';
+const THEME_STORAGE_KEY = 'novalife-theme';
+const CUSTOM_STORAGE_KEY = 'novalife-theme-custom';
 const ACCENT_CSS_PROPS = [
   '--accent-primary', '--accent-primary-fg', '--accent-ring',
   '--accent-soft', '--accent-soft-fg', '--accent-border',
 ] as const;
 
-export const STYLE_CHANGE_EVENT = 'kychu-style-changed';
+export const STYLE_CHANGE_EVENT = 'novalife-style-changed';
 
 export function isValidAppStyle(raw: unknown): raw is AppStyleKey {
   return typeof raw === 'string' && VALID_STYLE_KEYS.has(raw);

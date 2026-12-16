@@ -8,7 +8,7 @@ import tailwindcss from '@tailwindcss/vite';
 
 function offlineServiceWorkerPlugin(): Plugin {
   return {
-    name: 'kychu-offline-sw-precache',
+    name: 'novalife-offline-sw-precache',
     apply: 'build',
     closeBundle() {
       const distDir = path.resolve(process.cwd(), 'dist');
@@ -30,13 +30,13 @@ function offlineServiceWorkerPlugin(): Plugin {
         .update(precacheUrls.join('|'))
         .digest('hex')
         .slice(0, 10);
-      const version = `kychu-shell-${hash}`;
+      const version = `novalife-shell-${hash}`;
 
       const raw = fs.readFileSync(swPath, 'utf8');
       const updated = raw
-        .replace('__KYCHU_SW_VERSION__', version)
+        .replace('__NOVALIFE_SW_VERSION__', version)
         .replace(
-          /\/\*__KYCHU_PRECACHE_URLS__\*\/\s*\[[^\]]*\]/,
+          /\/\*__NOVALIFE_PRECACHE_URLS__\*\/\s*\[[^\]]*\]/,
           JSON.stringify(precacheUrls),
         );
       fs.writeFileSync(swPath, updated, 'utf8');
