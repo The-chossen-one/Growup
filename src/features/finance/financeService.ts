@@ -6,7 +6,11 @@ import type {
   WalletRecord,
   WalletType,
 } from '../../lib/domainTypes';
-import { DEFAULT_FINANCE_CATEGORIES, planCategoryMigration } from '../../lib/finance';
+import {
+  DEFAULT_FINANCE_CATEGORIES,
+  buildTransferNote,
+  planCategoryMigration,
+} from '../../lib/finance';
 import { patchOfflineQueries } from '../../lib/offlineCache';
 import {
   enqueueOfflineAction,
@@ -14,6 +18,12 @@ import {
   isNavigatorOnline,
 } from '../../lib/offlineSync';
 import { supabase } from '../../lib/supabase';
+import {
+  compressReceiptImageToBase64,
+  parseReceiptAiJson,
+  type ReceiptScanSuggestion,
+} from '../../lib/voiceFinance';
+import { extractEdgeFunctionError, getFreshAccessToken } from '../ai/aiService';
 
 function requireClient() {
   if (!supabase) {
@@ -294,6 +304,259 @@ export async function createTransaction(
     }
     throw new Error('Không ghi nhận được giao dịch.');
   }
+}
+
+export interface UpdateTransactionInput {
+  wallet_id: string;
+  category_id: string | null;
+  kind: TransactionKind;
+  amount: number;
+  note: string;
+}
+
+export async function updateTransaction(
+  transactionId: string,
+  prevTx: TransactionRecord,
+  patch: UpdateTransactionInput,
+  userId?: string,
+): Promise<void> {
+  const client = requireClient();
+  if (!patch.wallet_id) throw new Error('Vui lòng chọn ví giao dịch.');
+  if (!Number.isFinite(patch.amount) || patch.amount <= 0) {
+    throw new Error('Số tiền phải lớn hơn 0.');
+  }
+  const cleanNote = patch.note.trim();
+
+  const saveOffline = () => {
+    if (userId && !transactionId.startsWith('offline-')) {
+      enqueueOfflineAction(
+        userId,
+        {
+          type: 'update_transaction',
+          payload: {
+            transactionId,
+            patch: { ...patch, note: cleanNote },
+          },
+        },
+        `Sửa giao dịch: ${patch.amount.toLocaleString('vi-VN')} đ`,
+      );
+    }
+    patchOfflineQueries<TransactionRecord[]>(['finance', 'transactions'], (old) =>
+      old.map((t) =>
+        t.id === transactionId
+          ? {
+              ...t,
+              wallet_id: patch.wallet_id,
+              category_id: patch.category_id,
+              kind: patch.kind,
+              amount: patch.amount,
+              note: cleanNote,
+              updated_at: new Date().toISOString(),
+            }
+          : t,
+      ),
+    );
+    patchOfflineQueries<WalletRecord[]>(['finance', 'wallets'], (old) =>
+      old.map((w) => {
+        let nextBal = w.balance;
+        if (w.id === prevTx.wallet_id) {
+          nextBal += prevTx.kind === 'income' ? -prevTx.amount : prevTx.amount;
+        }
+        if (w.id === patch.wallet_id) {
+          nextBal += patch.kind === 'income' ? patch.amount : -patch.amount;
+        }
+        return nextBal === w.balance ? w : { ...w, balance: nextBal };
+      }),
+    );
+  };
+
+  if (!isNavigatorOnline() || transactionId.startsWith('offline-')) {
+    saveOffline();
+    return;
+  }
+
+  const { error } = await client
+    .from('transactions')
+    .update({
+      wallet_id: patch.wallet_id,
+      category_id: patch.category_id,
+      kind: patch.kind,
+      amount: patch.amount,
+      note: cleanNote,
+    })
+    .eq('id', transactionId);
+
+  if (error) {
+    if (isLikelyOfflineError(error) && userId) {
+      saveOffline();
+      return;
+    }
+    throw new Error('Không cập nhật được giao dịch.');
+  }
+}
+
+export interface TransferWalletsInput {
+  fromWalletId: string;
+  toWalletId: string;
+  fromWalletName: string;
+  toWalletName: string;
+  amount: number;
+  note?: string;
+}
+
+export async function transferBetweenWallets(
+  userId: string,
+  input: TransferWalletsInput,
+): Promise<void> {
+  const client = requireClient();
+  if (!input.fromWalletId || !input.toWalletId) {
+    throw new Error('Vui lòng chọn đầy đủ ví nguồn và ví đích.');
+  }
+  if (input.fromWalletId === input.toWalletId) {
+    throw new Error('Ví nguồn và ví đích phải khác nhau.');
+  }
+  if (!Number.isFinite(input.amount) || input.amount <= 0) {
+    throw new Error('Số tiền chuyển phải lớn hơn 0.');
+  }
+
+  const safeAmount = Math.round(input.amount);
+  const transferId = Date.now().toString(36);
+  const transferNote = buildTransferNote(
+    transferId,
+    input.fromWalletName,
+    input.toWalletName,
+    input.note,
+  );
+  const occurredAt = new Date().toISOString();
+
+  const saveOffline = () => {
+    const queued = enqueueOfflineAction(
+      userId,
+      {
+        type: 'transfer_wallets',
+        payload: {
+          userId,
+          fromWalletId: input.fromWalletId,
+          toWalletId: input.toWalletId,
+          amount: safeAmount,
+          note: transferNote,
+          occurredAt,
+        },
+      },
+      `Chuyển ví ${input.fromWalletName} -> ${input.toWalletName}: ${safeAmount.toLocaleString('vi-VN')} đ`,
+    );
+    const outTx: TransactionRecord = {
+      id: `${queued.id}-out`,
+      user_id: userId,
+      wallet_id: input.fromWalletId,
+      category_id: null,
+      kind: 'expense',
+      amount: safeAmount,
+      note: transferNote,
+      occurred_at: occurredAt,
+      created_at: occurredAt,
+      updated_at: occurredAt,
+    };
+    const inTx: TransactionRecord = {
+      id: `${queued.id}-in`,
+      user_id: userId,
+      wallet_id: input.toWalletId,
+      category_id: null,
+      kind: 'income',
+      amount: safeAmount,
+      note: transferNote,
+      occurred_at: occurredAt,
+      created_at: occurredAt,
+      updated_at: occurredAt,
+    };
+    patchOfflineQueries<TransactionRecord[]>(['finance', 'transactions'], (old) => [
+      outTx,
+      inTx,
+      ...old,
+    ]);
+    patchOfflineQueries<WalletRecord[]>(['finance', 'wallets'], (old) =>
+      old.map((w) => {
+        if (w.id === input.fromWalletId) return { ...w, balance: w.balance - safeAmount };
+        if (w.id === input.toWalletId) return { ...w, balance: w.balance + safeAmount };
+        return w;
+      }),
+    );
+  };
+
+  if (!isNavigatorOnline()) {
+    saveOffline();
+    return;
+  }
+
+  const { error } = await client.from('transactions').insert([
+    {
+      user_id: userId,
+      wallet_id: input.fromWalletId,
+      category_id: null,
+      kind: 'expense',
+      amount: safeAmount,
+      note: transferNote,
+      occurred_at: occurredAt,
+    },
+    {
+      user_id: userId,
+      wallet_id: input.toWalletId,
+      category_id: null,
+      kind: 'income',
+      amount: safeAmount,
+      note: transferNote,
+      occurred_at: occurredAt,
+    },
+  ]);
+
+  if (error) {
+    if (isLikelyOfflineError(error)) {
+      saveOffline();
+      return;
+    }
+    throw new Error('Không thực hiện được lệnh chuyển tiền giữa các ví.');
+  }
+}
+
+export async function scanReceiptWithAi(file: File): Promise<ReceiptScanSuggestion> {
+  const client = requireClient();
+  if (!isNavigatorOnline()) {
+    throw new Error('Quét ảnh hóa đơn bằng AI cần kết nối Internet.');
+  }
+  const { base64, mimeType } = await compressReceiptImageToBase64(file);
+  const accessToken = await getFreshAccessToken();
+
+  const prompt = [
+    'Đọc ảnh hóa đơn/biên lai đính kèm và trích xuất đúng 1 đối tượng JSON duy nhất theo mẫu:',
+    '{"amount": 45000, "kind": "expense", "category": "Ăn uống", "note": "Tên quán hoặc món chính ngắn gọn"}',
+    'Chỉ trả về JSON hợp lệ, amount là tổng tiền cuối cùng dạng số nguyên VND (không dấu chấm/phẩy).',
+  ].join('\n');
+
+  const { data, error } = await client.functions.invoke('ai-chat-plan', {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: {
+      prompt,
+      model_id: 'gemini-2.5-flash',
+      use_web_search: false,
+      image_base64: base64,
+      image_mime_type: mimeType,
+    },
+  });
+
+  if (error) {
+    const detail = await extractEdgeFunctionError(error, 'Không quét được ảnh hóa đơn bằng AI.');
+    throw new Error(detail);
+  }
+
+  const replyText =
+    data && typeof data === 'object' && 'reply_markdown' in data
+      ? String((data as { reply_markdown: unknown }).reply_markdown ?? '')
+      : '';
+  const parsed = parseReceiptAiJson(replyText);
+  if (!parsed) {
+    throw new Error('AI không nhận diện rõ số tiền trên hóa đơn. Hãy chụp rõ hơn hoặc nhập tay.');
+  }
+  return parsed;
 }
 
 export async function deleteTransaction(transactionId: string, userId?: string): Promise<void> {

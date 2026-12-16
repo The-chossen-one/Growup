@@ -5,7 +5,30 @@
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0B1120",
-  "theme_color": "#0F172A",
+  "theme_color": "#060911",
+  "shortcuts": [
+    {
+      "name": "Ghi chi tiêu nhanh",
+      "short_name": "Chi tiêu",
+      "description": "Mở nhanh khung ghi thu/chi mới",
+      "url": "/finance?action=quick-expense",
+      "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Thêm nhiệm vụ nhanh",
+      "short_name": "Thêm việc",
+      "description": "Mở nhanh thanh lệnh thêm việc & ghi chú",
+      "url": "/?action=quick-task",
+      "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Vào phiên Focus",
+      "short_name": "Focus",
+      "description": "Bắt đầu đồng hồ tập trung thời gian thực",
+      "url": "/focus",
+      "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    }
+  ],
   "icons": [
     {
       "src": "/icon.svg",

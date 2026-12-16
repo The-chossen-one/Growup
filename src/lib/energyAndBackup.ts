@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { pullCloudSyncBlob, pushCloudSyncBlob } from './cloudSyncStore';
 import type { DailyReviewRecord } from './domainTypes';
 import {
   loadDebts,
@@ -26,11 +27,15 @@ export type EnergyLevel = 'low' | 'ok' | 'high';
 export interface EnergyLogEntry {
   dateKey: string;
   level: EnergyLevel;
+  sleepHours?: number;
+  sleepQuality?: 1 | 2 | 3 | 4 | 5;
   updatedAt: string;
 }
 
 export interface EnergyCorrelationSummary {
   byLevel: Record<EnergyLevel, { count: number; avgDisciplinePct: number }>;
+  avgSleepHours: number | null;
+  sleepInsight: string;
   insight: string;
 }
 
@@ -74,11 +79,33 @@ export function loadEnergyLogs(userId: string): EnergyLogEntry[] {
   }
 }
 
-export function saveEnergyLog(userId: string, dateKey: string, level: EnergyLevel): EnergyLogEntry[] {
+export function saveEnergyLog(
+  userId: string,
+  dateKey: string,
+  level: EnergyLevel,
+  sleepHours?: number,
+  sleepQuality?: 1 | 2 | 3 | 4 | 5,
+): EnergyLogEntry[] {
   const current = loadEnergyLogs(userId);
+  const existing = current.find((e) => e.dateKey === dateKey);
+  const safeSleep =
+    sleepHours !== undefined && Number.isFinite(sleepHours)
+      ? Math.min(16, Math.max(0, Math.round(sleepHours * 2) / 2))
+      : existing?.sleepHours;
+  const safeQuality =
+    sleepQuality !== undefined && sleepQuality >= 1 && sleepQuality <= 5
+      ? sleepQuality
+      : existing?.sleepQuality;
+
   const next = [
     ...current.filter((e) => e.dateKey !== dateKey),
-    { dateKey, level, updatedAt: new Date().toISOString() },
+    {
+      dateKey,
+      level,
+      sleepHours: safeSleep,
+      sleepQuality: safeQuality,
+      updatedAt: new Date().toISOString(),
+    },
   ].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
   if (typeof window !== 'undefined' && userId) {
     try {
@@ -87,7 +114,35 @@ export function saveEnergyLog(userId: string, dateKey: string, level: EnergyLeve
       // Ignore storage quota errors
     }
   }
+  void pushCloudSyncBlob(userId, 'energy-sleep-logs', next);
   return next;
+}
+
+export async function syncEnergyLogsFromCloud(userId: string): Promise<EnergyLogEntry[]> {
+  const local = loadEnergyLogs(userId);
+  const remote = await pullCloudSyncBlob<EnergyLogEntry[]>(userId, 'energy-sleep-logs');
+  if (!remote || !Array.isArray(remote.data)) return local;
+  if (remote.data.length === 0 && local.length > 0) {
+    void pushCloudSyncBlob(userId, 'energy-sleep-logs', local);
+    return local;
+  }
+  const mergedMap = new Map<string, EnergyLogEntry>();
+  for (const entry of remote.data) mergedMap.set(entry.dateKey, entry);
+  for (const entry of local) {
+    const prev = mergedMap.get(entry.dateKey);
+    if (!prev || (entry.updatedAt || '') >= (prev.updatedAt || '')) {
+      mergedMap.set(entry.dateKey, entry);
+    }
+  }
+  const merged = Array.from(mergedMap.values()).sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  if (typeof window !== 'undefined' && userId) {
+    try {
+      window.localStorage.setItem(`${ENERGY_PREFIX}${userId}`, JSON.stringify(merged));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return merged;
 }
 
 export function correlateEnergyWithDiscipline(
@@ -125,7 +180,34 @@ export function correlateEnergyWithDiscipline(
     insight = 'Đã ghi nhận dữ liệu ban đầu — tiếp tục chấm năng lượng thêm vài ngày để thấy chênh lệch rõ hơn.';
   }
 
-  return { byLevel, insight };
+  const sleepVals = logs
+    .map((l) => l.sleepHours)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0);
+  const avgSleepHours = sleepVals.length
+    ? Math.round((sleepVals.reduce((a, b) => a + b, 0) / sleepVals.length) * 10) / 10
+    : null;
+
+  let sleepInsight = 'Ghi nhanh số giờ ngủ mỗi ngày để theo dõi ngưỡng ngủ tối ưu cho hiệu suất.';
+  if (avgSleepHours !== null) {
+    const goodSleepReviews = logs
+      .filter((l) => typeof l.sleepHours === 'number' && l.sleepHours >= 7)
+      .map((l) => reviewMap.get(l.dateKey))
+      .filter((p): p is number => p !== undefined && Number.isFinite(p));
+    const shortSleepReviews = logs
+      .filter((l) => typeof l.sleepHours === 'number' && l.sleepHours > 0 && l.sleepHours < 6.5)
+      .map((l) => reviewMap.get(l.dateKey))
+      .filter((p): p is number => p !== undefined && Number.isFinite(p));
+
+    if (goodSleepReviews.length && shortSleepReviews.length) {
+      const avgGood = Math.round(goodSleepReviews.reduce((a, b) => a + b, 0) / goodSleepReviews.length);
+      const avgShort = Math.round(shortSleepReviews.reduce((a, b) => a + b, 0) / shortSleepReviews.length);
+      sleepInsight = `Trung bình ngủ ${avgSleepHours}h/đêm. Những ngày ngủ >= 7h đạt kỷ luật ${avgGood}% so với ${avgShort}% khi ngủ dưới 6.5h.`;
+    } else {
+      sleepInsight = `Trung bình bạn đang ngủ ${avgSleepHours} giờ/đêm (${sleepVals.length} ngày ghi nhận).`;
+    }
+  }
+
+  return { byLevel, avgSleepHours, sleepInsight, insight };
 }
 
 export function buildFullBackupPayload(

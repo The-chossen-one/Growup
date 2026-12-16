@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
-import { CheckCircle2, HandCoins, PiggyBank, Plus, Repeat, Trash2 } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { CheckCircle2, Cloud, HandCoins, PiggyBank, Plus, Repeat, Trash2 } from 'lucide-react';
+import { pullCloudSyncBlob, pushCloudSyncBlob } from '../../lib/cloudSyncStore';
 import { formatDateDmy } from '../../lib/calendar';
 import type { WalletRecord } from '../../lib/domainTypes';
 import { formatCurrency, parseAmountInput } from '../../lib/finance';
@@ -50,14 +51,60 @@ export function FinanceExtrasPanel({
   const [billName, setBillName] = useState('');
   const [billKind, setBillKind] = useState<'expense' | 'income'>('expense');
   const [billAmount, setBillAmount] = useState('');
+  const [cloudSynced, setCloudSynced] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([
+      pullCloudSyncBlob<DebtEntry[]>(userId, 'finance-debts'),
+      pullCloudSyncBlob<SavingsJar[]>(userId, 'finance-jars'),
+      pullCloudSyncBlob<FixedExpenseTemplate[]>(userId, 'finance-fixed-bills'),
+    ]).then(([remoteDebts, remoteJars, remoteBills]) => {
+      if (!active) return;
+      if (remoteDebts && Array.isArray(remoteDebts.data) && remoteDebts.data.length > 0) {
+        setDebts(remoteDebts.data);
+        saveDebts(userId, remoteDebts.data);
+      } else if (loadDebts(userId).length > 0) {
+        void pushCloudSyncBlob(userId, 'finance-debts', loadDebts(userId));
+      }
+      if (remoteJars && Array.isArray(remoteJars.data) && remoteJars.data.length > 0) {
+        setJars(remoteJars.data);
+        saveSavingsJars(userId, remoteJars.data);
+      } else if (loadSavingsJars(userId).length > 0) {
+        void pushCloudSyncBlob(userId, 'finance-jars', loadSavingsJars(userId));
+      }
+      if (remoteBills && Array.isArray(remoteBills.data) && remoteBills.data.length > 0) {
+        setFixedBills(remoteBills.data);
+        saveFixedExpenseTemplates(userId, remoteBills.data);
+      } else if (loadFixedExpenseTemplates(userId).length > 0) {
+        void pushCloudSyncBlob(userId, 'finance-fixed-bills', loadFixedExpenseTemplates(userId));
+      }
+      setCloudSynced(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   const activeWalletId = walletId || wallets[0]?.id || '';
   const fmt = (val: number) => (hideAmounts ? '*** đ' : formatCurrency(val));
   const debtSum = summarizeDebts(debts);
 
-  const persistDebts = (next: DebtEntry[]) => { setDebts(next); saveDebts(userId, next); };
-  const persistJars = (next: SavingsJar[]) => { setJars(next); saveSavingsJars(userId, next); };
-  const persistBills = (next: FixedExpenseTemplate[]) => { setFixedBills(next); saveFixedExpenseTemplates(userId, next); };
+  const persistDebts = (next: DebtEntry[]) => {
+    setDebts(next);
+    saveDebts(userId, next);
+    void pushCloudSyncBlob(userId, 'finance-debts', next);
+  };
+  const persistJars = (next: SavingsJar[]) => {
+    setJars(next);
+    saveSavingsJars(userId, next);
+    void pushCloudSyncBlob(userId, 'finance-jars', next);
+  };
+  const persistBills = (next: FixedExpenseTemplate[]) => {
+    setFixedBills(next);
+    saveFixedExpenseTemplates(userId, next);
+    void pushCloudSyncBlob(userId, 'finance-fixed-bills', next);
+  };
 
   const handleAddDebt = (e: FormEvent) => {
     e.preventDefault();
@@ -158,6 +205,12 @@ export function FinanceExtrasPanel({
             );
           })}
         </div>
+        {cloudSynced && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+            <Cloud className="h-3 w-3" aria-hidden="true" />
+            <span>Đồng bộ đám mây</span>
+          </span>
+        )}
 
         {wallets.length > 0 && (
           <select aria-label="Ví liên kết tiện ích tài chính" value={activeWalletId} onChange={(e) => setWalletId(e.target.value)} className="rounded-xl border border-stone-300 bg-white/85 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950">

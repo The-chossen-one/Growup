@@ -1,6 +1,8 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { AppShell } from './app/AppShell';
 import { APP_MODULES } from './app/modules';
+import { triggerQuickCaptureModal } from './components/QuickCaptureModal';
 import { AiPage } from './features/ai/AiPage';
 import { useAuth } from './features/auth/AuthContext';
 import { LoginPage } from './features/auth/LoginPage';
@@ -33,6 +35,17 @@ function renderModulePage(key: ModuleKey) {
 
 export function App() {
   const { user, loading } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (!user) return;
+    if (searchParams.get('action') === 'quick-task') {
+      window.setTimeout(() => triggerQuickCaptureModal(), 80);
+      const next = new URLSearchParams(searchParams);
+      next.delete('action');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, user]);
 
   if (loading) {
     return (

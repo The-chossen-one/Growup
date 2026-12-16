@@ -8,10 +8,12 @@ import type {
 } from '../../lib/domainTypes';
 import {
   computeBudgetProgress,
+  computeSafeToSpendDaily,
   formatAmountInput,
   parseAmountInput,
 } from '../../lib/finance';
 import { formatMaskedCurrency } from '../../lib/privacyLock';
+import { useTodayKey } from '../../lib/useTodayKey';
 
 const BUDGET_PRESETS = [
   { label: '500K', value: 500_000 },
@@ -39,6 +41,7 @@ export const BudgetPanel = memo(function BudgetPanel({
   onSaveBudget,
 }: BudgetPanelProps) {
   const { hideAmounts } = usePrivacy();
+  const todayKey = useTodayKey();
   const expenseCategories = useMemo(
     () => categories.filter((c) => c.kind === 'expense'),
     [categories],
@@ -52,6 +55,10 @@ export const BudgetPanel = memo(function BudgetPanel({
   const progressList = useMemo(
     () => computeBudgetProgress(budgets, transactions),
     [budgets, transactions],
+  );
+  const safeSpend = useMemo(
+    () => computeSafeToSpendDaily(budgets, transactions, monthKey, todayKey),
+    [budgets, transactions, monthKey, todayKey],
   );
   const categoryNameById = useMemo(
     () => new Map(categories.map((c) => [c.id, c.name])),
@@ -84,6 +91,49 @@ export const BudgetPanel = memo(function BudgetPanel({
           </span>
         )}
       </div>
+
+      {safeSpend.totalBudget > 0 && (
+        <div
+          className={`mt-3.5 rounded-xl border p-3 text-xs ${
+            safeSpend.exceededCount > 0 || safeSpend.isOverPace
+              ? 'border-rose-400/50 bg-rose-500/8 dark:border-rose-500/35'
+              : safeSpend.warningCount > 0
+                ? 'border-amber-400/50 bg-amber-500/8 dark:border-amber-400/35'
+                : 'border-emerald-400/40 bg-emerald-500/8 dark:border-emerald-400/30'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                Mức tiêu an toàn còn lại ({safeSpend.daysRemaining} ngày)
+              </p>
+              <p className="num-tabular text-base font-bold text-slate-900 dark:text-white">
+                {formatMaskedCurrency(safeSpend.safePerDay, hideAmounts)} / ngày
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Dự báo cả tháng</p>
+              <p
+                className={`num-tabular text-xs font-semibold ${
+                  safeSpend.isOverPace
+                    ? 'text-rose-700 dark:text-rose-300'
+                    : 'text-emerald-700 dark:text-emerald-300'
+                }`}
+              >
+                {formatMaskedCurrency(safeSpend.projectedMonthSpend, hideAmounts)} /{' '}
+                {formatMaskedCurrency(safeSpend.totalBudget, hideAmounts)}
+              </p>
+            </div>
+          </div>
+          {(safeSpend.exceededCount > 0 || safeSpend.warningCount > 0) && (
+            <p className="mt-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+              {safeSpend.exceededCount > 0
+                ? `Cảnh báo: ${safeSpend.exceededCount} hạng mục đã vượt hạn mức tháng.`
+                : `Lưu ý: ${safeSpend.warningCount} hạng mục đã chạm từ 80% hạn mức.`}
+            </p>
+          )}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="mt-4 space-y-3">
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">

@@ -187,13 +187,35 @@ export function formatCurrency(amount: number, currency: string = 'VND'): string
   }
 }
 
+export const TRANSFER_TAG_PREFIX = '[TRANSFER:';
+
+export function isTransferTransaction(tx: Pick<TransactionRecord, 'note'> | { note?: string | null }): boolean {
+  return typeof tx.note === 'string' && tx.note.trim().startsWith(TRANSFER_TAG_PREFIX);
+}
+
+export function stripTransferTag(note: string): string {
+  return note.replace(/^\[TRANSFER:[^\]]+\]\s*/i, '').trim();
+}
+
+export function buildTransferNote(
+  transferId: string,
+  fromWalletName: string,
+  toWalletName: string,
+  customNote?: string,
+): string {
+  const clean = (customNote ?? '').trim();
+  const base = `${TRANSFER_TAG_PREFIX}${transferId}] Chuyển ví: ${fromWalletName} -> ${toWalletName}`;
+  return clean ? `${base} (${clean})` : base;
+}
+
 export function summarizeCashflow(
-  transactions: Pick<TransactionRecord, 'kind' | 'amount'>[],
+  transactions: (Pick<TransactionRecord, 'kind' | 'amount'> & { note?: string | null })[],
 ): CashflowSummary {
   let totalIncome = 0;
   let totalExpense = 0;
 
   for (const tx of transactions) {
+    if (isTransferTransaction(tx)) continue;
     const val = Number(tx.amount);
     if (!Number.isFinite(val) || val <= 0) continue;
     if (tx.kind === 'income') {
@@ -211,19 +233,20 @@ export function summarizeCashflow(
 }
 
 export interface CategoryTransactionGroup<
-  T extends Pick<TransactionRecord, 'id' | 'category_id' | 'kind' | 'amount' | 'occurred_at'> = TransactionRecord,
+  T extends Pick<TransactionRecord, 'id' | 'category_id' | 'kind' | 'amount' | 'occurred_at'> & { note?: string | null } = TransactionRecord,
 > {
   groupKey: string;
   categoryId: string | null;
   categoryName: string;
   kind: TransactionKind;
+  isTransfer?: boolean;
   totalAmount: number;
   sharePct: number;
   items: T[];
 }
 
 export function groupTransactionsByCategory<
-  T extends Pick<TransactionRecord, 'id' | 'category_id' | 'kind' | 'amount' | 'occurred_at'>,
+  T extends Pick<TransactionRecord, 'id' | 'category_id' | 'kind' | 'amount' | 'occurred_at'> & { note?: string | null },
 >(
   transactions: T[],
   catNameMap: Map<string, string>,
@@ -235,23 +258,29 @@ export function groupTransactionsByCategory<
   for (const tx of transactions) {
     const amount = Number(tx.amount);
     if (!Number.isFinite(amount) || amount <= 0) continue;
-    if (tx.kind === 'income') totalIncome += amount;
-    else totalExpense += amount;
+    const transfer = isTransferTransaction(tx);
+    if (!transfer) {
+      if (tx.kind === 'income') totalIncome += amount;
+      else totalExpense += amount;
+    }
 
-    const catKey = tx.category_id ?? '__other__';
-    const groupKey = `${tx.kind}:${catKey}`;
+    const catKey = transfer ? '__transfer__' : (tx.category_id ?? '__other__');
+    const groupKey = transfer ? 'transfer:__transfer__' : `${tx.kind}:${catKey}`;
     const existing = byKey.get(groupKey);
     if (existing) {
-      existing.totalAmount += amount;
+      existing.totalAmount += transfer ? (tx.kind === 'expense' ? amount : 0) : amount;
       existing.items.push(tx);
     } else {
-      const categoryName = (tx.category_id && catNameMap.get(tx.category_id)) || 'Khác';
+      const categoryName = transfer
+        ? 'Chuyển tiền giữa ví (nội bộ)'
+        : (tx.category_id && catNameMap.get(tx.category_id)) || 'Khác';
       byKey.set(groupKey, {
         groupKey,
-        categoryId: tx.category_id,
+        categoryId: transfer ? null : tx.category_id,
         categoryName,
         kind: tx.kind,
-        totalAmount: amount,
+        isTransfer: transfer,
+        totalAmount: transfer ? (tx.kind === 'expense' ? amount : 0) : amount,
         sharePct: 0,
         items: [tx],
       });
@@ -260,12 +289,17 @@ export function groupTransactionsByCategory<
 
   const groups = Array.from(byKey.values());
   for (const group of groups) {
-    const denom = group.kind === 'income' ? totalIncome : totalExpense;
-    group.sharePct = denom > 0 ? Math.round((group.totalAmount / denom) * 100) : 0;
+    if (group.isTransfer) {
+      group.sharePct = 0;
+    } else {
+      const denom = group.kind === 'income' ? totalIncome : totalExpense;
+      group.sharePct = denom > 0 ? Math.round((group.totalAmount / denom) * 100) : 0;
+    }
     group.items.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
   }
 
   groups.sort((a, b) => {
+    if (Boolean(a.isTransfer) !== Boolean(b.isTransfer)) return a.isTransfer ? 1 : -1;
     if (a.kind !== b.kind) return a.kind === 'expense' ? -1 : 1;
     return b.totalAmount - a.totalAmount;
   });
@@ -275,12 +309,12 @@ export function groupTransactionsByCategory<
 
 export function computeBudgetProgress(
   budgets: Pick<BudgetRecord, 'id' | 'category_id' | 'limit_amount'>[],
-  transactions: Pick<TransactionRecord, 'category_id' | 'kind' | 'amount'>[],
+  transactions: (Pick<TransactionRecord, 'category_id' | 'kind' | 'amount'> & { note?: string | null })[],
 ): BudgetProgressItem[] {
   const spentByCategory = new Map<string, number>();
 
   for (const tx of transactions) {
-    if (tx.kind !== 'expense' || !tx.category_id) continue;
+    if (tx.kind !== 'expense' || !tx.category_id || isTransferTransaction(tx)) continue;
     const val = Number(tx.amount);
     if (!Number.isFinite(val) || val <= 0) continue;
     spentByCategory.set(tx.category_id, (spentByCategory.get(tx.category_id) ?? 0) + val);
@@ -299,4 +333,59 @@ export function computeBudgetProgress(
       isExceeded: limit > 0 && spent > limit,
     };
   });
+}
+
+export interface SafeToSpendSummary {
+  totalBudget: number;
+  totalSpent: number;
+  remainingBudget: number;
+  daysElapsed: number;
+  daysInMonth: number;
+  daysRemaining: number;
+  safePerDay: number;
+  projectedMonthSpend: number;
+  isOverPace: boolean;
+  warningCount: number;
+  exceededCount: number;
+}
+
+export function computeSafeToSpendDaily(
+  budgets: Pick<BudgetRecord, 'id' | 'category_id' | 'limit_amount'>[],
+  transactions: (Pick<TransactionRecord, 'category_id' | 'kind' | 'amount'> & { note?: string | null })[],
+  monthKey: string,
+  todayKey: string,
+): SafeToSpendSummary {
+  const [y, m] = monthKey.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(y || 2026, m || 1, 0)).getUTCDate();
+  const isCurrentMonth = todayKey.startsWith(monthKey);
+  const todayDay = isCurrentMonth ? Math.min(daysInMonth, Math.max(1, Number(todayKey.slice(8, 10)) || 1)) : daysInMonth;
+  const daysRemaining = isCurrentMonth ? Math.max(1, daysInMonth - todayDay + 1) : 1;
+
+  const progress = computeBudgetProgress(budgets, transactions);
+  const totalBudget = progress.reduce((sum, p) => sum + p.limitAmount, 0);
+  const totalSpent = transactions.reduce((sum, tx) => {
+    if (tx.kind !== 'expense' || isTransferTransaction(tx)) return sum;
+    const v = Number(tx.amount);
+    return Number.isFinite(v) && v > 0 ? sum + v : sum;
+  }, 0);
+
+  const remainingBudget = totalBudget - totalSpent;
+  const safePerDay = totalBudget > 0 ? Math.max(0, Math.floor(remainingBudget / daysRemaining)) : 0;
+  const projectedMonthSpend = Math.round((totalSpent / Math.max(1, todayDay)) * daysInMonth);
+  const warningCount = progress.filter((p) => p.usagePct >= 80 && !p.isExceeded).length;
+  const exceededCount = progress.filter((p) => p.isExceeded).length;
+
+  return {
+    totalBudget,
+    totalSpent,
+    remainingBudget,
+    daysElapsed: todayDay,
+    daysInMonth,
+    daysRemaining,
+    safePerDay,
+    projectedMonthSpend,
+    isOverPace: totalBudget > 0 && projectedMonthSpend > totalBudget,
+    warningCount,
+    exceededCount,
+  };
 }

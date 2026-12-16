@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight, CheckSquare, Play, Square, Target, Wallet } from 'lucide-react';
 import { usePrivacy } from '../../components/PrivacyContext';
+import { SwipeableTaskRow } from '../../components/SwipeableTaskRow';
 import { pushToast } from '../../components/ToastHost';
 import {
   formatDateDmy, getMonthDateRange, getPriorityTier, parseGoalTier, sortTasksByImportance,
@@ -10,7 +11,7 @@ import {
 import type { GoalRecord } from '../../lib/domainTypes';
 import { summarizeCashflow } from '../../lib/finance';
 import { formatMaskedCurrency } from '../../lib/privacyLock';
-import { formatTimeHm } from '../../lib/schedule';
+import { formatTimeHm, shiftDateKey } from '../../lib/schedule';
 import { useTodayKey } from '../../lib/useTodayKey';
 import type { TaskRecord } from '../../lib/types';
 import { getOrSyncDailyQuote } from '../ai/aiService';
@@ -257,6 +258,19 @@ export function TodayPage() {
     }
   };
 
+  const handleDeferSingleTask = async (task: TaskRecord) => {
+    setErrorMsg(null);
+    const tomorrow = shiftDateKey(selectedDate, 1);
+    try {
+      await carryOverTask(task, tomorrow);
+      await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      await queryClient.invalidateQueries({ queryKey: ['review'] });
+      pushToast(`Đã dời "${task.title}" sang ngày ${formatDateDmy(tomorrow)}`, 'info');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không dời được nhiệm vụ.');
+    }
+  };
+
   return (
     <div className="space-y-5">
       {errorMsg && (
@@ -399,32 +413,41 @@ export function TodayPage() {
                 const isMissed = task.status === 'missed';
                 const tier = getPriorityTier(task.priority);
                 return (
-                  <li key={task.id} className={`motion-card flex items-center justify-between gap-3 rounded-xl border border-l-4 p-3 ${isMissed ? 'border-rose-400/70 bg-rose-50/70 dark:border-rose-500/40 dark:bg-rose-950/30' : 'border-stone-200/80 bg-white/55 dark:border-slate-800/80 dark:bg-slate-950/45'} ${TIER_RAIL[tier]}`}>
-                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                      <button type="button" aria-label={isDone ? 'Bỏ hoàn thành' : 'Hoàn thành'} onClick={() => void handleToggleTask(task)} className="mt-0.5 text-slate-500 hover:text-slate-900 dark:text-slate-400">
-                        {isDone ? <CheckSquare className="h-4 w-4 text-emerald-500" /> : <Square className="h-4 w-4" />}
-                      </button>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${TIER_BADGE[tier]}`}>{TIER_LABEL[tier]}</span>
-                          {isMissed && (
-                            <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
-                              Quá giờ
-                            </span>
-                          )}
-                          <p className={`truncate text-sm font-medium ${isDone ? 'text-slate-400 line-through' : isMissed ? 'text-rose-800 dark:text-rose-200' : 'text-slate-900 dark:text-slate-100'}`}>{task.title}</p>
+                  <li key={task.id}>
+                    <SwipeableTaskRow
+                      rightLabel={isDone ? 'Mở lại' : 'Hoàn thành'}
+                      leftLabel="Dời ngày mai"
+                      onSwipeRight={() => void handleToggleTask(task)}
+                      onSwipeLeft={!isDone ? () => void handleDeferSingleTask(task) : undefined}
+                    >
+                      <div className={`motion-card flex items-center justify-between gap-3 rounded-xl border border-l-4 p-3 ${isMissed ? 'border-rose-400/70 bg-rose-50/70 dark:border-rose-500/40 dark:bg-rose-950/30' : 'border-stone-200/80 bg-white/85 dark:border-slate-800/80 dark:bg-slate-950/80'} ${TIER_RAIL[tier]}`}>
+                        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                          <button type="button" aria-label={isDone ? 'Bỏ hoàn thành' : 'Hoàn thành'} onClick={() => void handleToggleTask(task)} className="mt-0.5 text-slate-500 hover:text-slate-900 dark:text-slate-400">
+                            {isDone ? <CheckSquare className="h-4 w-4 text-emerald-500" /> : <Square className="h-4 w-4" />}
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${TIER_BADGE[tier]}`}>{TIER_LABEL[tier]}</span>
+                              {isMissed && (
+                                <span className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                                  Quá giờ
+                                </span>
+                              )}
+                              <p className={`truncate text-sm font-medium ${isDone ? 'text-slate-400 line-through' : isMissed ? 'text-rose-800 dark:text-rose-200' : 'text-slate-900 dark:text-slate-100'}`}>{task.title}</p>
+                            </div>
+                            <p className="num-tabular mt-0.5 text-[11px] text-slate-500">
+                              {task.scheduled_start ? `${formatTimeHm(task.scheduled_start)} - ${formatTimeHm(task.scheduled_end)}` : 'Chưa gắn giờ'} • {task.actual_focus_minutes}/{task.estimated_minutes} phút
+                            </p>
+                          </div>
                         </div>
-                        <p className="num-tabular mt-0.5 text-[11px] text-slate-500">
-                          {task.scheduled_start ? `${formatTimeHm(task.scheduled_start)} - ${formatTimeHm(task.scheduled_end)}` : 'Chưa gắn giờ'} • {task.actual_focus_minutes}/{task.estimated_minutes} phút
-                        </p>
+                        {!isDone && (
+                          <button type="button" onClick={() => void handleFocus(task)} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-amber-400/15 dark:text-amber-300">
+                            <Play className="h-3 w-3" aria-hidden="true" />
+                            <span>Focus</span>
+                          </button>
+                        )}
                       </div>
-                    </div>
-                    {!isDone && (
-                      <button type="button" onClick={() => void handleFocus(task)} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white dark:bg-amber-400/15 dark:text-amber-300">
-                        <Play className="h-3 w-3" aria-hidden="true" />
-                        <span>Focus</span>
-                      </button>
-                    )}
+                    </SwipeableTaskRow>
                   </li>
                 );
               })}

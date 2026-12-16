@@ -46,6 +46,8 @@ Deno.serve(async (req: Request) => {
       model_id?: string;
       use_web_search?: boolean;
       conversation_id?: string;
+      image_base64?: string;
+      image_mime_type?: string;
     };
 
     const prompt = (body.prompt ?? '').trim();
@@ -53,11 +55,19 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: 'Nội dung câu lệnh không hợp lệ.' }, 400);
     }
 
+    const imageBase64 = typeof body.image_base64 === 'string' ? body.image_base64.trim() : undefined;
+    const imageMimeType = typeof body.image_mime_type === 'string' ? body.image_mime_type.trim().toLowerCase() : undefined;
+    if (imageBase64 && imageBase64.length > 4_500_000) {
+      return jsonResponse({ error: 'Ảnh đính kèm vượt quá dung lượng cho phép.' }, 400);
+    }
+
     const result = await callGemini({
       prompt,
       systemInstruction: SYSTEM_PROMPT,
       modelId: body.model_id,
       useWebSearch: Boolean(body.use_web_search),
+      imageBase64,
+      imageMimeType,
     });
 
     const { cleanedMarkdown, proposedTasks } = extractProposedTasksFromText(result.text);

@@ -1,3 +1,4 @@
+import { SYSTEM_SYNC_TAG } from '../../lib/cloudSyncStore';
 import type { NoteRecord, NoteType, ProposedTaskItem } from '../../lib/domainTypes';
 import { extractEdgeFunctionError, getFreshAccessToken } from '../ai/aiService';
 import { patchOfflineQueries } from '../../lib/offlineCache';
@@ -22,7 +23,9 @@ export async function listNotes(userId: string): Promise<NoteRecord[]> {
     .order('updated_at', { ascending: false });
   if (error) throw new Error('Không tải được danh sách ghi chú.');
   return ((data ?? []) as NoteRecord[]).filter(
-    (note) => !Array.isArray(note.tags) || !note.tags.includes('day-note'),
+    (note) =>
+      !Array.isArray(note.tags) ||
+      (!note.tags.includes('day-note') && !note.tags.includes(SYSTEM_SYNC_TAG)),
   );
 }
 

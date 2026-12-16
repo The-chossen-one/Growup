@@ -158,3 +158,35 @@ export function parseQuickCaptureCommand(raw: string): QuickCaptureResult | null
   }
   return parseTaskBody(body);
 }
+
+export interface GlobalSearchItem {
+  id: string;
+  kind: 'task' | 'transaction' | 'note' | 'goal';
+  title: string;
+  subtitle: string;
+  path: string;
+}
+
+export function searchGlobalItems(
+  query: string,
+  items: GlobalSearchItem[],
+  limit = 12,
+): GlobalSearchItem[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const results: GlobalSearchItem[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const key = `${item.kind}:${item.id}`;
+    if (seen.has(key)) continue;
+    if (
+      item.title.toLowerCase().includes(q) ||
+      item.subtitle.toLowerCase().includes(q)
+    ) {
+      seen.add(key);
+      results.push(item);
+      if (results.length >= limit) break;
+    }
+  }
+  return results;
+}

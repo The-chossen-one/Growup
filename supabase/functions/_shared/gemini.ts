@@ -19,6 +19,8 @@ export interface GeminiCallOptions {
   systemInstruction: string;
   modelId?: string;
   useWebSearch?: boolean;
+  imageBase64?: string;
+  imageMimeType?: string;
 }
 
 export interface GeminiCallResult {
@@ -77,6 +79,21 @@ export async function callGemini(options: GeminiCallOptions): Promise<GeminiCall
   const primaryModel = sanitizeModelId(options.modelId);
   const candidates = Array.from(new Set([primaryModel, DEFAULT_STABLE_MODEL, ...FALLBACK_MODELS]));
 
+  const userParts: Record<string, unknown>[] = [{ text: options.prompt }];
+  if (
+    options.imageBase64 &&
+    options.imageMimeType &&
+    /^image\/(jpeg|png|webp)$/.test(options.imageMimeType) &&
+    options.imageBase64.length <= 4_500_000
+  ) {
+    userParts.push({
+      inlineData: {
+        mimeType: options.imageMimeType,
+        data: options.imageBase64,
+      },
+    });
+  }
+
   const basePayload: Record<string, unknown> = {
     systemInstruction: {
       parts: [{ text: options.systemInstruction }],
@@ -84,7 +101,7 @@ export async function callGemini(options: GeminiCallOptions): Promise<GeminiCall
     contents: [
       {
         role: 'user',
-        parts: [{ text: options.prompt }],
+        parts: userParts,
       },
     ],
     generationConfig: {

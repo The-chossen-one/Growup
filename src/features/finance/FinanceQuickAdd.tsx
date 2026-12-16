@@ -1,5 +1,5 @@
-import { memo, useState, type FormEvent } from 'react';
-import { Link2, PlusCircle } from 'lucide-react';
+import { memo, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Camera, Link2, Mic, MicOff, PlusCircle } from 'lucide-react';
 import type {
   ExpenseCategoryRecord,
   TransactionKind,
@@ -12,7 +12,23 @@ import {
   formatAmountInput,
   parseAmountInput,
 } from '../../lib/finance';
-import type { CreateTransactionInput } from './financeService';
+import { parseVietnameseFinanceSpeech } from '../../lib/voiceFinance';
+import { scanReceiptWithAi, type CreateTransactionInput } from './financeService';
+
+interface SpeechRecognitionEventLike {
+  results: { [index: number]: { [index: number]: { transcript?: string } } };
+}
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((e: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
 const QUICK_AMOUNTS = [
   { label: '30K', value: 30_000 },
@@ -26,6 +42,7 @@ interface FinanceQuickAddProps {
   wallets: WalletRecord[];
   categories: ExpenseCategoryRecord[];
   busy: boolean;
+  autoFocusAmount?: boolean;
   onAdd: (input: CreateTransactionInput) => Promise<boolean>;
   onRequestCreateWalletType?: (type: WalletType) => void;
 }
@@ -34,15 +51,118 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
   wallets,
   categories,
   busy,
+  autoFocusAmount = false,
   onAdd,
   onRequestCreateWalletType,
 }: FinanceQuickAddProps) {
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+  const receiptInputRef = useRef<HTMLInputElement | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
   const [kind, setKind] = useState<TransactionKind>('expense');
   const [walletId, setWalletId] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [amountText, setAmountText] = useState('');
   const [amountFocused, setAmountFocused] = useState(false);
   const [note, setNote] = useState('');
+  const [listening, setListening] = useState(false);
+  const [scanningReceipt, setScanningReceipt] = useState(false);
+  const [assistMsg, setAssistMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (autoFocusAmount) {
+      window.setTimeout(() => amountInputRef.current?.focus(), 80);
+    }
+  }, [autoFocusAmount]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop();
+      } catch {
+        // Ignore stop error on unmount
+      }
+    };
+  }, []);
+
+  const handleVoiceToggle = () => {
+    setAssistMsg(null);
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const w = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionCtor;
+      webkitSpeechRecognition?: SpeechRecognitionCtor;
+    };
+    const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!Ctor) {
+      setAssistMsg('Trình duyệt chưa hỗ trợ nhận diện giọng nói. Hãy dùng Chrome/Edge trên điện thoại hoặc nhập tay.');
+      return;
+    }
+    try {
+      const rec = new Ctor();
+      rec.lang = 'vi-VN';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      rec.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript?.trim() ?? '';
+        if (!transcript) return;
+        const parsed = parseVietnameseFinanceSpeech(transcript, categories, wallets);
+        setKind(parsed.kind);
+        if (parsed.amount > 0) {
+          setAmountFocused(false);
+          setAmountText(String(parsed.amount));
+        }
+        if (parsed.categoryId) setCategoryId(parsed.categoryId);
+        if (parsed.walletId) setWalletId(parsed.walletId);
+        if (parsed.note) setNote(parsed.note);
+        setAssistMsg(`Đã nhận diện: "${transcript}"`);
+      };
+      rec.onerror = () => {
+        setListening(false);
+        setAssistMsg('Không thu được giọng nói. Kiểm tra quyền micro rồi thử lại.');
+      };
+      rec.onend = () => setListening(false);
+      recognitionRef.current = rec;
+      setListening(true);
+      rec.start();
+    } catch {
+      setListening(false);
+      setAssistMsg('Không thể khởi động micro trên thiết bị này.');
+    }
+  };
+
+  const handleReceiptPick = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setAssistMsg(null);
+    setScanningReceipt(true);
+    try {
+      const suggestion = await scanReceiptWithAi(file);
+      setKind(suggestion.kind);
+      if (suggestion.amount > 0) {
+        setAmountFocused(false);
+        setAmountText(String(suggestion.amount));
+      }
+      if (suggestion.note) setNote(suggestion.note);
+      if (suggestion.categoryHint) {
+        const found = categories.find(
+          (c) =>
+            c.kind === suggestion.kind &&
+            c.name.toLowerCase().includes(suggestion.categoryHint.toLowerCase()),
+        );
+        if (found) setCategoryId(found.id);
+      }
+      setAssistMsg('Đã quét hóa đơn bằng Gemini AI — kiểm tra lại rồi bấm Lưu giao dịch.');
+    } catch (err) {
+      setAssistMsg(err instanceof Error ? err.message : 'Không quét được ảnh hóa đơn.');
+    } finally {
+      setScanningReceipt(false);
+    }
+  };
 
   const filteredCategories = categories.filter((c) => c.kind === kind);
   const effectiveCategoryId =
@@ -94,9 +214,44 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
   return (
     <form onSubmit={handleSubmit} className="glass-panel rounded-2xl p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-          Ghi nhận Thu / Chi nhanh
-        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Ghi nhận Thu / Chi nhanh
+          </h2>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleVoiceToggle}
+              title='Nói tiếng Việt, VD: "Ăn trưa 45k tiền mặt"'
+              className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition active:scale-95 ${
+                listening
+                  ? 'animate-pulse border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                  : 'border-stone-200 bg-white/70 text-slate-600 hover:bg-stone-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+              }`}
+            >
+              {listening ? <MicOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Mic className="h-3.5 w-3.5" aria-hidden="true" />}
+              <span>{listening ? 'Đang nghe...' : 'Giọng nói'}</span>
+            </button>
+            <input
+              ref={receiptInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              capture="environment"
+              onChange={(e) => void handleReceiptPick(e)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={scanningReceipt}
+              onClick={() => receiptInputRef.current?.click()}
+              title="Chụp hoặc chọn ảnh hóa đơn để AI tự điền số tiền"
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-stone-200 bg-white/70 px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-stone-100 active:scale-95 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+            >
+              <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{scanningReceipt ? 'Đang quét...' : 'Quét hóa đơn'}</span>
+            </button>
+          </div>
+        </div>
         <div className="inline-flex rounded-xl border border-stone-200 p-0.5 dark:border-slate-700">
           <button
             type="button"
@@ -123,6 +278,12 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
         </div>
       </div>
 
+      {assistMsg && (
+        <p role="status" className="mt-2.5 rounded-lg border border-sky-400/40 bg-sky-500/10 px-3 py-1.5 text-[11px] text-sky-900 dark:text-sky-200">
+          {assistMsg}
+        </p>
+      )}
+
       <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-12">
         <div className="md:col-span-3">
           <div className="mb-1 flex items-center justify-between gap-1">
@@ -137,6 +298,7 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
           </div>
           <div className="relative">
             <input
+              ref={amountInputRef}
               id="tx-amount"
               type="text"
               inputMode="numeric"

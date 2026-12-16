@@ -148,7 +148,7 @@ export async function getFreshAccessToken(): Promise<string> {
 }
 
 export async function sendAiPrompt(params: {
-  conversationId: string;
+  conversationId?: string;
   prompt: string;
   modelId: string;
   useWebSearch: boolean;

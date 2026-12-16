@@ -24,6 +24,7 @@ import {
   type BulkEditWeekParams, type BulkTaskPayload, type DayNoteEntry,
 } from './schedulePlannerService';
 import { MonthlyCalendar } from './MonthlyCalendar';
+import { RecurringTasksPanel } from './RecurringTasksPanel';
 import {
   applySchedulePlacements, carryOverTask, createTask, deleteTask,
   fetchUserScheduleConfig, listBacklogTasks, listTasksByDate, toggleTaskDone,
@@ -268,6 +269,16 @@ export function SchedulePage() {
 
       {errorMsg && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">{errorMsg}</p>}
       {feedback && <p role="status" className="rounded-xl bg-emerald-50 px-4 py-2 text-xs text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">{feedback}</p>}
+
+      {user && (
+        <RecurringTasksPanel
+          userId={user.id}
+          selectedDate={selectedDate}
+          existingTasksForDate={dayTasksQuery.data ?? []}
+          busy={busy}
+          onCreateTask={handleCreateTask}
+        />
+      )}
 
       {(tab === 'day' || tab === 'week') && (
         <MonthlyCalendar monthKey={visibleMonth} selectedDate={selectedDate} todayKey={todayKey} dayStats={monthTaskStats} goalStats={monthGoalStats} dayNotes={dayNotes} busy={busy} onMonthChange={setVisibleMonth} onSelectDate={handleSelectDate} onJumpToday={handleJumpToday} onSaveDayNote={handleSaveDayNote} />

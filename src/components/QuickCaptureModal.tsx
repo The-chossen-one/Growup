@@ -1,13 +1,19 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { CheckSquare, Command, StickyNote, Wallet, X, Zap } from 'lucide-react';
+import { CheckSquare, Command, Search, StickyNote, Target, Wallet, X, Zap } from 'lucide-react';
 import { useAuth } from '../features/auth/AuthContext';
 import { createTransaction, listWallets } from '../features/finance/financeService';
 import { createNote } from '../features/notes/noteService';
 import { createTask } from '../features/schedule/taskService';
-import type { WalletRecord } from '../lib/domainTypes';
-import { formatCurrency } from '../lib/finance';
-import { parseQuickCaptureCommand } from '../lib/quickCapture';
+import type { GoalRecord, NoteRecord, TransactionRecord, WalletRecord } from '../lib/domainTypes';
+import { formatCurrency, stripTransferTag } from '../lib/finance';
+import {
+  parseQuickCaptureCommand,
+  searchGlobalItems,
+  type GlobalSearchItem,
+} from '../lib/quickCapture';
+import type { TaskRecord } from '../lib/types';
 import { useTodayKey } from '../lib/useTodayKey';
 
 export const OPEN_QUICK_CAPTURE_EVENT = 'kychu-open-quick-capture';
@@ -20,11 +26,13 @@ export function triggerQuickCaptureModal(): void {
 
 export function QuickCaptureModal() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const todayKey = useTodayKey();
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<'capture' | 'search'>('capture');
   const [raw, setRaw] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -56,7 +64,64 @@ export function QuickCaptureModal() {
     }
   }, [open]);
 
-  const parsed = parseQuickCaptureCommand(raw);
+  const parsed = mode === 'capture' ? parseQuickCaptureCommand(raw) : null;
+
+  const searchResults = useMemo(() => {
+    if (!open || mode !== 'search' || !raw.trim()) return [];
+    const pool: GlobalSearchItem[] = [];
+    for (const q of queryClient.getQueryCache().getAll()) {
+      const key0 = q.queryKey[0];
+      const data = q.state.data;
+      if (!Array.isArray(data)) continue;
+
+      if (key0 === 'tasks') {
+        for (const t of data as TaskRecord[]) {
+          if (!t?.id || !t?.title) continue;
+          pool.push({
+            id: t.id,
+            kind: 'task',
+            title: t.title,
+            subtitle: `${t.scheduled_date ?? 'Backlog'} • P${t.priority} • ${t.status === 'done' ? 'Hoàn thành' : 'Chưa xong'}`,
+            path: '/schedule',
+          });
+        }
+      } else if (key0 === 'finance' && q.queryKey[1] === 'transactions') {
+        for (const tx of data as TransactionRecord[]) {
+          if (!tx?.id) continue;
+          pool.push({
+            id: tx.id,
+            kind: 'transaction',
+            title: stripTransferTag(tx.note || '') || (tx.kind === 'income' ? 'Thu nhập' : 'Chi tiêu'),
+            subtitle: `${tx.kind === 'income' ? '+' : '-'}${formatCurrency(tx.amount)} • ${String(tx.occurred_at).slice(0, 10)}`,
+            path: '/finance',
+          });
+        }
+      } else if (key0 === 'notes') {
+        for (const n of data as NoteRecord[]) {
+          if (!n?.id || !n?.title) continue;
+          pool.push({
+            id: n.id,
+            kind: 'note',
+            title: n.title,
+            subtitle: (n.content ?? '').slice(0, 70) || 'Ghi chú cá nhân',
+            path: '/',
+          });
+        }
+      } else if (key0 === 'goals') {
+        for (const g of data as GoalRecord[]) {
+          if (!g?.id || !g?.title) continue;
+          pool.push({
+            id: g.id,
+            kind: 'goal',
+            title: g.title,
+            subtitle: `Mục tiêu • ${g.target_date ?? 'Không hạn'} • ${g.status}`,
+            path: '/',
+          });
+        }
+      }
+    }
+    return searchGlobalItems(raw, pool, 12);
+  }, [open, mode, raw, queryClient]);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -128,10 +193,32 @@ export function QuickCaptureModal() {
         onClick={(e) => e.stopPropagation()}
         className="glass-panel animate-fade-up w-full max-w-xl rounded-2xl border border-stone-200/90 p-4 shadow-2xl dark:border-slate-700"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-stone-200/80 pb-2.5 dark:border-slate-800">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100">
-            <Command className="h-4 w-4 text-amber-600 dark:text-amber-300" aria-hidden="true" />
-            <span>Ghi nhận nhanh 3 giây (Ctrl + K)</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/80 pb-2.5 dark:border-slate-800">
+          <div className="inline-flex rounded-xl border border-stone-200 p-0.5 text-xs dark:border-slate-700">
+            <button
+              type="button"
+              onClick={() => setMode('capture')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold transition ${
+                mode === 'capture'
+                  ? 'theme-accent-btn'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Command className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Ghi nhanh</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('search')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-semibold transition ${
+                mode === 'search'
+                  ? 'theme-accent-btn'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Search className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Tìm kiếm toàn hệ thống</span>
+            </button>
           </div>
           <button
             type="button"
@@ -150,18 +237,64 @@ export function QuickCaptureModal() {
               type="text"
               value={raw}
               onChange={(e) => setRaw(e.target.value)}
-              placeholder="VD: v: Ôn bài 45p p1 20:00  |  c: 45k ăn trưa  |  n: Ý tưởng #hoc"
+              placeholder={
+                mode === 'search'
+                  ? 'Tìm nhiệm vụ, giao dịch, ghi chú, mục tiêu...'
+                  : 'VD: v: Ôn bài 45p p1 20:00  |  c: 45k ăn trưa  |  n: Ý tưởng #hoc'
+              }
               className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-amber-400"
             />
-            <button
-              type="submit"
-              disabled={busy || !parsed}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 dark:bg-amber-400 dark:text-slate-950"
-            >
-              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{busy ? 'Đang lưu...' : 'Lưu'}</span>
-            </button>
+            {mode === 'capture' && (
+              <button
+                type="submit"
+                disabled={busy || !parsed}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40 dark:bg-amber-400 dark:text-slate-950"
+              >
+                <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{busy ? 'Đang lưu...' : 'Lưu'}</span>
+              </button>
+            )}
           </div>
+
+          {mode === 'search' && (
+            <div className="max-h-64 space-y-1.5 overflow-y-auto">
+              {!raw.trim() ? (
+                <p className="text-xs text-slate-500">
+                  Nhập từ khóa để tìm nhanh Nhiệm vụ, Giao dịch, Ghi chú và Mục tiêu (chạy tức thì kể cả khi Offline).
+                </p>
+              ) : searchResults.length === 0 ? (
+                <p className="text-xs text-slate-500">Không tìm thấy kết quả phù hợp trong dữ liệu đã nạp.</p>
+              ) : (
+                searchResults.map((item) => (
+                  <button
+                    key={`${item.kind}-${item.id}`}
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      navigate(item.path);
+                    }}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl border border-stone-200/80 bg-white/70 px-3 py-2 text-left text-xs transition hover:border-amber-400 dark:border-slate-800 dark:bg-slate-950/60"
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      {item.kind === 'task' ? (
+                        <CheckSquare className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden="true" />
+                      ) : item.kind === 'transaction' ? (
+                        <Wallet className="h-3.5 w-3.5 shrink-0 text-emerald-500" aria-hidden="true" />
+                      ) : item.kind === 'goal' ? (
+                        <Target className="h-3.5 w-3.5 shrink-0 text-violet-500" aria-hidden="true" />
+                      ) : (
+                        <StickyNote className="h-3.5 w-3.5 shrink-0 text-sky-500" aria-hidden="true" />
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-slate-900 dark:text-slate-100">{item.title}</p>
+                        <p className="truncate text-[11px] text-slate-500">{item.subtitle}</p>
+                      </div>
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          )}
 
           {parsed && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">

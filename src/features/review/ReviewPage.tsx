@@ -3,6 +3,7 @@ import { DailyReviewPanel } from './DailyReviewPanel';
 import { DisciplineHeatmap } from './DisciplineHeatmap';
 import { EnergyCorrelatorPanel } from './EnergyCorrelatorPanel';
 import { MonthlyGrowthPanel } from './MonthlyGrowthPanel';
+import { WeeklyAiCoachPanel } from './WeeklyAiCoachPanel';
 
 export function ReviewPage() {
   const [tab, setTab] = useState<'daily' | 'monthly'>('daily');
@@ -36,6 +37,7 @@ export function ReviewPage() {
 
       <DisciplineHeatmap />
       <EnergyCorrelatorPanel />
+      <WeeklyAiCoachPanel />
       {tab === 'daily' ? <DailyReviewPanel /> : <MonthlyGrowthPanel />}
     </div>
   );

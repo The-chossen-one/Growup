@@ -1,4 +1,5 @@
 import type { DailyReviewRecord, TransactionRecord } from './domainTypes';
+import { isTransferTransaction, stripTransferTag } from './finance';
 import { shiftDateKey } from './schedule';
 
 export interface ExpenseSlice {
@@ -33,14 +34,14 @@ const SLICE_COLORS = [
 ] as const;
 
 export function computeExpenseBreakdown(
-  transactions: Pick<TransactionRecord, 'kind' | 'category_id' | 'amount'>[],
+  transactions: (Pick<TransactionRecord, 'kind' | 'category_id' | 'amount'> & { note?: string | null })[],
   catNameMap: Map<string, string>,
 ): ExpenseSlice[] {
   const totals = new Map<string, number>();
   let grandTotal = 0;
 
   for (const tx of transactions) {
-    if (tx.kind !== 'expense') continue;
+    if (tx.kind !== 'expense' || isTransferTransaction(tx)) continue;
     const val = Number(tx.amount);
     if (!Number.isFinite(val) || val <= 0) continue;
     const key = tx.category_id ?? '__other__';
@@ -66,12 +67,12 @@ export function computeExpenseBreakdown(
 }
 
 export function computeLast7DaysExpense(
-  transactions: Pick<TransactionRecord, 'kind' | 'amount' | 'occurred_at'>[],
+  transactions: (Pick<TransactionRecord, 'kind' | 'amount' | 'occurred_at'> & { note?: string | null })[],
   endDateKey: string,
 ): DailyExpenseBar[] {
   const byDay = new Map<string, number>();
   for (const tx of transactions) {
-    if (tx.kind !== 'expense') continue;
+    if (tx.kind !== 'expense' || isTransferTransaction(tx)) continue;
     const val = Number(tx.amount);
     if (!Number.isFinite(val) || val <= 0) continue;
     const day = String(tx.occurred_at).slice(0, 10);
@@ -134,14 +135,17 @@ export function buildTransactionsCsv(
   catMap: Map<string, string>,
 ): string {
   const header = ['Ngày', 'Loại', 'Số tiền (VND)', 'Ví', 'Hạng mục', 'Ghi chú'];
-  const rows = transactions.map((tx) => [
-    String(tx.occurred_at).slice(0, 10),
-    tx.kind === 'income' ? 'Thu nhập' : 'Chi tiêu',
-    String(Math.round(tx.amount)),
-    walletMap.get(tx.wallet_id) ?? 'Ví',
-    (tx.category_id && catMap.get(tx.category_id)) || 'Khác',
-    tx.note || '',
-  ]);
+  const rows = transactions.map((tx) => {
+    const transfer = isTransferTransaction(tx);
+    return [
+      String(tx.occurred_at).slice(0, 10),
+      transfer ? 'Chuyển ví' : tx.kind === 'income' ? 'Thu nhập' : 'Chi tiêu',
+      String(Math.round(tx.amount)),
+      walletMap.get(tx.wallet_id) ?? 'Ví',
+      transfer ? 'Chuyển ví nội bộ' : (tx.category_id && catMap.get(tx.category_id)) || 'Khác',
+      transfer ? stripTransferTag(tx.note || '') : tx.note || '',
+    ];
+  });
 
   const lines = [header, ...rows].map((row) => row.map(sanitizeCsvCell).join(','));
   // UTF-8 BOM for proper Vietnamese rendering in Microsoft Excel

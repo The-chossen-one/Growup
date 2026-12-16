@@ -56,6 +56,24 @@ export type OfflineAction =
   | { type: 'create_habit'; payload: { userId: string; title: string } }
   | { type: 'checkin_habit'; payload: { userId: string; habit: HabitRecord; dateKey: string; todayKey: string } }
   | { type: 'create_transaction'; payload: OfflineCreateTransactionPayload }
+  | {
+      type: 'update_transaction';
+      payload: {
+        transactionId: string;
+        patch: { wallet_id: string; category_id: string | null; kind: TransactionKind; amount: number; note: string };
+      };
+    }
+  | {
+      type: 'transfer_wallets';
+      payload: {
+        userId: string;
+        fromWalletId: string;
+        toWalletId: string;
+        amount: number;
+        note: string;
+        occurredAt: string;
+      };
+    }
   | { type: 'delete_transaction'; payload: { transactionId: string } }
   | { type: 'create_wallet'; payload: { userId: string; name: string; walletType: WalletType; initialBalance: number } }
   | { type: 'update_wallet'; payload: { walletId: string; name: string; balance: number; walletType?: WalletType } }

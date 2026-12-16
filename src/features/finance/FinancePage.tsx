@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Pencil, Plus, Wallet, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Pencil, Plus, Wallet, X } from 'lucide-react';
 import { usePrivacy } from '../../components/PrivacyContext';
 import { pushToast } from '../../components/ToastHost';
-import type { WalletRecord, WalletType } from '../../lib/domainTypes';
+import type { TransactionRecord, WalletRecord, WalletType } from '../../lib/domainTypes';
 import {
   WALLET_TYPE_LABELS,
   formatAmountInput,
@@ -20,6 +21,7 @@ import { FinanceChartsPanel } from './FinanceChartsPanel';
 import { FinanceExtrasPanel } from './FinanceExtrasPanel';
 import { FinanceQuickAdd } from './FinanceQuickAdd';
 import { TransactionHistoryTable } from './TransactionHistoryTable';
+import { WalletTransferModal } from './WalletTransferModal';
 import {
   createTransaction,
   createWallet,
@@ -29,14 +31,19 @@ import {
   listTransactionsForMonth,
   listWallets,
   seedDefaultCategories,
+  transferBetweenWallets,
+  updateTransaction,
   updateWallet,
   upsertBudget,
   type CreateTransactionInput,
+  type TransferWalletsInput,
+  type UpdateTransactionInput,
 } from './financeService';
 
 export function FinancePage() {
   const { user } = useAuth();
   const { hideAmounts } = usePrivacy();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const [monthKey, setMonthKey] = useState(() => formatMonthKey(new Date()));
   const [walletName, setWalletName] = useState('');
@@ -44,6 +51,7 @@ export function FinancePage() {
   const [walletInitBal, setWalletInitBal] = useState('');
   const [walletBalFocused, setWalletBalFocused] = useState(false);
   const [showWalletForm, setShowWalletForm] = useState(false);
+  const [showTransferForm, setShowTransferForm] = useState(false);
   const [editingWalletId, setEditingWalletId] = useState<string | null>(null);
   const [editWalletName, setEditWalletName] = useState('');
   const [editWalletType, setEditWalletType] = useState<WalletType>('bank');
@@ -198,6 +206,28 @@ export function FinancePage() {
     [monthKey, runBusy, user],
   );
 
+  const handleUpdateTx = useCallback(
+    (tx: TransactionRecord, patch: UpdateTransactionInput) =>
+      runBusy(
+        () => updateTransaction(tx.id, tx, patch, user?.id),
+        'Không cập nhật được giao dịch.',
+        'Đã cập nhật giao dịch.',
+      ),
+    [runBusy, user?.id],
+  );
+
+  const handleTransferWallets = useCallback(
+    (input: TransferWalletsInput) =>
+      user
+        ? runBusy(
+            () => transferBetweenWallets(user.id, input),
+            'Không chuyển được tiền giữa các ví.',
+            `Đã chuyển ${formatCurrency(input.amount)} từ ${input.fromWalletName} sang ${input.toWalletName}.`,
+          )
+        : Promise.resolve(false),
+    [runBusy, user],
+  );
+
   const handleDeleteTx = useCallback(
     (id: string) => {
       void runBusy(() => deleteTransaction(id, user?.id), 'Không xóa được giao dịch.', 'Đã xóa giao dịch.');
@@ -279,26 +309,48 @@ export function FinancePage() {
         wallets={wallets}
         categories={categories}
         busy={busy}
+        autoFocusAmount={searchParams.get('action') === 'quick-expense'}
         onAdd={handleAddTx}
         onRequestCreateWalletType={handleRequestCreateWalletType}
       />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         <section id="wallet-panel-section" className="glass-panel rounded-2xl p-5 lg:col-span-5">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-sm font-semibold">
               <Wallet className="h-4 w-4 text-amber-600 dark:text-amber-300" aria-hidden="true" />
               <span>Ví cá nhân ({wallets.length})</span>
             </h2>
-            <button
-              type="button"
-              onClick={() => setShowWalletForm((prev) => !prev)}
-              className="inline-flex items-center gap-1 rounded-lg border border-stone-300 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-stone-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              <Plus className="h-3 w-3" aria-hidden="true" />
-              <span>{showWalletForm ? 'Thu gọn' : 'Thêm ví'}</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              {wallets.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => setShowTransferForm((prev) => !prev)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-sky-500/10 px-2.5 py-1 text-[11px] font-medium text-sky-800 hover:bg-sky-500/20 dark:border-sky-700 dark:text-sky-200"
+                >
+                  <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
+                  <span>Chuyển ví</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowWalletForm((prev) => !prev)}
+                className="inline-flex items-center gap-1 rounded-lg border border-stone-300 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-stone-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <Plus className="h-3 w-3" aria-hidden="true" />
+                <span>{showWalletForm ? 'Thu gọn' : 'Thêm ví'}</span>
+              </button>
+            </div>
           </div>
+
+          {showTransferForm && wallets.length >= 2 && (
+            <WalletTransferModal
+              wallets={wallets}
+              busy={busy}
+              onTransfer={handleTransferWallets}
+              onClose={() => setShowTransferForm(false)}
+            />
+          )}
 
           {!wallets.length ? (
             <p className="mt-3 text-xs text-slate-500">Chưa có ví nào. Hãy tạo ví đầu tiên bên dưới.</p>
@@ -512,8 +564,11 @@ export function FinancePage() {
       <TransactionHistoryTable
         monthKey={monthKey}
         transactions={transactions}
+        wallets={wallets}
+        categories={categories}
         walletNameMap={walletNameMap}
         catNameMap={catNameMap}
+        onUpdate={handleUpdateTx}
         onDelete={handleDeleteTx}
       />
     </div>

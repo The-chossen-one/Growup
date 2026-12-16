@@ -1,16 +1,31 @@
 import { memo, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Layers, List, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Layers, List, Pencil, Search, Trash2, X } from 'lucide-react';
 import { usePrivacy } from '../../components/PrivacyContext';
-import type { TransactionKind, TransactionRecord } from '../../lib/domainTypes';
-import { groupTransactionsByCategory } from '../../lib/finance';
+import type {
+  ExpenseCategoryRecord,
+  TransactionKind,
+  TransactionRecord,
+  WalletRecord,
+} from '../../lib/domainTypes';
+import {
+  formatAmountInput,
+  groupTransactionsByCategory,
+  isTransferTransaction,
+  parseAmountInput,
+  stripTransferTag,
+} from '../../lib/finance';
 import { formatMaskedCurrency } from '../../lib/privacyLock';
 import { formatLocalDateKey } from '../../lib/timezone';
+import type { UpdateTransactionInput } from './financeService';
 
 interface TransactionHistoryTableProps {
   monthKey: string;
   transactions: TransactionRecord[];
+  wallets: WalletRecord[];
+  categories: ExpenseCategoryRecord[];
   walletNameMap: Map<string, string>;
   catNameMap: Map<string, string>;
+  onUpdate: (tx: TransactionRecord, patch: UpdateTransactionInput) => Promise<boolean>;
   onDelete: (id: string) => void;
 }
 
@@ -20,20 +35,72 @@ type HistoryKindFilter = 'all' | TransactionKind;
 export const TransactionHistoryTable = memo(function TransactionHistoryTable({
   monthKey,
   transactions,
+  wallets,
+  categories,
   walletNameMap,
   catNameMap,
+  onUpdate,
   onDelete,
 }: TransactionHistoryTableProps) {
   const { hideAmounts } = usePrivacy();
   const [sectionCollapsed, setSectionCollapsed] = useState(false);
   const [viewMode, setViewMode] = useState<HistoryViewMode>('grouped');
   const [kindFilter, setKindFilter] = useState<HistoryKindFilter>('all');
+  const [walletFilter, setWalletFilter] = useState<string>('all');
+  const [searchText, setSearchText] = useState('');
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
-  const filteredTransactions = useMemo(
-    () => (kindFilter === 'all' ? transactions : transactions.filter((t) => t.kind === kindFilter)),
-    [transactions, kindFilter],
-  );
+  const [editingTx, setEditingTx] = useState<TransactionRecord | null>(null);
+  const [editKind, setEditKind] = useState<TransactionKind>('expense');
+  const [editWalletId, setEditWalletId] = useState('');
+  const [editCategoryId, setEditCategoryId] = useState('');
+  const [editAmountText, setEditAmountText] = useState('');
+  const [editNote, setEditNote] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const startEditTx = (tx: TransactionRecord) => {
+    setEditingTx(tx);
+    setEditKind(tx.kind);
+    setEditWalletId(tx.wallet_id);
+    setEditCategoryId(tx.category_id ?? '');
+    setEditAmountText(String(Math.round(tx.amount)));
+    setEditNote(tx.note ?? '');
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingTx) return;
+    const parsedAmt = parseAmountInput(editAmountText);
+    if (parsedAmt <= 0 || !editWalletId) return;
+    setSavingEdit(true);
+    try {
+      const ok = await onUpdate(editingTx, {
+        wallet_id: editWalletId,
+        category_id: editCategoryId || null,
+        kind: editKind,
+        amount: parsedAmt,
+        note: editNote,
+      });
+      if (ok) setEditingTx(null);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const filteredTransactions = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    return transactions.filter((t) => {
+      if (kindFilter !== 'all' && t.kind !== kindFilter) return false;
+      if (walletFilter !== 'all' && t.wallet_id !== walletFilter) return false;
+      if (!q) return true;
+      const catName = (t.category_id && catNameMap.get(t.category_id)) || 'Khác';
+      const walName = walletNameMap.get(t.wallet_id) ?? '';
+      return (
+        (t.note ?? '').toLowerCase().includes(q) ||
+        catName.toLowerCase().includes(q) ||
+        walName.toLowerCase().includes(q)
+      );
+    });
+  }, [transactions, kindFilter, walletFilter, searchText, catNameMap, walletNameMap]);
 
   const categoryGroups = useMemo(
     () => groupTransactionsByCategory(filteredTransactions, catNameMap),
@@ -134,6 +201,122 @@ export const TransactionHistoryTable = memo(function TransactionHistoryTable({
           </button>
         </div>
       </div>
+
+      {!sectionCollapsed && transactions.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[180px] flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+            <input
+              aria-label="Tìm kiếm giao dịch"
+              type="text"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              placeholder="Tìm theo ghi chú, hạng mục, ví..."
+              className="w-full rounded-xl border border-stone-200 bg-white/80 py-1.5 pr-3 pl-8 text-xs outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950/70"
+            />
+          </div>
+          <select
+            aria-label="Lọc theo ví"
+            value={walletFilter}
+            onChange={(e) => setWalletFilter(e.target.value)}
+            className="rounded-xl border border-stone-200 bg-white/80 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950/70"
+          >
+            <option value="all">Tất cả ví</option>
+            {wallets.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {editingTx && (
+        <div className="animate-fade-up mt-3 space-y-2 rounded-xl border border-amber-400/60 bg-amber-500/8 p-3 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-amber-800 dark:text-amber-300">
+              Sửa giao dịch ngày {formatLocalDateKey(new Date(editingTx.occurred_at))}
+            </span>
+            <button
+              type="button"
+              aria-label="Đóng khung sửa giao dịch"
+              onClick={() => setEditingTx(null)}
+              className="rounded p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+            <select
+              aria-label="Sửa loại thu chi"
+              value={editKind}
+              onChange={(e) => setEditKind(e.target.value as TransactionKind)}
+              className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+            >
+              <option value="expense">Chi tiêu</option>
+              <option value="income">Thu nhập</option>
+            </select>
+            <input
+              aria-label="Sửa số tiền"
+              type="text"
+              inputMode="numeric"
+              value={editAmountText}
+              onChange={(e) => setEditAmountText(e.target.value.replace(/\D/g, ''))}
+              placeholder="Số tiền"
+              className="num-tabular rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-950"
+            />
+            <select
+              aria-label="Sửa ví giao dịch"
+              value={editWalletId}
+              onChange={(e) => setEditWalletId(e.target.value)}
+              className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+            >
+              {wallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Sửa hạng mục"
+              value={editCategoryId}
+              onChange={(e) => setEditCategoryId(e.target.value)}
+              className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-950"
+            >
+              <option value="">Khác</option>
+              {categories
+                .filter((c) => c.kind === editKind)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+            </select>
+            <input
+              aria-label="Sửa ghi chú"
+              type="text"
+              value={editNote}
+              onChange={(e) => setEditNote(e.target.value)}
+              placeholder="Ghi chú"
+              className="col-span-2 rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-xs sm:col-span-1 dark:border-slate-700 dark:bg-slate-950"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="num-tabular text-[11px] text-amber-700 dark:text-amber-300">
+              = {formatAmountInput(parseAmountInput(editAmountText))} đ
+            </span>
+            <button
+              type="button"
+              disabled={savingEdit || parseAmountInput(editAmountText) <= 0}
+              onClick={() => void handleSaveEdit()}
+              className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950"
+            >
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{savingEdit ? 'Đang lưu...' : 'Lưu sửa đổi'}</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {sectionCollapsed ? (
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
@@ -236,7 +419,7 @@ export const TransactionHistoryTable = memo(function TransactionHistoryTable({
                               {formatLocalDateKey(new Date(tx.occurred_at))}
                             </td>
                             <td className="py-2 pr-3 font-medium text-slate-800 dark:text-slate-200">
-                              {tx.note || '(Không ghi chú)'}
+                              {isTransferTransaction(tx) ? stripTransferTag(tx.note || '') : (tx.note || '(Không ghi chú)')}
                             </td>
                             <td className="py-2 pr-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
                               {walletNameMap.get(tx.wallet_id) ?? '—'}
@@ -251,7 +434,17 @@ export const TransactionHistoryTable = memo(function TransactionHistoryTable({
                               {isIncome ? '+' : '-'}
                               {formatMaskedCurrency(tx.amount, hideAmounts)}
                             </td>
-                            <td className="py-2 text-right">
+                            <td className="py-2 text-right whitespace-nowrap">
+                              {!isTransferTransaction(tx) && (
+                                <button
+                                  type="button"
+                                  aria-label="Sửa giao dịch"
+                                  onClick={() => startEditTx(tx)}
+                                  className="mr-1 rounded p-1 text-slate-400 hover:text-amber-600"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 aria-label="Xóa giao dịch"
@@ -296,7 +489,9 @@ export const TransactionHistoryTable = memo(function TransactionHistoryTable({
                   <td className="py-2 pr-3 text-slate-600 dark:text-slate-300">
                     {walletNameMap.get(tx.wallet_id) ?? '—'}
                   </td>
-                  <td className="py-2 pr-3 text-slate-500">{tx.note || '—'}</td>
+                  <td className="py-2 pr-3 text-slate-500">
+                    {isTransferTransaction(tx) ? stripTransferTag(tx.note || '') : (tx.note || '—')}
+                  </td>
                   <td
                     className={`num-tabular py-2 pr-3 text-right font-semibold ${
                       tx.kind === 'income'
@@ -307,7 +502,17 @@ export const TransactionHistoryTable = memo(function TransactionHistoryTable({
                     {tx.kind === 'income' ? '+' : '-'}
                     {formatMaskedCurrency(tx.amount, hideAmounts)}
                   </td>
-                  <td className="py-2 text-right">
+                  <td className="py-2 text-right whitespace-nowrap">
+                    {!isTransferTransaction(tx) && (
+                      <button
+                        type="button"
+                        aria-label="Sửa giao dịch"
+                        onClick={() => startEditTx(tx)}
+                        className="mr-1 rounded p-1 text-slate-400 hover:text-amber-600"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       aria-label="Xóa giao dịch"

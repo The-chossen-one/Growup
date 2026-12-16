@@ -6,6 +6,7 @@ import { useTodayKey } from '../../lib/useTodayKey';
 import type { FocusMode } from '../../lib/types';
 import { useAuth } from '../auth/AuthContext';
 import { listBacklogTasks, listTasksByDate } from '../schedule/taskService';
+import { FocusAmbientBar } from './FocusAmbientBar';
 import { FocusHistoryTable } from './FocusHistoryTable';
 import { FocusStartForm } from './FocusStartForm';
 import {
@@ -220,6 +221,8 @@ export function FocusPage() {
       ) : (
         <FocusStartForm tasks={tasksQuery.data ?? []} busy={busy} onStart={handleStart} />
       )}
+
+      <FocusAmbientBar />
 
       <FocusHistoryTable sessions={historyQuery.data ?? []} />
 

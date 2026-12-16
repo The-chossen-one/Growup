@@ -201,6 +201,50 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
       return;
     }
 
+    case 'update_transaction': {
+      const { transactionId, patch } = action.payload;
+      if (transactionId.startsWith('offline-')) return;
+      const { error } = await client
+        .from('transactions')
+        .update({
+          wallet_id: patch.wallet_id,
+          category_id: patch.category_id,
+          kind: patch.kind,
+          amount: patch.amount,
+          note: patch.note.trim(),
+        })
+        .eq('id', transactionId);
+      if (error) throw error;
+      return;
+    }
+
+    case 'transfer_wallets': {
+      const { userId, fromWalletId, toWalletId, amount, note, occurredAt } = action.payload;
+      if (fromWalletId.startsWith('offline-') || toWalletId.startsWith('offline-')) return;
+      const { error } = await client.from('transactions').insert([
+        {
+          user_id: userId,
+          wallet_id: fromWalletId,
+          category_id: null,
+          kind: 'expense',
+          amount,
+          note,
+          occurred_at: occurredAt,
+        },
+        {
+          user_id: userId,
+          wallet_id: toWalletId,
+          category_id: null,
+          kind: 'income',
+          amount,
+          note,
+          occurred_at: occurredAt,
+        },
+      ]);
+      if (error) throw error;
+      return;
+    }
+
     case 'delete_transaction': {
       if (action.payload.transactionId.startsWith('offline-')) return;
       const { error } = await client
