@@ -1,7 +1,7 @@
 const CACHE_VERSION = '__NOVALIFE_SW_VERSION__';
 const CACHE_PREFIX = 'novalife-shell-';
 const LEGACY_CACHE_PREFIX = 'kychu-shell-';
-const PRECACHE_URLS = /*__NOVALIFE_PRECACHE_URLS__*/ ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
+const PRECACHE_URLS = /*__NOVALIFE_PRECACHE_URLS__*/ ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/icon-512.png'];
 const NAVIGATE_TIMEOUT_MS = 3500;
 
 function isValidResponseForPath(pathname, response) {

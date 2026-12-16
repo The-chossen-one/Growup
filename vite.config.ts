@@ -24,7 +24,7 @@ function offlineServiceWorkerPlugin(): Plugin {
             .map((file) => `/assets/${file}`)
         : [];
 
-      const precacheUrls = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', ...assetUrls];
+      const precacheUrls = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/icon-512.png', ...assetUrls];
       const hash = crypto
         .createHash('sha256')
         .update(precacheUrls.join('|'))
