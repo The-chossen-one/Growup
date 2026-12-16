@@ -38,10 +38,10 @@ function getVietnameseGreeting(now: Date): { greeting: string; dateLabel: string
   const hour = Number(HOUR_FORMATTER.format(now));
   const greeting =
     hour < 12
-      ? 'Chào buổi sáng, Ký chủ'
+      ? 'Chào buổi sáng'
       : hour < 18
-        ? 'Chào buổi chiều, Ký chủ'
-        : 'Chào buổi tối, Ký chủ';
+        ? 'Chào buổi chiều'
+        : 'Chào buổi tối';
 
   return {
     greeting,

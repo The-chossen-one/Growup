@@ -28,7 +28,7 @@ export function DataBackupPanel() {
     setError(null);
     const payload = buildFullBackupPayload(queryClient, user.id, user.email ?? '');
     downloadTextFile(
-      `kychu-backup-${monthKey}.json`,
+      `novalife-backup-${monthKey}.json`,
       JSON.stringify(payload, null, 2),
       'application/json;charset=utf-8',
     );

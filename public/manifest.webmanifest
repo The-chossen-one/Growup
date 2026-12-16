@@ -1,6 +1,6 @@
 {
-  "name": "Personal System — Hệ thống Ký chủ",
-  "short_name": "Ky Chu OS",
+  "name": "NovaLife — Trợ lý AI Điều hành Cuộc sống",
+  "short_name": "NovaLife",
   "description": "Bộ công cụ kỷ luật cá nhân, lịch tự động, chi tiêu và trợ lý Gemini Pro.",
   "start_url": "/",
   "display": "standalone",

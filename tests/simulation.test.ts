@@ -338,7 +338,7 @@ describe('end-to-end simulated personal system workflows', () => {
       { path: '/finance', expectedText: 'Hạn mức chi tiêu' },
       { path: '/ai', expectedText: 'Phiên mới' },
       { path: '/review', expectedText: 'Tăng trưởng Tự động' },
-      { path: '/settings', expectedText: 'Cài đặt Hệ thống Ký chủ' },
+      { path: '/settings', expectedText: 'Cài đặt hệ thống NovaLife' },
     ];
 
     for (const route of routes) {

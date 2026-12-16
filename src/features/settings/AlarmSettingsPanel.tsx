@@ -66,7 +66,7 @@ export function AlarmSettingsPanel() {
     setErrorMsg(null);
     if (prefs.soundEnabled) await playConfiguredAlarm(prefs);
     const vibrated = prefs.vibrateEnabled ? triggerDeviceVibration('reminder') : false;
-    showSystemNotification('Thử chuông đồng hồ Ky Chu OS', 'Chuông báo thức và nhắc lịch đã sẵn sàng.');
+    showSystemNotification('Thử chuông đồng hồ NovaLife', 'Chuông báo thức và nhắc lịch đã sẵn sàng.');
     const activeName =
       prefs.tone === 'custom'
         ? customSounds.find((s) => s.id === prefs.customSoundId)?.name ?? 'Âm thanh cá nhân'

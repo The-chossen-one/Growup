@@ -183,7 +183,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
               {!sidebarSlim && (
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold tracking-tight">Ky Chu OS</p>
+                  <p className="text-sm font-semibold tracking-tight">NovaLife</p>
                   <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{user?.email ?? 'Tài khoản cá nhân'}</p>
                 </div>
               )}

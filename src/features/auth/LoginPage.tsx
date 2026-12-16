@@ -90,7 +90,7 @@ export function LoginPage() {
             <div className="flex items-center justify-between gap-2">
               <div className="theme-accent-pill inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold">
                 <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>KY CHU OS • CÁ NHÂN HÓA</span>
+                <span>NOVALIFE • TRỢ LÝ CUỘC SỐNG AI</span>
               </div>
               <span className="num-tabular font-mono text-xs text-slate-600 dark:text-slate-300">{clockText} ICT</span>
             </div>

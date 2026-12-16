@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.kychu.personalsystem',
-  appName: 'Personal System',
+  appName: 'NovaLife',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

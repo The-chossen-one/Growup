@@ -459,9 +459,9 @@ export function buildIcsForDayTasks(tasks: TaskRecord[], dateKey: string): strin
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Ky Chu OS//Schedule Alarm//VI',
+    'PRODID:-//NovaLife//Schedule Alarm//VI',
     'CALSCALE:GREGORIAN',
-    `X-WR-CALNAME:Ky Chu OS ${dateKey}`,
+    `X-WR-CALNAME:NovaLife ${dateKey}`,
   ];
   const stamp = toIcsUtcStamp(Date.now());
   for (const task of timed) {
@@ -475,7 +475,7 @@ export function buildIcsForDayTasks(tasks: TaskRecord[], dateKey: string): strin
       `DTSTART:${toIcsUtcStamp(startMs)}`,
       `DTEND:${toIcsUtcStamp(endMs)}`,
       `SUMMARY:${escapeIcsText(`[P${task.priority}] ${task.title}`)}`,
-      `DESCRIPTION:${escapeIcsText(task.description || 'Nhiệm vụ từ Ky Chu OS')}`,
+      `DESCRIPTION:${escapeIcsText(task.description || 'Nhiệm vụ từ NovaLife')}`,
       'BEGIN:VALARM',
       'TRIGGER:-PT5M',
       'ACTION:DISPLAY',

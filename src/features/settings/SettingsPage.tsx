@@ -143,7 +143,7 @@ export function SettingsPage() {
       <AlarmSettingsPanel />
       <section className="glass-panel animate-fade-up max-w-2xl rounded-2xl p-6">
       <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-        Cài đặt Hệ thống Ký chủ
+        Cài đặt hệ thống NovaLife
       </h2>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
         Các thông số này dùng cho AI xếp lịch tự động, mốc tính Streak và tổng kết ngày/tháng.
