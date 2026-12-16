@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   computeBalanceReconciliation,
   filterDuplicateMovements,
+  isOtpOrSecurityNotification,
   parseBankStatementCsv,
   parseVietnameseBankNotifications,
 } from '../src/lib/bankStatementParser';
+import { parseAndroidBankNotifications } from '../src/lib/androidBankListener';
 import {
   PBKDF2_PIN_ITERATIONS,
   createPinRecord,
@@ -180,5 +182,73 @@ describe('Read-only Vietnamese bank & e-wallet parser, CSV import, deduplication
     const drift = computeBalanceReconciliation(9_000_000, 8_935_000);
     expect(drift?.isMatched).toBe(false);
     expect(drift?.diff).toBe(-65_000);
+  });
+
+  it('blocks OTP/PIN/CVV alerts completely and parses Android bank/e-wallet notification payloads', () => {
+    expect(isOtpOrSecurityNotification('Vietcombank: Ma xac thuc Smart OTP 482910 cho GD -500,000 VND')).toBe(true);
+    expect(isOtpOrSecurityNotification('MoMo: Mã OTP xác nhận giao dịch 123456. Không chia sẻ mã PIN.')).toBe(true);
+    expect(isOtpOrSecurityNotification('MBBank: Verification code 991122 for CVV check')).toBe(true);
+    expect(isOtpOrSecurityNotification('MoMo: Bạn đã thanh toán 45.000đ tại Phở Thìn')).toBe(false);
+
+    const mixed = [
+      'Vietcombank: Ma OTP 654321 cho giao dich -1,200,000VND',
+      'Agribank: TK 1500xxx -120,000VND luc 17/12/2026 09:00. SD: 3,000,000VND. ND: Mua sach Fahasa',
+      'Sacombank: +2,000,000 VND luc 17/12/2026 10:15. So du: 7,500,000 VND. ND: Chuyen khoan thuong',
+      'VIB: -85,000 VND thanh toan Highlands Coffee. So du: 1,915,000 VND',
+      'Cake: +350,000 VND nhan tien hoan tien. So du: 2,350,000 VND',
+      'Viettel Money: Bạn đã thanh toán 150.000đ tiền điện EVN. Số dư: 850.000đ',
+    ].join('\n');
+
+    const parsedMixed = parseVietnameseBankNotifications(mixed, SAMPLE_CATS, '2026-12-17T10:00:00Z');
+    expect(parsedMixed).toHaveLength(5);
+    expect(parsedMixed.map((m) => m.institution)).toEqual([
+      'Agribank',
+      'Sacombank',
+      'VIB',
+      'Cake',
+      'Viettel Money',
+    ]);
+
+    const androidParsed = parseAndroidBankNotifications(
+      [
+        {
+          id: 'n1',
+          packageName: 'com.mservice.momotransfer',
+          institution: 'MoMo',
+          title: 'Thanh toán thành công',
+          text: 'Bạn đã thanh toán 55.000đ tại Highlands Coffee. Số dư hiện tại: 495.000đ',
+          postedAt: 1_765_958_400_000,
+        },
+        {
+          id: 'n2',
+          packageName: 'com.VCB',
+          institution: 'Vietcombank',
+          title: 'Smart OTP',
+          text: 'Ma xac thuc Smart OTP 889900 cho giao dich -5,000,000VND',
+          postedAt: 1_765_958_460_000,
+        },
+        {
+          id: 'n3',
+          packageName: 'vn.com.vng.zalopay',
+          institution: 'ZaloPay',
+          title: 'Nhận tiền thành công',
+          text: 'Bạn vừa nhận được 300.000đ chuyển khoản. Số dư: 1.500.000đ',
+          postedAt: 1_765_958_520_000,
+        },
+      ],
+      SAMPLE_CATS,
+    );
+
+    expect(androidParsed).toHaveLength(2);
+    expect(androidParsed[0]).toMatchObject({
+      sourceId: 'n1',
+      institution: 'MoMo',
+      movement: { kind: 'expense', amount: 55_000, reportedBalance: 495_000, categoryId: 'cat-food' },
+    });
+    expect(androidParsed[1]).toMatchObject({
+      sourceId: 'n3',
+      institution: 'ZaloPay',
+      movement: { kind: 'income', amount: 300_000, reportedBalance: 1_500_000, categoryId: 'cat-ck' },
+    });
   });
 });

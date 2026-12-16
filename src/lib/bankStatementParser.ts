@@ -36,9 +36,18 @@ const INCOME_HINTS: readonly { kws: readonly string[]; target: string }[] = [
 
 const INSTITUTIONS: readonly [string, RegExp][] = [
   ['MoMo', /momo/i], ['ZaloPay', /zalopay/i], ['VNPay', /vnpay/i], ['ShopeePay', /shopeepay/i],
+  ['Viettel Money', /viettel\s*money|viettelpay|vtpay/i],
   ['Vietcombank', /vietcombank|vcb/i], ['Techcombank', /techcombank|tcb/i], ['MB Bank', /mbbank|\bmb\b/i],
   ['ACB', /\bacb\b/i], ['BIDV', /bidv/i], ['TPBank', /tpbank/i], ['VPBank', /vpbank/i], ['VietinBank', /vietinbank|\bctg\b/i],
+  ['Agribank', /agribank/i], ['Sacombank', /sacombank/i], ['VIB', /\bvib\b|myvib/i], ['Cake', /\bcake\b/i],
 ];
+
+const OTP_SECURITY_RX =
+  /\b(?:otp|smart\s*otp|soft\s*otp|cvv|password|verification\s*code)\b|(?:mã\s*xác\s*thực|ma\s*xac\s*thuc|mã\s*pin|ma\s*pin|mật\s*khẩu|mat\s*khau|mã\s*kích\s*hoạt|ma\s*kich\s*hoat|mã\s*bảo\s*mật|ma\s*bao\s*mat)/i;
+
+export function isOtpOrSecurityNotification(text: string): boolean {
+  return OTP_SECURITY_RX.test(text);
+}
 
 function quickHash(input: string): string {
   let h = 2166136261;
@@ -97,6 +106,7 @@ export function parseVietnameseBankNotifications(
   const results: ParsedBankMovement[] = [];
 
   for (const line of blocks) {
+    if (isOtpOrSecurityNotification(line)) continue;
     const institution = detectInstitution(line);
     const signedMatch = /([+-])\s*(\d{1,3}(?:[.,]\d{3})+|\d{4,12})(?:\s*(?:vnd|vnđ|đ))?/i.exec(line);
     const phraseMatch =

@@ -1,8 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   AlertTriangle, Check, ChevronDown, ChevronRight, Copy, FileSpreadsheet,
-  KeyRound, Link2, MessageSquareText, Power, RefreshCw, ShieldCheck, Trash2, Upload,
+  KeyRound, Link2, MessageSquareText, Power, RefreshCw, ShieldCheck, Smartphone, Trash2, Upload,
 } from 'lucide-react';
+import { AndroidBankAutoSyncTab } from './AndroidBankAutoSyncTab';
 import { useOnlineStatus } from '../../components/OfflineStatusBar';
 import {
   computeBalanceReconciliation, filterDuplicateMovements,
@@ -18,7 +19,7 @@ import {
   type BankSyncEventRecord, type BankSyncLinkRecord, type BankSyncProvider,
 } from './bankSyncService';
 
-type SyncTab = 'sms' | 'csv' | 'webhook';
+type SyncTab = 'android' | 'sms' | 'csv' | 'webhook';
 
 interface BankSyncPanelProps {
   userId: string;
@@ -160,6 +161,7 @@ export const BankSyncPanel = memo(function BankSyncPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex flex-wrap rounded-xl border border-stone-200 p-0.5 text-xs dark:border-slate-700">
               {([
+                ['android', 'Tự động Android', Smartphone],
                 ['sms', 'Quét SMS / Thông báo', MessageSquareText],
                 ['csv', 'Nhập Sao kê (.csv)', FileSpreadsheet],
                 ['webhook', 'Webhook tự động', Link2],
@@ -178,6 +180,10 @@ export const BankSyncPanel = memo(function BankSyncPanel({
 
           {errorMsg && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">{errorMsg}</p>}
           {notice && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">{notice}</p>}
+
+          {tab === 'android' && (
+            <AndroidBankAutoSyncTab userId={userId} wallets={wallets} categories={categories} transactions={transactions} defaultWalletId={activeWalletId} busy={busy} hideAmounts={hideAmounts} onAddTransaction={onAddTransaction} />
+          )}
 
           {tab === 'sms' && (
             <div className="space-y-2">
