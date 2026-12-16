@@ -1,5 +1,5 @@
 import type { GoalTier } from './calendar';
-import type { GoalRecord, HabitRecord, NoteType, TransactionKind, WalletType } from './domainTypes';
+import type { GoalRecord, GoalStatus, HabitRecord, NoteType, TransactionKind, WalletType } from './domainTypes';
 import type { StorageLike } from './offlineCache';
 import type { FocusMode, FocusSessionRecord, ScheduledPlacement, TaskCategory, TaskRecord, UserSettings } from './types';
 
@@ -54,7 +54,10 @@ export type OfflineAction =
   | { type: 'bulk_edit_week'; payload: OfflineBulkEditPayload }
   | { type: 'bulk_delete_week'; payload: { taskIds: string[]; goalIds: string[] } }
   | { type: 'create_habit'; payload: { userId: string; title: string } }
+  | { type: 'archive_habit'; payload: { habitId: string } }
   | { type: 'checkin_habit'; payload: { userId: string; habit: HabitRecord; dateKey: string; todayKey: string } }
+  | { type: 'create_goal'; payload: { userId: string; title: string; description: string; targetDate: string | null } }
+  | { type: 'update_goal_status'; payload: { goalId: string; status: GoalStatus } }
   | { type: 'create_transaction'; payload: OfflineCreateTransactionPayload }
   | {
       type: 'update_transaction';

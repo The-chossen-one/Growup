@@ -182,7 +182,13 @@ export function SchedulePage() {
   const handleStartFocus = (task: TaskRecord) => {
     if (!user) return;
     void runBusy(async () => {
-      await startFocusSession(user.id, task.id, Math.min(60, Math.max(15, task.estimated_minutes)));
+      await startFocusSession(
+        user.id,
+        task.id,
+        Math.min(60, Math.max(15, task.estimated_minutes)),
+        'pomodoro',
+        task.title,
+      );
       await queryClient.invalidateQueries({ queryKey: ['focus'] });
       navigate('/focus');
     }, 'Không mở được phiên tập trung.');

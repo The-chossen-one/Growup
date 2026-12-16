@@ -109,6 +109,18 @@ export function patchOfflineQueries<T>(
   );
 }
 
+export function getCachedOfflineQuery<T>(
+  queryKeyPrefix: readonly unknown[],
+  fallback: T,
+): T {
+  if (!activeQueryClient) return fallback;
+  const entries = activeQueryClient.getQueriesData<T>({ queryKey: queryKeyPrefix });
+  for (const [, data] of entries) {
+    if (data !== undefined) return data;
+  }
+  return fallback;
+}
+
 function getBrowserStorage(override?: StorageLike): StorageLike | null {
   if (override) return override;
   if (typeof window === 'undefined') return null;

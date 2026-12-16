@@ -367,7 +367,7 @@ export function TodayPage() {
             </div>
             <div className="flex items-center gap-3 text-xs font-medium">
               <Link to="/schedule" className="text-amber-700 hover:underline dark:text-amber-300">Mở Xếp lịch</Link>
-              <Link to="/review" className="text-emerald-700 hover:underline dark:text-emerald-300">Chốt cuối ngày</Link>
+              <Link to="/review" className="text-emerald-700 hover:underline dark:text-emerald-300">Xem tăng trưởng</Link>
             </div>
           </div>
 

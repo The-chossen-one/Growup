@@ -109,7 +109,10 @@ export function FinancePage() {
   }, [isOnline, queryClient, user]);
 
   const refresh = useCallback(async () => {
-    await queryClient.invalidateQueries({ queryKey: ['finance'] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['finance'] }),
+      queryClient.invalidateQueries({ queryKey: ['review'] }),
+    ]);
   }, [queryClient]);
 
   const runBusy = useCallback(

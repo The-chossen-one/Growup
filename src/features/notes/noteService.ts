@@ -1,7 +1,7 @@
 import { SYSTEM_SYNC_TAG } from '../../lib/cloudSyncStore';
 import type { NoteRecord, NoteType, ProposedTaskItem } from '../../lib/domainTypes';
 import { extractEdgeFunctionError, getFreshAccessToken } from '../ai/aiService';
-import { patchOfflineQueries } from '../../lib/offlineCache';
+import { getCachedOfflineQuery, patchOfflineQueries } from '../../lib/offlineCache';
 import {
   enqueueOfflineAction,
   isLikelyOfflineError,
@@ -15,13 +15,21 @@ function requireClient() {
 }
 
 export async function listNotes(userId: string): Promise<NoteRecord[]> {
+  if (!isNavigatorOnline()) {
+    return getCachedOfflineQuery<NoteRecord[]>(['notes', userId], []);
+  }
   const client = requireClient();
   const { data, error } = await client
     .from('notes')
     .select('*')
     .eq('user_id', userId)
     .order('updated_at', { ascending: false });
-  if (error) throw new Error('Không tải được danh sách ghi chú.');
+  if (error) {
+    if (isLikelyOfflineError(error)) {
+      return getCachedOfflineQuery<NoteRecord[]>(['notes', userId], []);
+    }
+    throw new Error('Không tải được danh sách ghi chú.');
+  }
   return ((data ?? []) as NoteRecord[]).filter(
     (note) =>
       !Array.isArray(note.tags) ||

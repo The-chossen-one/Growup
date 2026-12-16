@@ -188,10 +188,13 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
 
     case 'create_transaction': {
       const { userId, input } = action.payload;
+      if (input.wallet_id.startsWith('offline-')) return;
+      const safeCategoryId =
+        input.category_id && !input.category_id.startsWith('offline-') ? input.category_id : null;
       const { error } = await client.from('transactions').insert({
         user_id: userId,
         wallet_id: input.wallet_id,
-        category_id: input.category_id,
+        category_id: safeCategoryId,
         kind: input.kind,
         amount: input.amount,
         note: input.note.trim(),
@@ -203,12 +206,14 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
 
     case 'update_transaction': {
       const { transactionId, patch } = action.payload;
-      if (transactionId.startsWith('offline-')) return;
+      if (transactionId.startsWith('offline-') || patch.wallet_id.startsWith('offline-')) return;
+      const safeCategoryId =
+        patch.category_id && !patch.category_id.startsWith('offline-') ? patch.category_id : null;
       const { error } = await client
         .from('transactions')
         .update({
           wallet_id: patch.wallet_id,
-          category_id: patch.category_id,
+          category_id: safeCategoryId,
           kind: patch.kind,
           amount: patch.amount,
           note: patch.note.trim(),

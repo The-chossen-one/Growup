@@ -50,16 +50,18 @@ export function WeeklyAiCoachPanel() {
     try {
       const start7 = shiftDateKey(todayKey, -6);
       const last7Reviews = (reviewsQuery.data ?? []).filter((r) => r.review_date >= start7);
+      const active7 = last7Reviews.filter(
+        (r) => r.tasks_planned > 0 || r.habits_completed > 0 || r.discipline_pct > 0,
+      );
       const totalPlanned = last7Reviews.reduce((s, r) => s + r.tasks_planned, 0);
       const totalDone = last7Reviews.reduce((s, r) => s + r.tasks_completed, 0);
       const totalFocus = last7Reviews.reduce((s, r) => s + r.focus_minutes_total, 0);
-      const avgDiscipline = last7Reviews.length
+      const avgDiscipline = active7.length
         ? Math.round(
-            last7Reviews.reduce((s, r) => s + Number(r.discipline_pct || 0), 0) /
-              last7Reviews.length,
+            active7.reduce((s, r) => s + Number(r.discipline_pct || 0), 0) / active7.length,
           )
         : 0;
-      const streakDays = last7Reviews.filter((r) => r.streak_preserved).length;
+      const streakDays = active7.filter((r) => r.streak_preserved).length;
 
       const last7Expense = (txQuery.data ?? [])
         .filter(
@@ -80,7 +82,7 @@ export function WeeklyAiCoachPanel() {
 
       const prompt = [
         `Hãy làm cố vấn kỷ luật cá nhân tổng kết 7 ngày qua (${start7} đến ${todayKey}):`,
-        `- Số ngày đã chốt sổ: ${last7Reviews.length}/7 (giữ Streak: ${streakDays} ngày)`,
+        `- Số ngày có hoạt động: ${active7.length}/7 (giữ Streak: ${streakDays} ngày)`,
         `- Tỷ lệ kỷ luật trung bình: ${avgDiscipline}%`,
         `- Nhiệm vụ hoàn thành: ${totalDone}/${totalPlanned}`,
         `- Tổng thời gian tập trung (Focus): ${totalFocus} phút`,

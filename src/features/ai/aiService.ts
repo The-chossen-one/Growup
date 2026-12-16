@@ -5,7 +5,9 @@ import type {
   DailyQuoteRecord,
   ProposedTaskItem,
 } from '../../lib/domainTypes';
-import { isNavigatorOnline } from '../../lib/offlineSync';
+import { getCachedOfflineQuery, loadLocalSettings } from '../../lib/offlineCache';
+import { isLikelyOfflineError, isNavigatorOnline } from '../../lib/offlineSync';
+import type { UserSettings } from '../../lib/types';
 import { supabase } from '../../lib/supabase';
 
 function requireClient() {
@@ -14,6 +16,9 @@ function requireClient() {
 }
 
 export async function listConversations(userId: string): Promise<AiConversationRecord[]> {
+  if (!isNavigatorOnline()) {
+    return getCachedOfflineQuery<AiConversationRecord[]>(['ai', 'conversations', userId], []);
+  }
   const client = requireClient();
   const { data, error } = await client
     .from('ai_conversations')
@@ -21,7 +26,12 @@ export async function listConversations(userId: string): Promise<AiConversationR
     .eq('user_id', userId)
     .order('updated_at', { ascending: false })
     .limit(20);
-  if (error) throw new Error('Không tải được lịch sử hội thoại AI.');
+  if (error) {
+    if (isLikelyOfflineError(error)) {
+      return getCachedOfflineQuery<AiConversationRecord[]>(['ai', 'conversations', userId], []);
+    }
+    throw new Error('Không tải được lịch sử hội thoại AI.');
+  }
   return (data ?? []) as AiConversationRecord[];
 }
 
@@ -56,25 +66,35 @@ export async function renameConversation(conversationId: string, title: string):
 }
 
 export async function getDefaultAiModel(userId: string): Promise<string | null> {
+  const localModel = loadLocalSettings<UserSettings>(userId)?.default_ai_model?.trim() || null;
+  if (!isNavigatorOnline()) return localModel;
   const client = requireClient();
   const { data, error } = await client
     .from('user_settings')
     .select('default_ai_model')
     .eq('user_id', userId)
     .maybeSingle();
-  if (error) return null;
+  if (error) return localModel;
   const model = typeof data?.default_ai_model === 'string' ? data.default_ai_model.trim() : '';
-  return model || null;
+  return model || localModel;
 }
 
 export async function listMessages(conversationId: string): Promise<AiMessageRecord[]> {
+  if (!isNavigatorOnline()) {
+    return getCachedOfflineQuery<AiMessageRecord[]>(['ai', 'messages', conversationId], []);
+  }
   const client = requireClient();
   const { data, error } = await client
     .from('ai_messages')
     .select('*')
     .eq('conversation_id', conversationId)
     .order('created_at', { ascending: true });
-  if (error) throw new Error('Không tải được tin nhắn hội thoại.');
+  if (error) {
+    if (isLikelyOfflineError(error)) {
+      return getCachedOfflineQuery<AiMessageRecord[]>(['ai', 'messages', conversationId], []);
+    }
+    throw new Error('Không tải được tin nhắn hội thoại.');
+  }
   return (data ?? []).map((m) => ({
     ...m,
     citations: Array.isArray(m.citations) ? (m.citations as AiCitation[]) : [],

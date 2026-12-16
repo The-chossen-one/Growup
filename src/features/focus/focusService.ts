@@ -3,7 +3,7 @@ import {
   cancelFocusEndNotification,
   scheduleFocusEndNotification,
 } from '../../lib/notifications';
-import { patchOfflineQueries } from '../../lib/offlineCache';
+import { getCachedOfflineQuery, patchOfflineQueries } from '../../lib/offlineCache';
 import {
   enqueueOfflineAction,
   getLocalOfflineFocusSession,
@@ -12,7 +12,7 @@ import {
   setLocalOfflineFocusSession,
 } from '../../lib/offlineSync';
 import { supabase } from '../../lib/supabase';
-import type { FocusMode, FocusSessionRecord } from '../../lib/types';
+import type { FocusMode, FocusSessionRecord, TaskRecord } from '../../lib/types';
 
 function requireClient() {
   if (!supabase) {
@@ -73,6 +73,9 @@ export async function listRecentFocusSessions(
   userId: string,
   limit: number = 12,
 ): Promise<FocusSessionWithTask[]> {
+  if (!isNavigatorOnline()) {
+    return getCachedOfflineQuery<FocusSessionWithTask[]>(['focus', 'recent', userId], []).slice(0, limit);
+  }
   const client = requireClient();
   const { data, error } = await client
     .from('focus_sessions')
@@ -83,6 +86,9 @@ export async function listRecentFocusSessions(
     .limit(limit);
 
   if (error) {
+    if (isLikelyOfflineError(error)) {
+      return getCachedOfflineQuery<FocusSessionWithTask[]>(['focus', 'recent', userId], []).slice(0, limit);
+    }
     throw new Error('Không tải được lịch sử phiên tập trung.');
   }
   return ((data ?? []) as RawSessionRow[]).map(mapSession);
@@ -171,6 +177,30 @@ export async function completeFocusSession(
   const saveOffline = async () => {
     setLocalOfflineFocusSession(session.user_id, null);
     patchOfflineQueries<FocusSessionWithTask | null>(['focus', 'active'], () => null);
+    const completedRecord: FocusSessionWithTask = {
+      ...session,
+      status: 'completed',
+      ended_at: endedAt,
+      actual_minutes: actualMinutes,
+      task_title: 'task_title' in session ? String((session as FocusSessionWithTask).task_title) : 'Nhiệm vụ',
+    };
+    patchOfflineQueries<FocusSessionWithTask[]>(['focus', 'recent'], (old) =>
+      Array.isArray(old) ? [completedRecord, ...old.filter((s) => s.id !== completedRecord.id)] : [completedRecord],
+    );
+    patchOfflineQueries<TaskRecord[]>(['tasks'], (old) =>
+      Array.isArray(old)
+        ? old.map((t) =>
+            t.id === session.task_id
+              ? {
+                  ...t,
+                  actual_focus_minutes: (Number(t.actual_focus_minutes) || 0) + actualMinutes,
+                  status: markTaskDone ? 'done' : t.status === 'in_progress' ? 'scheduled' : t.status,
+                  completed_at: markTaskDone ? endedAt : t.completed_at,
+                }
+              : t,
+          )
+        : old,
+    );
     enqueueOfflineAction(
       session.user_id,
       {

@@ -197,6 +197,39 @@ export async function executeExtraOfflineAction(
       return true;
     }
 
+    case 'archive_habit': {
+      if (action.payload.habitId.startsWith('offline-')) return true;
+      const { error } = await client
+        .from('habits')
+        .update({ is_active: false })
+        .eq('id', action.payload.habitId);
+      if (error) throw error;
+      return true;
+    }
+
+    case 'create_goal': {
+      const { userId, title, description, targetDate } = action.payload;
+      const { error } = await client.from('goals').insert({
+        user_id: userId,
+        title: title.trim(),
+        description: description.trim(),
+        target_date: targetDate || null,
+        status: 'active',
+      });
+      if (error) throw error;
+      return true;
+    }
+
+    case 'update_goal_status': {
+      if (action.payload.goalId.startsWith('offline-')) return true;
+      const { error } = await client
+        .from('goals')
+        .update({ status: action.payload.status })
+        .eq('id', action.payload.goalId);
+      if (error) throw error;
+      return true;
+    }
+
     default:
       return false;
   }

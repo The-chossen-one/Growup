@@ -251,10 +251,16 @@ export function parseBackupJson(rawText: string): ParsedBackupPreview {
   }
 
   const obj = parsed as Record<string, unknown>;
-  const rawDatasets =
-    obj.datasets && typeof obj.datasets === 'object' && !Array.isArray(obj.datasets)
-      ? (obj.datasets as Record<string, unknown>)
-      : {};
+  if (obj.version !== 1 && obj.version !== 2) {
+    throw new Error('Tệp JSON không phải bản sao lưu hợp lệ của Ky Chu OS (phiên bản không hỗ trợ).');
+  }
+  const hasDatasets = Boolean(obj.datasets && typeof obj.datasets === 'object' && !Array.isArray(obj.datasets));
+  const hasExtras = Boolean(obj.localExtras && typeof obj.localExtras === 'object' && !Array.isArray(obj.localExtras));
+  if (!hasDatasets && !hasExtras) {
+    throw new Error('Tệp sao lưu không chứa dữ liệu khôi phục hợp lệ.');
+  }
+
+  const rawDatasets = hasDatasets ? (obj.datasets as Record<string, unknown>) : {};
   const safeDatasets: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(rawDatasets)) {
     if (FORBIDDEN_KEYS.has(k)) continue;

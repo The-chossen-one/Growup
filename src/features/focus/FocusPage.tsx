@@ -66,6 +66,7 @@ export function FocusPage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['focus'] }),
       queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+      queryClient.invalidateQueries({ queryKey: ['review'] }),
     ]);
   };
 

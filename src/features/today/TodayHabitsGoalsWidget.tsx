@@ -231,7 +231,7 @@ export const TodayHabitsGoalsWidget = memo(function TodayHabitsGoalsWidget({ tod
                           {doneToday ? <Lock className="h-3 w-3" aria-hidden="true" /> : <Flame className="h-3 w-3" aria-hidden="true" />}
                           <span>{doneToday ? 'Đã khóa' : 'Đốt lửa'}</span>
                         </button>
-                        <button type="button" aria-label="Xóa thói quen" onClick={() => void runAction(() => archiveHabit(h.id), 'Không xóa được thói quen.')} className="rounded p-1 text-slate-400 hover:text-rose-500">
+                        <button type="button" aria-label="Xóa thói quen" onClick={() => void runAction(() => archiveHabit(h.id, user?.id), 'Không xóa được thói quen.')} className="rounded p-1 text-slate-400 hover:text-rose-500">
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
@@ -291,14 +291,14 @@ export const TodayHabitsGoalsWidget = memo(function TodayHabitsGoalsWidget({ tod
                         <select
                           aria-label={`Trạng thái ${goal.title}`}
                           value={goal.status}
-                          onChange={(e) => void runAction(() => updateGoalStatus(goal.id, e.target.value as GoalStatus), 'Không cập nhật được mục tiêu.')}
+                          onChange={(e) => void runAction(() => updateGoalStatus(goal.id, e.target.value as GoalStatus, user?.id), 'Không cập nhật được mục tiêu.')}
                           className="rounded-lg border border-stone-300 bg-white px-1.5 py-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-950"
                         >
                           <option value="active">Đang làm</option>
                           <option value="paused">Tạm dừng</option>
                           <option value="completed">Hoàn thành</option>
                         </select>
-                        <button type="button" aria-label="Xóa mục tiêu" onClick={() => void runAction(() => deleteGoal(goal.id), 'Không xóa được mục tiêu.')} className="text-slate-400 hover:text-rose-500">
+                        <button type="button" aria-label="Xóa mục tiêu" onClick={() => void runAction(() => deleteGoal(goal.id, user?.id), 'Không xóa được mục tiêu.')} className="text-slate-400 hover:text-rose-500">
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>

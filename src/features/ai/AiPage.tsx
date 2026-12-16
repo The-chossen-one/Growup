@@ -141,8 +141,9 @@ export function AiPage() {
       <aside className="glass-panel rounded-2xl p-4">
         <button
           type="button"
+          disabled={busy || !isOnline}
           onClick={() => void handleNewChat()}
-          className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900"
+          className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
         >
           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Phiên mới</span>
