@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useOnlineStatus } from '../../components/OfflineStatusBar';
 import { computeRemainingSeconds } from '../../lib/focus';
 import { getLocalOfflineFocusSession, OFFLINE_QUEUE_EVENT } from '../../lib/offlineSync';
 import { supabase } from '../../lib/supabase';
@@ -38,6 +39,7 @@ export function useFocusCountdown(session: FocusSessionWithTask | null): number 
 
 export function FocusProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
+  const isOnline = useOnlineStatus();
   const queryClient = useQueryClient();
   const [localSession, setLocalSession] = useState<FocusSessionWithTask | null>(() =>
     user ? getLocalOfflineFocusSession(user.id) : null,
@@ -59,9 +61,9 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     enabled: Boolean(user && supabase),
   });
 
-  // Single shared Realtime channel with unique per-mount suffix (StrictMode-safe)
+  // Single shared Realtime channel with unique per-mount suffix (StrictMode-safe; paused when offline)
   useEffect(() => {
-    if (!supabase || !user) return;
+    if (!supabase || !user || !isOnline) return;
     const client = supabase;
     const suffix =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -100,7 +102,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     return () => {
       void client.removeChannel(channel);
     };
-  }, [queryClient, user]);
+  }, [isOnline, queryClient, user]);
 
   const activeSession = query.data ?? localSession;
 

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, Cloud, HandCoins, PiggyBank, Plus, Repeat, Trash2 } from 'lucide-react';
+import { useOnlineStatus } from '../../components/OfflineStatusBar';
 import { pullCloudSyncBlob, pushCloudSyncBlob } from '../../lib/cloudSyncStore';
 import { formatDateDmy } from '../../lib/calendar';
 import type { WalletRecord } from '../../lib/domainTypes';
@@ -29,6 +30,7 @@ export function FinanceExtrasPanel({
   userId, wallets, busy, hideAmounts, onAddTransaction,
 }: FinanceExtrasPanelProps) {
   const todayKey = useTodayKey();
+  const isOnline = useOnlineStatus();
   const [tab, setTab] = useState<ExtrasTab>('debts');
   const [debts, setDebts] = useState<DebtEntry[]>(() => loadDebts(userId));
   const [jars, setJars] = useState<SavingsJar[]>(() => loadSavingsJars(userId));
@@ -54,6 +56,10 @@ export function FinanceExtrasPanel({
   const [cloudSynced, setCloudSynced] = useState(false);
 
   useEffect(() => {
+    if (!isOnline) {
+      setCloudSynced(false);
+      return;
+    }
     let active = true;
     void Promise.all([
       pullCloudSyncBlob<DebtEntry[]>(userId, 'finance-debts'),
@@ -84,7 +90,7 @@ export function FinanceExtrasPanel({
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [isOnline, userId]);
 
   const activeWalletId = walletId || wallets[0]?.id || '';
   const fmt = (val: number) => (hideAmounts ? '*** đ' : formatCurrency(val));

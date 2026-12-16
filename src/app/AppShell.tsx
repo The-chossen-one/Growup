@@ -279,7 +279,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </aside>
 
         <div className="pb-safe-dock flex min-w-0 flex-1 flex-col md:pb-0">
-          <header className="glass-bar pt-safe-top sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-stone-200/80 px-3.5 pb-2.5 md:px-6 md:py-3 dark:border-slate-800/80">
+          <header className="glass-bar pt-safe-top sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-stone-200/80 px-3.5 pb-2.5 md:px-6 md:py-3 dark:border-slate-800/80">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <h1 className="truncate text-[15px] font-semibold tracking-tight text-slate-900 sm:text-base dark:text-slate-100">{activeModule.label}</h1>

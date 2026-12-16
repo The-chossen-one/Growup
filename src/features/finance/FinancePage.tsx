@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeftRight, Check, Pencil, Plus, Wallet, X } from 'lucide-react';
+import { useOnlineStatus } from '../../components/OfflineStatusBar';
 import { usePrivacy } from '../../components/PrivacyContext';
 import { pushToast } from '../../components/ToastHost';
 import type { TransactionRecord, WalletRecord, WalletType } from '../../lib/domainTypes';
@@ -42,6 +43,7 @@ import {
 
 export function FinancePage() {
   const { user } = useAuth();
+  const isOnline = useOnlineStatus();
   const { hideAmounts } = usePrivacy();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
@@ -85,7 +87,7 @@ export function FinancePage() {
   });
 
   useEffect(() => {
-    if (!supabase || !user) return;
+    if (!supabase || !user || !isOnline) return;
     const client = supabase;
     const suffix =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -104,7 +106,7 @@ export function FinancePage() {
     return () => {
       void client.removeChannel(channel);
     };
-  }, [queryClient, user]);
+  }, [isOnline, queryClient, user]);
 
   const refresh = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: ['finance'] });
