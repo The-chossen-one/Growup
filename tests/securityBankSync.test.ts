@@ -88,6 +88,13 @@ describe('Maximum security vault, PBKDF2 PIN, and lockout thresholds', () => {
     expect(toSafeQrImageSrc('<svg xmlns="http://www.w3.org/2000/svg"></svg>')).toContain(
       'data:image/svg+xml',
     );
+    const supabaseRawQr = 'data:image/svg+xml;utf-8,<svg xmlns="http://www.w3.org/2000/svg"><path fill="#000"/></svg>';
+    const encodedQr = toSafeQrImageSrc(supabaseRawQr);
+    expect(encodedQr).not.toBeNull();
+    expect(encodedQr?.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true);
+    expect(encodedQr?.includes('#')).toBe(false);
+    expect(encodedQr?.includes('%23000')).toBe(true);
+
     expect(toSafeQrImageSrc('<svg onload="alert(1)"></svg>')).toBeNull();
     expect(toSafeQrImageSrc('javascript:alert(1)')).toBeNull();
     expect(toSafeQrImageSrc('data:image/svg+xml,<svg><script>alert(1)</script></svg>')).toBeNull();

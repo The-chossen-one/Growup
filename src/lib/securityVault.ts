@@ -193,27 +193,39 @@ export function clearSecurityAuditLogs(userId: string): void {
   }
 }
 
+function hasUnsafeSvgPayload(content: string): boolean {
+  const lower = content.toLowerCase();
+  return lower.includes('<script') || lower.includes('javascript:') || /\bon[a-z]+\s*=/.test(lower);
+}
+
 export function toSafeQrImageSrc(rawQr: string): string | null {
   const trimmed = (rawQr ?? '').trim();
-  if (!trimmed) return null;
+  if (!trimmed || hasUnsafeSvgPayload(trimmed)) return null;
   const lower = trimmed.toLowerCase();
-  if (
-    lower.includes('<script') ||
-    lower.includes('javascript:') ||
-    /\bon[a-z]+\s*=/.test(lower)
-  ) {
-    return null;
-  }
   if (lower.startsWith('data:image/svg+xml')) {
+    const commaIdx = trimmed.indexOf(',');
+    if (commaIdx < 0) return null;
+    const header = trimmed.slice(0, commaIdx).toLowerCase();
+    const payload = trimmed.slice(commaIdx + 1).trim();
+    if (!payload) return null;
+    if (header.includes(';base64')) {
+      try {
+        if (hasUnsafeSvgPayload(atob(payload))) return null;
+      } catch {
+        return null;
+      }
+      return trimmed;
+    }
     const decoded = (() => {
       try {
-        return decodeURIComponent(trimmed).toLowerCase();
+        return decodeURIComponent(payload);
       } catch {
-        return lower;
+        return payload;
       }
     })();
-    if (decoded.includes('<script') || decoded.includes('javascript:') || /\bon[a-z]+\s*=/.test(decoded)) {
-      return null;
+    if (hasUnsafeSvgPayload(decoded)) return null;
+    if (payload.toLowerCase().startsWith('<svg')) {
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(payload)}`;
     }
     return trimmed;
   }

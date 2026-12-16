@@ -17,6 +17,27 @@ const SECURITY_BADGES = [
   'AES-256-GCM', 'Android FLAG_SECURE', 'Ngân hàng: 0% quyền chuyển tiền',
 ];
 
+function formatMfaEnrollError(err: { code?: string; status?: number } | null): string {
+  const code = err?.code ?? '';
+  if (code === 'mfa_totp_enroll_not_enabled') {
+    return 'Supabase Auth đang tắt MFA TOTP. Hãy vào Supabase Dashboard -> Authentication -> Multi-Factor (MFA) và bật App Authenticator (TOTP).';
+  }
+  if (code === 'mfa_factor_name_conflict' || code === 'too_many_enrolled_mfa_factors') {
+    return 'Có khóa 2FA chưa hoàn tất bị tồn đọng trên tài khoản. Vui lòng thử bấm bật lại.';
+  }
+  if (code === 'insufficient_aal' || code === 'mfa_verified_factor_exists') {
+    return 'Tài khoản đã có khóa 2FA hoạt động. Hãy tải lại trang hoặc đăng nhập lại bằng mã 2FA.';
+  }
+  if (code === 'session_not_found' || code === 'session_expired' || code === 'bad_jwt' || code === 'no_authorization' || err?.status === 401) {
+    return 'Phiên đăng nhập đã hết hạn hoặc chưa đồng bộ. Hãy đăng xuất và đăng nhập lại rồi bật 2FA.';
+  }
+  if (code === 'reauthentication_needed') {
+    return 'Phiên đăng nhập đã lâu. Hãy đăng xuất và đăng nhập lại để bật 2FA.';
+  }
+  const tag = code || (err?.status ? String(err.status) : 'unknown');
+  return `Không khởi tạo được khóa 2FA (Mã lỗi: ${tag}). Hãy kiểm tra Supabase Auth đã bật MFA TOTP hoặc đăng nhập lại.`;
+}
+
 export function SecurityCenterPanel() {
   const { user, signOut, signOutAllDevices } = useAuth();
   const isOnline = useOnlineStatus();
@@ -49,13 +70,39 @@ export function SecurityCenterPanel() {
     if (!supabase || !user || !isOnline) return;
     setBusy(true); setError(null); setStatus(null);
     try {
-      const { data, error: enrollErr } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'NovaLife Authenticator' });
-      if (enrollErr || !data?.totp) {
-        setError('Không khởi tạo được khóa 2FA. Hãy kiểm tra Supabase Auth đã bật MFA TOTP.');
+      const { data: sessData } = await supabase.auth.getSession();
+      if (!sessData.session) {
+        setError('Phiên đăng nhập chưa đồng bộ máy chủ. Hãy tải lại trang hoặc đăng nhập lại trước khi bật 2FA.');
         return;
       }
-      setPending({ factorId: data.id, qrSrc: toSafeQrImageSrc(data.totp.qr_code), secret: data.totp.secret });
+      const { data: listData } = await supabase.auth.mfa.listFactors();
+      const stale = (listData?.all ?? []).filter((f) => f.factor_type === 'totp' && f.status === 'unverified');
+      for (const f of stale) {
+        await supabase.auth.mfa.unenroll({ factorId: f.id }).catch(() => undefined);
+      }
+      let res = await supabase.auth.mfa.enroll({ factorType: 'totp', issuer: 'NovaLife', friendlyName: 'NovaLife Authenticator' });
+      if (res.error?.code === 'mfa_factor_name_conflict') {
+        res = await supabase.auth.mfa.enroll({
+          factorType: 'totp',
+          issuer: 'NovaLife',
+          friendlyName: `NovaLife ${String(Date.now()).slice(-4)}`,
+        });
+      }
+      if (res.error || !res.data?.totp) {
+        setError(formatMfaEnrollError(res.error));
+        return;
+      }
+      setPending({ factorId: res.data.id, qrSrc: toSafeQrImageSrc(res.data.totp.qr_code), secret: res.data.totp.secret });
     } finally { setBusy(false); }
+  };
+
+  const handleCancelEnroll = () => {
+    const fid = pending?.factorId;
+    setPending(null);
+    setVerifyCode('');
+    if (fid && supabase) {
+      void supabase.auth.mfa.unenroll({ factorId: fid }).catch(() => undefined);
+    }
   };
 
   const handleConfirmEnroll = async (e: FormEvent<HTMLFormElement>) => {
@@ -163,7 +210,7 @@ export function SecurityCenterPanel() {
               <div className="flex gap-2">
                 <input aria-label="Mã 6 chữ số kích hoạt 2FA" type="text" inputMode="numeric" maxLength={6} required value={verifyCode} onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ''))} placeholder="000000" className="num-tabular w-32 rounded-lg border border-stone-300 bg-white px-3 py-1.5 font-mono text-xs tracking-widest dark:border-slate-700 dark:bg-slate-950" />
                 <button type="submit" disabled={busy || verifyCode.length !== 6} className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950">Xác nhận bật</button>
-                <button type="button" onClick={() => { setPending(null); setVerifyCode(''); }} className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs text-slate-500 dark:border-slate-700">Hủy</button>
+                <button type="button" onClick={handleCancelEnroll} className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs text-slate-500 dark:border-slate-700">Hủy</button>
               </div>
             </div>
           </form>

@@ -154,20 +154,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (nextSession?.user?.id) {
-        void checkNeedsMfa().then((needsMfa) => {
+        window.setTimeout(() => {
           if (!active) return;
-          setMfaRequired(needsMfa);
-          if (!needsMfa) {
-            saveOfflineUserSnapshot({
-              id: nextSession.user.id,
-              email: nextSession.user.email ?? '',
-            });
-            hydrateQueryCache(queryClient, nextSession.user.id);
-          }
-          setSession(nextSession);
-          setOfflineUser(null);
-          setLoading(false);
-        });
+          void checkNeedsMfa().then((needsMfa) => {
+            if (!active) return;
+            setMfaRequired(needsMfa);
+            if (!needsMfa) {
+              saveOfflineUserSnapshot({
+                id: nextSession.user.id,
+                email: nextSession.user.email ?? '',
+              });
+              hydrateQueryCache(queryClient, nextSession.user.id);
+            }
+            setSession(nextSession);
+            setOfflineUser(null);
+            setLoading(false);
+          });
+        }, 0);
         return;
       } else if (isNavigatorOnline()) {
         setSession(null);
