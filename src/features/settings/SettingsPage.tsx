@@ -12,6 +12,7 @@ import { WallpaperStudioCard } from '../../components/WallpaperStudioCard';
 import { AlarmSettingsPanel } from './AlarmSettingsPanel';
 import { DataBackupPanel } from './DataBackupPanel';
 import { PrivacyPinPanel } from './PrivacyPinPanel';
+import { SecurityCenterPanel } from './SecurityCenterPanel';
 
 const DEFAULT_FORM: Omit<UserSettings, 'user_id'> = {
   timezone: DEFAULT_TIMEZONE,
@@ -272,6 +273,7 @@ export function SettingsPage() {
       </section>
       <DataBackupPanel />
       <PrivacyPinPanel />
+      <SecurityCenterPanel />
     </div>
   );
 }

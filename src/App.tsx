@@ -34,7 +34,7 @@ function renderModulePage(key: ModuleKey) {
 }
 
 export function App() {
-  const { user, loading } = useAuth();
+  const { user, loading, mfaRequired } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(() => {
@@ -55,7 +55,7 @@ export function App() {
     );
   }
 
-  if (!user) {
+  if (!user || mfaRequired) {
     return <LoginPage />;
   }
 

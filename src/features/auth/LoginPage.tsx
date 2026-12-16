@@ -19,11 +19,12 @@ function formatLiveTime(now: Date): string {
 }
 
 export function LoginPage() {
-  const { signIn, signUp, configured } = useAuth();
+  const { signIn, signUp, signOut, verifyMfaCode, mfaRequired, configured } = useAuth();
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [totpCode, setTotpCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -74,6 +75,21 @@ export function LoginPage() {
           setPassword('');
           setConfirmPassword('');
         }
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifyMfa = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setErrorMessage(null);
+    setSubmitting(true);
+    try {
+      const err = await verifyMfaCode(totpCode);
+      if (err) {
+        setErrorMessage(err);
+        setTotpCode('');
       }
     } finally {
       setSubmitting(false);
@@ -199,7 +215,61 @@ export function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          {mfaRequired ? (
+            <form onSubmit={handleVerifyMfa} className="space-y-4">
+              <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 p-3.5 text-xs text-emerald-800 dark:text-emerald-200">
+                <p className="font-semibold">Xác thực 2 lớp (2FA Authenticator)</p>
+                <p className="mt-1">
+                  Tài khoản đang bật bảo vệ AAL2. Mở Google Authenticator / Authy và nhập mã 6 chữ số để hoàn tất đăng nhập.
+                </p>
+              </div>
+              <div>
+                <label htmlFor="mfa-totp-code" className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Mã xác thực 6 chữ số
+                </label>
+                <input
+                  id="mfa-totp-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  autoFocus
+                  disabled={submitting}
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
+                  placeholder="000000"
+                  className={`${INPUT_CLASS} num-tabular text-center font-mono text-lg tracking-[0.45em]`}
+                />
+              </div>
+              {errorMessage && (
+                <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs text-rose-700 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-300">
+                  {errorMessage}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={submitting || totpCode.length !== 6}
+                className="theme-accent-btn flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                <span>{submitting ? 'Đang xác minh...' : 'Xác minh & Đăng nhập'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => {
+                  setTotpCode('');
+                  setErrorMessage(null);
+                  void signOut();
+                }}
+                className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-stone-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Hủy và đăng xuất
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="login-email" className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Email tài khoản
@@ -285,6 +355,7 @@ export function LoginPage() {
               </span>
             </button>
           </form>
+          )}
 
           <p className="mt-5 text-center text-[11px] text-slate-500 dark:text-slate-400">
             Mỗi tài khoản sở hữu không gian dữ liệu và bộ nhớ Offline riêng biệt 100%.

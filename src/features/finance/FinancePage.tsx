@@ -17,6 +17,7 @@ import { formatMaskedCurrency } from '../../lib/privacyLock';
 import { supabase } from '../../lib/supabase';
 import { formatMonthKey } from '../../lib/timezone';
 import { useAuth } from '../auth/AuthContext';
+import { BankSyncPanel } from './BankSyncPanel';
 import { BudgetPanel } from './BudgetPanel';
 import { FinanceChartsPanel } from './FinanceChartsPanel';
 import { FinanceExtrasPanel } from './FinanceExtrasPanel';
@@ -553,6 +554,18 @@ export function FinancePage() {
           key={user.id}
           userId={user.id}
           wallets={wallets}
+          busy={busy}
+          hideAmounts={hideAmounts}
+          onAddTransaction={handleAddTx}
+        />
+      )}
+
+      {user && (
+        <BankSyncPanel
+          userId={user.id}
+          wallets={wallets}
+          categories={categories}
+          transactions={transactions}
           busy={busy}
           hideAmounts={hideAmounts}
           onAddTransaction={handleAddTx}

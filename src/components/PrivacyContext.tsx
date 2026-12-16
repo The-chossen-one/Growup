@@ -1,14 +1,22 @@
-import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Lock, LogOut, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../features/auth/AuthContext';
 import {
+  clearPinLockout,
   createPinRecord,
+  evaluatePinFailure,
+  loadPinLockout,
   loadPinRecord,
   loadPrivacyMask,
+  loadPrivacySecurityPrefs,
+  savePinLockout,
   savePinRecord,
   savePrivacyMask,
+  savePrivacySecurityPrefs,
   verifyPinRecord,
+  type PrivacySecurityPrefs,
 } from '../lib/privacyLock';
+import { appendSecurityAuditLog } from '../lib/securityVault';
 
 interface PrivacyContextValue {
   hideAmounts: boolean;
@@ -18,6 +26,8 @@ interface PrivacyContextValue {
   lockNow: () => void;
   setupPin: (pin: string) => Promise<void>;
   removePin: () => void;
+  securityPrefs: PrivacySecurityPrefs;
+  updateSecurityPrefs: (patch: Partial<PrivacySecurityPrefs>) => void;
 }
 
 const PrivacyContext = createContext<PrivacyContextValue | null>(null);
@@ -29,52 +39,114 @@ export function PrivacyProvider({ children }: { children: ReactNode }) {
   const [isLocked, setIsLocked] = useState<boolean>(false);
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
-  const [failCount, setFailCount] = useState(0);
-  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [securityPrefs, setSecurityPrefs] = useState<PrivacySecurityPrefs>(() =>
+    user ? loadPrivacySecurityPrefs(user.id) : { autoLockMinutes: 5, maskOnTabHide: true },
+  );
 
   useEffect(() => {
     setHasPin(user ? Boolean(loadPinRecord(user.id)) : false);
+    setSecurityPrefs(
+      user ? loadPrivacySecurityPrefs(user.id) : { autoLockMinutes: 5, maskOnTabHide: true },
+    );
     setIsLocked(false);
     setPinInput('');
     setPinError(null);
   }, [user?.id]);
 
-  const toggleHideAmounts = () => {
+  const toggleHideAmounts = useCallback(() => {
     setHideAmounts((prev) => {
       const next = !prev;
       savePrivacyMask(next);
       return next;
     });
-  };
+  }, []);
 
-  const lockNow = () => {
+  const lockNow = useCallback(() => {
     if (!hasPin) return;
     setIsLocked(true);
     setPinInput('');
     setPinError(null);
-  };
+  }, [hasPin]);
+
+  // Auto-lock after configured inactivity duration when PIN is set
+  useEffect(() => {
+    if (!hasPin || isLocked || securityPrefs.autoLockMinutes <= 0) return;
+    const timeoutMs = securityPrefs.autoLockMinutes * 60_000;
+    let timerId = window.setTimeout(() => setIsLocked(true), timeoutMs);
+
+    const resetTimer = () => {
+      window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => setIsLocked(true), timeoutMs);
+    };
+
+    window.addEventListener('pointerdown', resetTimer, { passive: true });
+    window.addEventListener('keydown', resetTimer, { passive: true });
+    window.addEventListener('scroll', resetTimer, { passive: true });
+    return () => {
+      window.clearTimeout(timerId);
+      window.removeEventListener('pointerdown', resetTimer);
+      window.removeEventListener('keydown', resetTimer);
+      window.removeEventListener('scroll', resetTimer);
+    };
+  }, [hasPin, isLocked, securityPrefs.autoLockMinutes]);
+
+  // Auto-mask financial figures when user switches tabs or backgrounds the app
+  useEffect(() => {
+    if (!securityPrefs.maskOnTabHide) return;
+    const onVisChange = () => {
+      if (document.hidden) {
+        setHideAmounts((prev) => {
+          if (prev) return prev;
+          savePrivacyMask(true);
+          return true;
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => document.removeEventListener('visibilitychange', onVisChange);
+  }, [securityPrefs.maskOnTabHide]);
 
   const setupPin = async (pin: string) => {
     if (!user) return;
     const rec = await createPinRecord(pin);
     savePinRecord(user.id, rec);
+    clearPinLockout(user.id);
+    appendSecurityAuditLog(user.id, 'pin_set', 'Đã bật/đổi mã PIN chuẩn PBKDF2-SHA256 (150.000 vòng).');
     setHasPin(true);
   };
 
   const removePin = () => {
     if (!user) return;
     savePinRecord(user.id, null);
+    clearPinLockout(user.id);
+    appendSecurityAuditLog(user.id, 'pin_removed', 'Đã gỡ mã PIN khóa nhanh trên thiết bị này.');
     setHasPin(false);
     setIsLocked(false);
+  };
+
+  const updateSecurityPrefs = (patch: Partial<PrivacySecurityPrefs>) => {
+    if (!user) return;
+    setSecurityPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      savePrivacySecurityPrefs(user.id, next);
+      return next;
+    });
   };
 
   const handleUnlock = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!user) return;
     const now = Date.now();
-    if (now < cooldownUntil) {
-      const secs = Math.ceil((cooldownUntil - now) / 1000);
-      setPinError(`Nhập sai quá nhiều lần. Vui lòng thử lại sau ${secs} giây.`);
+    const lockout = loadPinLockout(user.id);
+    if (now < lockout.lockedUntilMs) {
+      const secs = Math.ceil((lockout.lockedUntilMs - now) / 1000);
+      const mins = Math.floor(secs / 60);
+      const rem = secs % 60;
+      setPinError(
+        mins > 0
+          ? `Đang tạm khóa chống dò mã. Thử lại sau ${mins} phút ${rem} giây.`
+          : `Đang tạm khóa chống dò mã. Thử lại sau ${secs} giây.`,
+      );
       return;
     }
     const rec = loadPinRecord(user.id);
@@ -84,27 +156,60 @@ export function PrivacyProvider({ children }: { children: ReactNode }) {
     }
     const ok = await verifyPinRecord(pinInput, rec);
     if (ok) {
+      clearPinLockout(user.id);
       setIsLocked(false);
       setPinInput('');
       setPinError(null);
-      setFailCount(0);
+      return;
+    }
+
+    const outcome = evaluatePinFailure(lockout.failedAttempts + 1, now);
+    setPinInput('');
+    if (outcome.shouldWipe) {
+      appendSecurityAuditLog(
+        user.id,
+        'pin_emergency_wipe',
+        'Sai PIN 10 lần liên tiếp — kích hoạt đăng xuất và xóa sạch bộ nhớ đệm thiết bị.',
+      );
+      clearPinLockout(user.id);
+      setIsLocked(false);
+      await signOut();
+      return;
+    }
+
+    savePinLockout(user.id, {
+      failedAttempts: outcome.failedAttempts,
+      lockedUntilMs: outcome.lockedUntilMs,
+    });
+
+    if (outcome.lockDurationMs > 0) {
+      const mins = Math.round(outcome.lockDurationMs / 60_000);
+      appendSecurityAuditLog(
+        user.id,
+        'pin_lockout',
+        `Sai PIN ${outcome.failedAttempts}/10 lần — tạm khóa ${mins} phút.`,
+      );
+      setPinError(
+        `Sai mã PIN ${outcome.failedAttempts}/10 lần. Tạm khóa ${mins} phút (sai 10 lần sẽ tự đăng xuất & xóa cache).`,
+      );
     } else {
-      const nextFails = failCount + 1;
-      setFailCount(nextFails);
-      if (nextFails >= 5) {
-        setCooldownUntil(Date.now() + 30_000);
-        setFailCount(0);
-        setPinError('Sai mã PIN 5 lần. Tạm khóa 30 giây.');
-      } else {
-        setPinError(`Mã PIN không chính xác (${nextFails}/5).`);
-      }
-      setPinInput('');
+      setPinError(`Mã PIN không chính xác (${outcome.failedAttempts}/10).`);
     }
   };
 
   return (
     <PrivacyContext.Provider
-      value={{ hideAmounts, toggleHideAmounts, hasPin, isLocked, lockNow, setupPin, removePin }}
+      value={{
+        hideAmounts,
+        toggleHideAmounts,
+        hasPin,
+        isLocked,
+        lockNow,
+        setupPin,
+        removePin,
+        securityPrefs,
+        updateSecurityPrefs,
+      }}
     >
       {children}
       {isLocked && (

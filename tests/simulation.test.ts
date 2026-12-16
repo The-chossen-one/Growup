@@ -55,9 +55,12 @@ vi.mock('../src/features/auth/AuthContext', () => ({
     },
     loading: false,
     configured: true,
+    mfaRequired: false,
     signIn: async () => null,
+    verifyMfaCode: async () => null,
     signUp: async () => ({ error: null, needsEmailConfirmation: false }),
     signOut: async () => undefined,
+    signOutAllDevices: async () => undefined,
   }),
 }));
 

@@ -16,6 +16,7 @@ import {
   subscribeQueryCachePersistence,
 } from '../../lib/offlineCache';
 import { clearOfflineQueue, isNavigatorOnline } from '../../lib/offlineSync';
+import { appendSecurityAuditLog } from '../../lib/securityVault';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 
 function buildOfflineStubUser(id: string, email: string): User {
@@ -39,9 +40,12 @@ interface AuthContextValue {
   user: User | null;
   loading: boolean;
   configured: boolean;
+  mfaRequired: boolean;
   signIn: (email: string, password: string) => Promise<string | null>;
+  verifyMfaCode: (code: string) => Promise<string | null>;
   signUp: (email: string, password: string) => Promise<SignUpResult>;
   signOut: () => Promise<void>;
+  signOutAllDevices: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -61,6 +65,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (loadOfflineUserSnapshot()) return false;
     return true;
   });
+  const [mfaRequired, setMfaRequired] = useState<boolean>(false);
+
+  const checkNeedsMfa = async (): Promise<boolean> => {
+    if (!supabase || !isNavigatorOnline()) return false;
+    try {
+      const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (error || !data) return false;
+      return data.currentLevel === 'aal1' && data.nextLevel === 'aal2';
+    } catch {
+      return false;
+    }
+  };
 
   useEffect(() => {
     if (!supabase) {
@@ -86,13 +102,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         const nextSession = data.session ?? null;
         if (nextSession?.user?.id) {
-          saveOfflineUserSnapshot({
-            id: nextSession.user.id,
-            email: nextSession.user.email ?? '',
+          void checkNeedsMfa().then((needsMfa) => {
+            if (!active) return;
+            setMfaRequired(needsMfa);
+            if (!needsMfa) {
+              saveOfflineUserSnapshot({
+                id: nextSession.user.id,
+                email: nextSession.user.email ?? '',
+              });
+              hydrateQueryCache(queryClient, nextSession.user.id);
+            }
+            setSession(nextSession);
+            setOfflineUser(null);
+            setLoading(false);
           });
-          hydrateQueryCache(queryClient, nextSession.user.id);
-          setSession(nextSession);
-          setOfflineUser(null);
+          return;
         } else if (!isNavigatorOnline()) {
           const snap = loadOfflineUserSnapshot();
           if (snap) {
@@ -125,20 +149,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearOfflineUserSnapshot();
         setSession(null);
         setOfflineUser(null);
+        setMfaRequired(false);
         setLoading(false);
         return;
       }
       if (nextSession?.user?.id) {
-        saveOfflineUserSnapshot({
-          id: nextSession.user.id,
-          email: nextSession.user.email ?? '',
+        void checkNeedsMfa().then((needsMfa) => {
+          if (!active) return;
+          setMfaRequired(needsMfa);
+          if (!needsMfa) {
+            saveOfflineUserSnapshot({
+              id: nextSession.user.id,
+              email: nextSession.user.email ?? '',
+            });
+            hydrateQueryCache(queryClient, nextSession.user.id);
+          }
+          setSession(nextSession);
+          setOfflineUser(null);
+          setLoading(false);
         });
-        hydrateQueryCache(queryClient, nextSession.user.id);
-        setSession(nextSession);
-        setOfflineUser(null);
+        return;
       } else if (isNavigatorOnline()) {
         setSession(null);
         setOfflineUser(null);
+        setMfaRequired(false);
       }
       setLoading(false);
     });
@@ -195,6 +229,52 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     if (error) {
       return 'Đăng nhập thất bại. Kiểm tra lại email, mật khẩu hoặc trạng thái tài khoản.';
+    }
+    const needsMfa = await checkNeedsMfa();
+    setMfaRequired(needsMfa);
+    return null;
+  };
+
+  const verifyMfaCode = async (code: string): Promise<string | null> => {
+    if (!supabase) return 'Chưa cấu hình kết nối Supabase.';
+    const cleanCode = code.replace(/\D/g, '').trim();
+    if (cleanCode.length !== 6) {
+      return 'Vui lòng nhập đủ 6 chữ số từ ứng dụng Authenticator.';
+    }
+    const { data: factorsData, error: listErr } = await supabase.auth.mfa.listFactors();
+    if (listErr || !factorsData) {
+      return 'Không kiểm tra được khóa xác thực 2 lớp.';
+    }
+    const totpFactor = factorsData.totp.find((f) => f.status === 'verified');
+    if (!totpFactor) {
+      setMfaRequired(false);
+      return null;
+    }
+    const { data: challengeData, error: challengeErr } = await supabase.auth.mfa.challenge({
+      factorId: totpFactor.id,
+    });
+    if (challengeErr || !challengeData) {
+      return 'Không tạo được phiên xác minh 2FA. Vui lòng thử lại.';
+    }
+    const { error: verifyErr } = await supabase.auth.mfa.verify({
+      factorId: totpFactor.id,
+      challengeId: challengeData.id,
+      code: cleanCode,
+    });
+    if (verifyErr) {
+      return 'Mã 6 số không đúng hoặc đã hết hạn. Hãy nhập mã mới nhất.';
+    }
+    const { data: refreshed } = await supabase.auth.getSession();
+    const nextSession = refreshed.session ?? null;
+    setSession(nextSession);
+    setMfaRequired(false);
+    if (nextSession?.user?.id) {
+      saveOfflineUserSnapshot({
+        id: nextSession.user.id,
+        email: nextSession.user.email ?? '',
+      });
+      hydrateQueryCache(queryClient, nextSession.user.id);
+      appendSecurityAuditLog(nextSession.user.id, 'mfa_verified', 'Xác minh 2FA TOTP (AAL2) thành công.');
     }
     return null;
   };
@@ -259,6 +339,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
     }
     setSession(null);
+    setMfaRequired(false);
+  };
+
+  const signOutAllDevices = async (): Promise<void> => {
+    const userId = activeUser?.id;
+    if (userId) {
+      appendSecurityAuditLog(userId, 'global_signout', 'Kích hoạt đăng xuất khẩn cấp trên tất cả thiết bị.');
+    }
+    clearUserOfflineCache(userId);
+    clearOfflineQueue(userId);
+    clearOfflineUserSnapshot();
+    queryClient.clear();
+    setOfflineUser(null);
+    setMfaRequired(false);
+    if (!supabase) return;
+    try {
+      await supabase.auth.signOut({ scope: 'global' });
+    } catch {
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    }
+    setSession(null);
   };
 
   return (
@@ -268,9 +369,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user: activeUser,
         loading,
         configured: isSupabaseConfigured,
+        mfaRequired,
         signIn,
+        verifyMfaCode,
         signUp,
         signOut,
+        signOutAllDevices,
       }}
     >
       {children}

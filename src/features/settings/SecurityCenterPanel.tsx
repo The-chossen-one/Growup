@@ -1,0 +1,215 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Check, Copy, KeyRound, LogOut, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
+import { useOnlineStatus } from '../../components/OfflineStatusBar';
+import { clearShellCachesOnly } from '../../lib/offlineCache';
+import {
+  appendSecurityAuditLog, clearSecurityAuditLogs, loadSecurityAuditLogs, toSafeQrImageSrc,
+  type SecurityAuditEvent,
+} from '../../lib/securityVault';
+import { supabase } from '../../lib/supabase';
+import { useAuth } from '../auth/AuthContext';
+
+interface EnrolledFactor { id: string; friendlyName: string }
+interface PendingEnroll { factorId: string; qrSrc: string | null; secret: string }
+
+const SECURITY_BADGES = [
+  'HTTPS + HSTS', 'CSP Chống XSS', 'PIN PBKDF2-150k',
+  'AES-256-GCM', 'Android FLAG_SECURE', 'Ngân hàng: 0% quyền chuyển tiền',
+];
+
+export function SecurityCenterPanel() {
+  const { user, signOut, signOutAllDevices } = useAuth();
+  const isOnline = useOnlineStatus();
+  const [factors, setFactors] = useState<EnrolledFactor[]>([]);
+  const [pending, setPending] = useState<PendingEnroll | null>(null);
+  const [verifyCode, setVerifyCode] = useState('');
+  const [copiedSecret, setCopiedSecret] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [auditLogs, setAuditLogs] = useState<SecurityAuditEvent[]>(() => (user ? loadSecurityAuditLogs(user.id) : []));
+
+  const refreshFactors = useCallback(async () => {
+    if (!supabase || !user || !isOnline) return;
+    try {
+      const { data, error: listErr } = await supabase.auth.mfa.listFactors();
+      if (listErr || !data) return;
+      setFactors(
+        data.totp.filter((f) => f.status === 'verified').map((f) => ({ id: f.id, friendlyName: f.friendly_name || 'Authenticator' })),
+      );
+    } catch { /* ignore transient offline error */ }
+  }, [isOnline, user]);
+
+  useEffect(() => {
+    setAuditLogs(user ? loadSecurityAuditLogs(user.id) : []);
+    void refreshFactors();
+  }, [refreshFactors, user]);
+
+  const handleStartEnroll = async () => {
+    if (!supabase || !user || !isOnline) return;
+    setBusy(true); setError(null); setStatus(null);
+    try {
+      const { data, error: enrollErr } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'NovaLife Authenticator' });
+      if (enrollErr || !data?.totp) {
+        setError('Không khởi tạo được khóa 2FA. Hãy kiểm tra Supabase Auth đã bật MFA TOTP.');
+        return;
+      }
+      setPending({ factorId: data.id, qrSrc: toSafeQrImageSrc(data.totp.qr_code), secret: data.totp.secret });
+    } finally { setBusy(false); }
+  };
+
+  const handleConfirmEnroll = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!supabase || !user || !pending) return;
+    const clean = verifyCode.replace(/\D/g, '').trim();
+    if (clean.length !== 6) { setError('Nhập đủ 6 chữ số từ ứng dụng Authenticator.'); return; }
+    setBusy(true); setError(null);
+    try {
+      const { data: ch, error: chErr } = await supabase.auth.mfa.challenge({ factorId: pending.factorId });
+      if (chErr || !ch) { setError('Không tạo được thử thách xác minh 2FA.'); return; }
+      const { error: verErr } = await supabase.auth.mfa.verify({ factorId: pending.factorId, challengeId: ch.id, code: clean });
+      if (verErr) { setError('Mã 6 số không đúng hoặc đã hết hạn. Vui lòng thử mã mới.'); return; }
+      setPending(null);
+      setVerifyCode('');
+      setAuditLogs(appendSecurityAuditLog(user.id, 'mfa_enabled', 'Đã kích hoạt xác thực 2 lớp (2FA TOTP).'));
+      setStatus('Đã bật xác thực 2 lớp (2FA TOTP) thành công.');
+      await refreshFactors();
+    } finally { setBusy(false); }
+  };
+
+  const handleDisableFactor = async (factorId: string) => {
+    if (!supabase || !user || !isOnline) return;
+    setBusy(true); setError(null); setStatus(null);
+    try {
+      const { error: unErr } = await supabase.auth.mfa.unenroll({ factorId });
+      if (unErr) { setError('Không tắt được 2FA. Hãy đăng nhập lại bằng mã 2FA rồi thử lại.'); return; }
+      setAuditLogs(appendSecurityAuditLog(user.id, 'mfa_disabled', 'Đã tắt khóa xác thực 2 lớp (2FA TOTP).'));
+      setStatus('Đã gỡ khóa xác thực 2 lớp.');
+      await refreshFactors();
+    } finally { setBusy(false); }
+  };
+
+  const handleEmergencySignOut = async () => {
+    setBusy(true);
+    try {
+      await clearShellCachesOnly();
+      if (signOutAllDevices) await signOutAllDevices();
+      else await signOut();
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <section className="glass-panel animate-fade-up max-w-2xl space-y-4 rounded-2xl p-6">
+      <div>
+        <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
+          <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+          <span>Trung tâm Bảo mật Mật độ cao (Zero-Trust)</span>
+        </h2>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          6 lớp phòng thủ: 2FA TOTP, PIN PBKDF2-150k, AES-256-GCM, CSP/HSTS, Android FLAG_SECURE và liên kết ngân hàng 100% chỉ đọc.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5 text-[11px]">
+        {SECURITY_BADGES.map((badge) => (
+          <span key={badge} className="rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-0.5 font-medium text-emerald-700 dark:text-emerald-300">
+            {badge}
+          </span>
+        ))}
+      </div>
+
+      <div className="rounded-xl border border-stone-200/80 bg-white/60 p-4 dark:border-slate-800 dark:bg-slate-950/50">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
+              <KeyRound className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+              <span>Xác thực 2 lớp (2FA — Google Authenticator / Authy)</span>
+            </p>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              {factors.length > 0 ? 'Đang bật — yêu cầu mã 6 số đổi mỗi 30 giây khi đăng nhập.' : 'Chưa bật — khuyến nghị kích hoạt ngay để chống đánh cắp tài khoản.'}
+            </p>
+          </div>
+          {factors.length === 0 && !pending && (
+            <button type="button" disabled={busy || !isOnline} onClick={() => void handleStartEnroll()} className="theme-accent-btn rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-50">
+              Bật 2FA ngay
+            </button>
+          )}
+        </div>
+
+        {factors.length > 0 && (
+          <ul className="mt-3 space-y-1.5">
+            {factors.map((f) => (
+              <li key={f.id} className="flex items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/8 px-3 py-2 text-xs">
+                <span className="font-medium text-emerald-800 dark:text-emerald-200">{f.friendlyName} (Đang bảo vệ)</span>
+                <button type="button" disabled={busy || !isOnline} onClick={() => void handleDisableFactor(f.id)} className="text-[11px] font-medium text-rose-600 hover:underline disabled:opacity-50 dark:text-rose-400">
+                  Tắt 2FA
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {pending && (
+          <form onSubmit={handleConfirmEnroll} className="mt-3 flex flex-col items-center gap-3 border-t border-stone-200/70 pt-3 sm:flex-row dark:border-slate-800">
+            {pending.qrSrc && <img src={pending.qrSrc} alt="Mã QR kích hoạt 2FA NovaLife" className="h-36 w-36 rounded-xl border border-stone-200 bg-white p-2" />}
+            <div className="min-w-0 flex-1 space-y-2 text-xs">
+              <p className="font-medium text-slate-800 dark:text-slate-200">Bước 1: Quét QR bằng Google Authenticator / Authy hoặc chép khóa:</p>
+              <div className="flex items-center gap-1.5">
+                <code className="truncate rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900">{pending.secret}</code>
+                <button type="button" onClick={() => { void navigator.clipboard?.writeText(pending.secret); setCopiedSecret(true); window.setTimeout(() => setCopiedSecret(false), 2000); }} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-stone-300 px-2 py-1 text-[11px] dark:border-slate-700">
+                  {copiedSecret ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}<span>{copiedSecret ? 'Đã chép' : 'Chép'}</span>
+                </button>
+              </div>
+              <div className="flex gap-2">
+                <input aria-label="Mã 6 chữ số kích hoạt 2FA" type="text" inputMode="numeric" maxLength={6} required value={verifyCode} onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ''))} placeholder="000000" className="num-tabular w-32 rounded-lg border border-stone-300 bg-white px-3 py-1.5 font-mono text-xs tracking-widest dark:border-slate-700 dark:bg-slate-950" />
+                <button type="submit" disabled={busy || verifyCode.length !== 6} className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950">Xác nhận bật</button>
+                <button type="button" onClick={() => { setPending(null); setVerifyCode(''); }} className="rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs text-slate-500 dark:border-slate-700">Hủy</button>
+              </div>
+            </div>
+          </form>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-300/60 bg-rose-500/8 p-3.5 text-xs dark:border-rose-900/60">
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-1.5 font-semibold text-rose-800 dark:text-rose-300">
+            <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Đăng xuất khẩn cấp mọi thiết bị &amp; Xóa bộ nhớ đệm</span>
+          </p>
+          <p className="mt-0.5 text-[11px] text-rose-700/85 dark:text-rose-300/80">
+            Thu hồi toàn bộ phiên đăng nhập từ xa và xóa cache tài chính cục bộ ngay lập tức.
+          </p>
+        </div>
+        <button type="button" disabled={busy} onClick={() => void handleEmergencySignOut()} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50">
+          <LogOut className="h-3.5 w-3.5" aria-hidden="true" /><span>Khóa &amp; Đăng xuất tất cả</span>
+        </button>
+      </div>
+
+      {error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">{error}</p>}
+      {status && <p role="status" className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">{status}</p>}
+
+      <div>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Nhật ký bảo mật cục bộ ({auditLogs.length})</p>
+          {auditLogs.length > 0 && user && (
+            <button type="button" onClick={() => { clearSecurityAuditLogs(user.id); setAuditLogs([]); }} className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-500">
+              <Trash2 className="h-3 w-3" aria-hidden="true" /><span>Xóa nhật ký</span>
+            </button>
+          )}
+        </div>
+        {auditLogs.length === 0 ? (
+          <p className="mt-1.5 text-[11px] text-slate-500">Chưa có sự kiện bảo mật nào được ghi nhận.</p>
+        ) : (
+          <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[11px]">
+            {auditLogs.slice(0, 10).map((ev) => (
+              <li key={ev.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200/70 bg-white/50 px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-950/40">
+                <span className="text-slate-700 dark:text-slate-200">{ev.detail}</span>
+                <span className="num-tabular text-[10px] text-slate-400">{ev.at.slice(0, 19).replace('T', ' ')}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
