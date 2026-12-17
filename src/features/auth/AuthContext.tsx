@@ -225,17 +225,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return 'Vui lòng nhập đầy đủ email và mật khẩu.';
     }
 
-    const { error } = await supabase.auth.signInWithPassword({
-      email: trimmedEmail,
-      password,
-    });
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: trimmedEmail,
+        password,
+      });
 
-    if (error) {
-      return 'Đăng nhập thất bại. Kiểm tra lại email, mật khẩu hoặc trạng thái tài khoản.';
+      if (error) {
+        const msg = error.message || '';
+        if (/invalid api key|apikey/i.test(msg)) {
+          return 'Khóa kết nối Supabase (VITE_SUPABASE_ANON_KEY) trong bản build không đúng. Hãy cập nhật lại GitHub Secret và build lại APK.';
+        }
+        if (/failed to fetch|networkerror|load failed|fetch/i.test(msg) || error.status === 0) {
+          return 'Không kết nối được tới máy chủ Supabase. Kiểm tra mạng Internet hoặc URL Supabase trong bản build.';
+        }
+        if (/email not confirmed/i.test(msg)) {
+          return 'Email tài khoản chưa được xác nhận trên Supabase Auth.';
+        }
+        if (error.code === 'invalid_credentials' || /invalid login credentials/i.test(msg)) {
+          return 'Sai email hoặc mật khẩu. Vui lòng kiểm tra lại.';
+        }
+        const tag = error.code || (error.status ? String(error.status) : 'auth');
+        return `Đăng nhập thất bại (Mã: ${tag}). Kiểm tra lại email, mật khẩu hoặc cấu hình kết nối Supabase.`;
+      }
+      const needsMfa = await checkNeedsMfa();
+      setMfaRequired(needsMfa);
+      return null;
+    } catch {
+      return 'Không kết nối được tới máy chủ Supabase. Kiểm tra mạng Internet hoặc URL Supabase trong bản build.';
     }
-    const needsMfa = await checkNeedsMfa();
-    setMfaRequired(needsMfa);
-    return null;
   };
 
   const verifyMfaCode = async (code: string): Promise<string | null> => {

@@ -1,7 +1,10 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-const rawUrl = (import.meta.env.VITE_SUPABASE_URL ?? '').trim();
-const rawAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+const stripEnvQuotes = (value: string): string =>
+  value.trim().replace(/^["']+|["']+$/g, '').trim();
+
+const rawUrl = stripEnvQuotes(import.meta.env.VITE_SUPABASE_URL ?? '').replace(/\/+$/, '');
+const rawAnonKey = stripEnvQuotes(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '');
 
 const isPlaceholder = (value: string): boolean =>
   value.length === 0 || value.toUpperCase().startsWith('DUMMY_');
