@@ -84,6 +84,10 @@ export type OfflineAction =
   | { type: 'create_category'; payload: { userId: string; name: string; kind: TransactionKind } }
   | { type: 'seed_categories'; payload: { userId: string } }
   | { type: 'create_note'; payload: { userId: string; title: string; content: string; noteType: NoteType; rawTags: string } }
+  | {
+      type: 'update_note';
+      payload: { userId: string; noteId: string; title: string; content: string; noteType: NoteType; tags: string[] };
+    }
   | { type: 'delete_note'; payload: { noteId: string } }
   | { type: 'save_offline_focus'; payload: OfflineFocusSavePayload }
   | { type: 'save_daily_review'; payload: OfflineDailyReviewPayload }

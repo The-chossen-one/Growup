@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildTagsWithPin,
+  collectUniqueNoteTags,
+  filterAndSortNotes,
+  getVisibleNoteTags,
+  isLongOrMultilineNote,
+  isNotePinned,
+  PIN_TAG,
+} from '../src/features/notes/noteUtils';
+import type { NoteRecord } from '../src/lib/domainTypes';
+import {
   parseQuickCaptureCommand,
   parseVietnameseShortAmount,
 } from '../src/lib/quickCapture';
@@ -64,5 +74,67 @@ describe('quickCapture Vietnamese parser', () => {
     });
     expect(parseQuickCaptureCommand('   ')).toBeNull();
     expect(parseQuickCaptureCommand('c: không có số tiền')).toBeNull();
+  });
+});
+
+describe('Quick notes multiline detection, pin/tag helpers, and search sorting', () => {
+  it('detects overflowing multiline and long single-paragraph notes accurately', () => {
+    expect(isLongOrMultilineNote('Ghi chú ngắn gọn 1 dòng')).toMatchObject({
+      isOverflowing: false,
+      lineCount: 1,
+      hiddenLineCount: 0,
+    });
+
+    const fiveLines = 'Dòng 1\nDòng 2\nDòng 3\nDòng 4\nDòng 5';
+    expect(isLongOrMultilineNote(fiveLines)).toMatchObject({
+      isOverflowing: true,
+      lineCount: 5,
+      hiddenLineCount: 2,
+    });
+
+    const longParagraph = 'Đây là một đoạn nhật ký rất dài viết liền không xuống dòng '.repeat(4);
+    expect(isLongOrMultilineNote(longParagraph).isOverflowing).toBe(true);
+  });
+
+  it('manages pin metadata without leaking internal tags and filters/sorts pinned notes first', () => {
+    const pinnedTags = buildTagsWithPin('#học, Sách, học, __pinned__', true);
+    expect(pinnedTags).toEqual([PIN_TAG, 'học', 'Sách']);
+
+    const notes: NoteRecord[] = [
+      {
+        id: 'n1',
+        user_id: 'u1',
+        title: 'Nhật ký sáng',
+        content: 'Hoàn thành bài tập thể lực',
+        note_type: 'journal',
+        tags: ['sức khỏe'],
+        created_at: '2026-12-18T08:00:00Z',
+        updated_at: '2026-12-19T08:00:00Z',
+      },
+      {
+        id: 'n2',
+        user_id: 'u1',
+        title: 'Kế hoạch quý 1',
+        content: 'Mục tiêu tiết kiệm và học ngoại ngữ',
+        note_type: 'note',
+        tags: pinnedTags,
+        created_at: '2026-12-10T08:00:00Z',
+        updated_at: '2026-12-10T08:00:00Z',
+      },
+    ];
+
+    expect(isNotePinned(notes[1])).toBe(true);
+    expect(isNotePinned(notes[0])).toBe(false);
+    expect(getVisibleNoteTags(notes[1])).toEqual(['học', 'Sách']);
+    expect(collectUniqueNoteTags(notes)).toContain('học');
+
+    const sortedAll = filterAndSortNotes(notes, { filter: 'all', search: '', activeTag: null });
+    expect(sortedAll.map((n) => n.id)).toEqual(['n2', 'n1']);
+
+    const bySearch = filterAndSortNotes(notes, { filter: 'all', search: 'ngoại ngữ', activeTag: null });
+    expect(bySearch.map((n) => n.id)).toEqual(['n2']);
+
+    const byTag = filterAndSortNotes(notes, { filter: 'all', search: '', activeTag: 'sức khỏe' });
+    expect(byTag.map((n) => n.id)).toEqual(['n1']);
   });
 });

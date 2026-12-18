@@ -292,6 +292,24 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
       return;
     }
 
+    case 'update_note': {
+      const { userId, noteId, title, content, noteType, tags } = action.payload;
+      if (noteId.startsWith('offline-')) return;
+      const { error } = await client
+        .from('notes')
+        .update({
+          title: title.trim(),
+          content: content.trim(),
+          note_type: noteType,
+          tags,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', noteId)
+        .eq('user_id', userId);
+      if (error) throw error;
+      return;
+    }
+
     case 'delete_note': {
       if (action.payload.noteId.startsWith('offline-')) return;
       const { error } = await client.from('notes').delete().eq('id', action.payload.noteId);

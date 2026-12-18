@@ -8,6 +8,15 @@ import {
   isNavigatorOnline,
 } from '../../lib/offlineSync';
 import { supabase } from '../../lib/supabase';
+import { buildTagsWithPin, formatTagsForInput, isNotePinned, parseRawTagsInput } from './noteUtils';
+
+export interface UpdateNoteInput {
+  title: string;
+  content: string;
+  noteType: NoteType;
+  rawTags: string;
+  pinned: boolean;
+}
 
 function requireClient() {
   if (!supabase) throw new Error('Chưa cấu hình kết nối Supabase.');
@@ -47,10 +56,7 @@ export async function createNote(
   const client = requireClient();
   const cleanTitle = title.trim();
   if (!cleanTitle) throw new Error('Tiêu đề ghi chú không được để trống.');
-  const tags = rawTags
-    .split(',')
-    .map((t) => t.trim().replace(/^#/, ''))
-    .filter((t) => t.length > 0);
+  const tags = parseRawTagsInput(rawTags);
 
   const saveOffline = () => {
     const queued = enqueueOfflineAction(
@@ -91,6 +97,73 @@ export async function createNote(
     }
     throw new Error('Không lưu được ghi chú.');
   }
+}
+
+export async function updateNote(
+  userId: string,
+  noteId: string,
+  input: UpdateNoteInput,
+): Promise<void> {
+  const client = requireClient();
+  const cleanTitle = input.title.trim();
+  if (!cleanTitle) throw new Error('Tiêu đề ghi chú không được để trống.');
+  const cleanContent = input.content.trim();
+  const tags = buildTagsWithPin(input.rawTags, input.pinned);
+  const nowIso = new Date().toISOString();
+
+  const saveOffline = () => {
+    if (!noteId.startsWith('offline-')) {
+      enqueueOfflineAction(
+        userId,
+        {
+          type: 'update_note',
+          payload: { userId, noteId, title: cleanTitle, content: cleanContent, noteType: input.noteType, tags },
+        },
+        `Cập nhật ghi chú: ${cleanTitle}`,
+      );
+    }
+    patchOfflineQueries<NoteRecord[]>(['notes'], (old) =>
+      old.map((n) =>
+        n.id === noteId
+          ? { ...n, title: cleanTitle, content: cleanContent, note_type: input.noteType, tags, updated_at: nowIso }
+          : n,
+      ),
+    );
+  };
+
+  if (!isNavigatorOnline() || noteId.startsWith('offline-')) {
+    saveOffline();
+    return;
+  }
+
+  const { error } = await client
+    .from('notes')
+    .update({
+      title: cleanTitle,
+      content: cleanContent,
+      note_type: input.noteType,
+      tags,
+      updated_at: nowIso,
+    })
+    .eq('id', noteId)
+    .eq('user_id', userId);
+  if (error) {
+    if (isLikelyOfflineError(error)) {
+      saveOffline();
+      return;
+    }
+    throw new Error('Không cập nhật được ghi chú.');
+  }
+}
+
+export async function toggleNotePin(userId: string, note: NoteRecord): Promise<void> {
+  await updateNote(userId, note.id, {
+    title: note.title,
+    content: note.content,
+    noteType: note.note_type,
+    rawTags: formatTagsForInput(note),
+    pinned: !isNotePinned(note),
+  });
 }
 
 export async function deleteNote(noteId: string, userId?: string): Promise<void> {
