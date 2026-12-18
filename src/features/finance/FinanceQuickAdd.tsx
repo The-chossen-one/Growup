@@ -147,7 +147,8 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
         setAmountFocused(false);
         setAmountText(String(suggestion.amount));
       }
-      if (suggestion.note) setNote(suggestion.note);
+      const autoNote = suggestion.note || (suggestion.products?.join(', ') ?? '');
+      if (autoNote) setNote(autoNote);
       if (suggestion.categoryHint) {
         const found = categories.find(
           (c) =>
@@ -156,7 +157,15 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
         );
         if (found) setCategoryId(found.id);
       }
-      setAssistMsg('Đã quét hóa đơn bằng Gemini AI — kiểm tra lại rồi bấm Lưu giao dịch.');
+      if (suggestion.products?.length) {
+        setAssistMsg(
+          `Đã chụp hóa đơn — tự động ghi tên sản phẩm: ${suggestion.products.join(', ')}. Kiểm tra lại rồi bấm Lưu giao dịch.`,
+        );
+      } else if (autoNote) {
+        setAssistMsg(`Đã chụp hóa đơn — đã ghi: "${autoNote}". Kiểm tra lại rồi bấm Lưu giao dịch.`);
+      } else {
+        setAssistMsg('Đã chụp hóa đơn bằng Gemini AI — kiểm tra lại rồi bấm Lưu giao dịch.');
+      }
     } catch (err) {
       setAssistMsg(err instanceof Error ? err.message : 'Không quét được ảnh hóa đơn.');
     } finally {
@@ -244,11 +253,11 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
               type="button"
               disabled={scanningReceipt}
               onClick={() => receiptInputRef.current?.click()}
-              title="Chụp hoặc chọn ảnh hóa đơn để AI tự điền số tiền"
+              title="Chụp hoặc chọn ảnh hóa đơn để AI tự điền số tiền và tên sản phẩm"
               className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-stone-200 bg-white/70 px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-stone-100 active:scale-95 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
             >
               <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{scanningReceipt ? 'Đang quét...' : 'Quét hóa đơn'}</span>
+              <span>{scanningReceipt ? 'Đang quét...' : 'Chụp hóa đơn'}</span>
             </button>
           </div>
         </div>
@@ -385,14 +394,14 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
 
         <div className="md:col-span-3">
           <label htmlFor="tx-note" className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-            Ghi chú ngắn
+            Tên sản phẩm / Ghi chú
           </label>
           <input
             id="tx-note"
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Cơm trưa, mua sách..."
+            placeholder="Tên sản phẩm, cơm trưa, mua sách..."
             className="w-full rounded-xl border border-stone-300 bg-white/80 px-3 py-2 text-sm outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-950/80"
           />
         </div>

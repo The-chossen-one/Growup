@@ -187,8 +187,57 @@ export interface ReceiptScanSuggestion {
   kind: TransactionKind;
   categoryHint: string;
   note: string;
+  products?: string[];
 }
 
+function extractReceiptProductNames(obj: Record<string, unknown>): string[] {
+  const candidates = [
+    obj.products,
+    obj.items,
+    obj.product_names,
+    obj.productNames,
+    obj.product_name,
+    obj.productName,
+  ];
+  const rawNames: string[] = [];
+
+  for (const source of candidates) {
+    if (Array.isArray(source)) {
+      for (const entry of source) {
+        if (typeof entry === 'string') {
+          rawNames.push(entry);
+        } else if (entry && typeof entry === 'object') {
+          const rec = entry as Record<string, unknown>;
+          const label = rec.name ?? rec.title ?? rec.product ?? rec.item ?? rec.label;
+          if (typeof label === 'string') rawNames.push(label);
+        }
+      }
+      if (rawNames.length > 0) break;
+    } else if (typeof source === 'string' && source.trim()) {
+      for (const part of source.split(/[,;\n]+/)) {
+        rawNames.push(part);
+      }
+      if (rawNames.length > 0) break;
+    }
+  }
+
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+  for (const item of rawNames) {
+    const normalized = item.replace(/\s+/g, ' ').trim();
+    if (!normalized) continue;
+    const key = normalized.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cleaned.push(normalized);
+    if (cleaned.length >= 12) break;
+  }
+  return cleaned;
+}
+
+/**
+ * Parses Gemini receipt JSON and automatically builds a concise note containing extracted product names.
+ */
 export function parseReceiptAiJson(rawText: string): ReceiptScanSuggestion | null {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(rawText);
   const candidate = (fenced ? fenced[1] : rawText).trim();
@@ -201,9 +250,25 @@ export function parseReceiptAiJson(rawText: string): ReceiptScanSuggestion | nul
     const amount = Number.isFinite(rawAmount) && rawAmount > 0 ? Math.round(rawAmount) : 0;
     const kind: TransactionKind = obj.kind === 'income' ? 'income' : 'expense';
     const categoryHint = typeof obj.category === 'string' ? obj.category.trim() : '';
-    const note = typeof obj.note === 'string' ? obj.note.trim().slice(0, 120) : '';
-    if (amount <= 0 && !note) return null;
-    return { amount, kind, categoryHint, note };
+    const rawNote = typeof obj.note === 'string' ? obj.note.replace(/\s+/g, ' ').trim() : '';
+    const products = extractReceiptProductNames(obj);
+
+    let note = rawNote.slice(0, 240);
+    if (products.length > 0) {
+      const productList = products.join(', ');
+      if (!rawNote) {
+        note = productList.slice(0, 240);
+      } else if (!rawNote.toLowerCase().includes(products[0].toLowerCase())) {
+        note = `${productList} - ${rawNote}`.slice(0, 240);
+      }
+    }
+
+    if (amount <= 0 && !note && products.length === 0) return null;
+    const result: ReceiptScanSuggestion = { amount, kind, categoryHint, note };
+    if (products.length > 0) {
+      result.products = products;
+    }
+    return result;
   } catch {
     return null;
   }

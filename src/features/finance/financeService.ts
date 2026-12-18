@@ -528,8 +528,12 @@ export async function scanReceiptWithAi(file: File): Promise<ReceiptScanSuggesti
 
   const prompt = [
     'Đọc ảnh hóa đơn/biên lai đính kèm và trích xuất đúng 1 đối tượng JSON duy nhất theo mẫu:',
-    '{"amount": 45000, "kind": "expense", "category": "Ăn uống", "note": "Tên quán hoặc món chính ngắn gọn"}',
-    'Chỉ trả về JSON hợp lệ, amount là tổng tiền cuối cùng dạng số nguyên VND (không dấu chấm/phẩy).',
+    '{"amount": 45000, "kind": "expense", "category": "Ăn uống", "products": ["Cà phê sữa đá", "Bánh mì"], "note": "Cà phê sữa đá, Bánh mì - Highlands"}',
+    'Quy tắc:',
+    '- Chỉ trả về JSON hợp lệ, không giải thích thêm.',
+    '- amount: tổng tiền thanh toán cuối cùng dạng số nguyên VND (không dấu chấm/phẩy).',
+    '- products: mảng tên từng sản phẩm/mặt hàng/dịch vụ trên hóa đơn (ngắn gọn, rõ tên sản phẩm).',
+    '- note: tự động ghi lại tên các sản phẩm đã mua (kèm tên cửa hàng ngắn nếu có).',
   ].join('\n');
 
   const { data, error } = await client.functions.invoke('ai-chat-plan', {

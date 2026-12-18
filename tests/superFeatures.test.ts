@@ -114,6 +114,28 @@ describe('Voice Vietnamese Finance Parser & Receipt AI JSON Parser', () => {
       categoryHint: 'Ăn uống',
       note: 'Highlands Coffee',
     });
+
+    const receiptWithProducts = parseReceiptAiJson(
+      '{"amount": 92000, "kind": "expense", "category": "Ăn uống", "products": ["Cà phê sữa đá", "Bánh mì", "Cà phê sữa đá"], "note": "Highlands"}',
+    );
+    expect(receiptWithProducts).toEqual({
+      amount: 92_000,
+      kind: 'expense',
+      categoryHint: 'Ăn uống',
+      note: 'Cà phê sữa đá, Bánh mì - Highlands',
+      products: ['Cà phê sữa đá', 'Bánh mì'],
+    });
+
+    const receiptFromItemsOnly = parseReceiptAiJson(
+      '{"amount": 120000, "kind": "expense", "category": "Cá nhân", "items": [{"name": "Sữa rửa mặt"}, {"name": "Bông tẩy trang"}]}',
+    );
+    expect(receiptFromItemsOnly).toEqual({
+      amount: 120_000,
+      kind: 'expense',
+      categoryHint: 'Cá nhân',
+      note: 'Sữa rửa mặt, Bông tẩy trang',
+      products: ['Sữa rửa mặt', 'Bông tẩy trang'],
+    });
   });
 });
 

@@ -1,6 +1,8 @@
+import { formatDateDmy } from './calendar';
 import type { DailyReviewRecord, TransactionRecord } from './domainTypes';
 import { isTransferTransaction, stripTransferTag } from './finance';
 import { shiftDateKey } from './schedule';
+import { formatLocalDateKey } from './timezone';
 
 export interface ExpenseSlice {
   categoryId: string;
@@ -163,4 +165,234 @@ export function downloadTextFile(filename: string, content: string, mimeType: st
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+export interface ExpenseSlipItem {
+  id: string;
+  amount: number;
+  note: string;
+  walletName: string;
+  occurredAt: string;
+}
+
+export interface ExpenseSlipCategoryGroup {
+  categoryId: string;
+  categoryName: string;
+  totalAmount: number;
+  items: ExpenseSlipItem[];
+}
+
+export interface ExpenseSlipDayGroup {
+  dateKey: string;
+  dateLabel: string;
+  totalAmount: number;
+  categories: ExpenseSlipCategoryGroup[];
+}
+
+export interface ExpenseSlipSummary {
+  totalExpense: number;
+  dayCount: number;
+  transactionCount: number;
+  days: ExpenseSlipDayGroup[];
+}
+
+function resolveTransactionDateKey(occurredAt: string): string {
+  const parsed = new Date(occurredAt);
+  if (!Number.isNaN(parsed.getTime())) {
+    return formatLocalDateKey(parsed);
+  }
+  return String(occurredAt).slice(0, 10) || '1970-01-01';
+}
+
+/**
+ * Groups expenses by day and separates categories per day, sorting both categories
+ * and individual items by amount descending (high -> low).
+ */
+export function buildExpenseSlipData(
+  transactions: TransactionRecord[],
+  walletMap: Map<string, string>,
+  catMap: Map<string, string>,
+): ExpenseSlipSummary {
+  const dayMap = new Map<
+    string,
+    {
+      totalAmount: number;
+      catBuckets: Map<string, ExpenseSlipCategoryGroup>;
+    }
+  >();
+
+  let totalExpense = 0;
+  let transactionCount = 0;
+
+  for (const tx of transactions) {
+    if (tx.kind !== 'expense' || isTransferTransaction(tx)) continue;
+    const rawAmount = Number(tx.amount);
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0) continue;
+    const amount = Math.round(rawAmount);
+    const dateKey = resolveTransactionDateKey(tx.occurred_at);
+    const categoryId = tx.category_id ?? '__other__';
+    const categoryName = (tx.category_id && catMap.get(tx.category_id)) || 'Khác';
+    const note = (tx.note ?? '').trim() || '(Không ghi chú)';
+    const walletName = walletMap.get(tx.wallet_id) ?? 'Ví';
+
+    let dayBucket = dayMap.get(dateKey);
+    if (!dayBucket) {
+      dayBucket = { totalAmount: 0, catBuckets: new Map() };
+      dayMap.set(dateKey, dayBucket);
+    }
+
+    let catGroup = dayBucket.catBuckets.get(categoryId);
+    if (!catGroup) {
+      catGroup = { categoryId, categoryName, totalAmount: 0, items: [] };
+      dayBucket.catBuckets.set(categoryId, catGroup);
+    }
+
+    catGroup.items.push({
+      id: tx.id,
+      amount,
+      note,
+      walletName,
+      occurredAt: tx.occurred_at,
+    });
+    catGroup.totalAmount += amount;
+    dayBucket.totalAmount += amount;
+    totalExpense += amount;
+    transactionCount += 1;
+  }
+
+  const days: ExpenseSlipDayGroup[] = Array.from(dayMap.entries())
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([dateKey, bucket]) => {
+      const categories = Array.from(bucket.catBuckets.values())
+        .map((group) => ({
+          ...group,
+          items: [...group.items].sort(
+            (a, b) => b.amount - a.amount || b.occurredAt.localeCompare(a.occurredAt),
+          ),
+        }))
+        .sort(
+          (a, b) =>
+            b.totalAmount - a.totalAmount || a.categoryName.localeCompare(b.categoryName, 'vi'),
+        );
+
+      return {
+        dateKey,
+        dateLabel: formatDateDmy(dateKey).replace(/-/g, '/'),
+        totalAmount: bucket.totalAmount,
+        categories,
+      };
+    });
+
+  return {
+    totalExpense,
+    dayCount: days.length,
+    transactionCount,
+    days,
+  };
+}
+
+function formatCompactItemAmount(amount: number): string {
+  return `${amount.toLocaleString('vi-VN')}đ`;
+}
+
+/**
+ * Exports an expense slip CSV with daily sections, separated categories, and high-to-low amounts.
+ */
+export function buildExpenseSlipCsv(
+  transactions: TransactionRecord[],
+  walletMap: Map<string, string>,
+  catMap: Map<string, string>,
+  monthKey: string,
+  compact: boolean = true,
+): string {
+  const slip = buildExpenseSlipData(transactions, walletMap, catMap);
+  const rows: string[][] = [
+    [
+      'PHIẾU CHI TIÊU',
+      `Kỳ: ${monthKey}`,
+      `Tổng chi: ${slip.totalExpense}`,
+      `Số ngày: ${slip.dayCount}`,
+      `Số khoản: ${slip.transactionCount}`,
+    ],
+    [''],
+  ];
+
+  if (compact) {
+    rows.push(['Ngày', 'Hạng mục', 'Chi tiết khoản chi (cao -> thấp)', 'Số khoản', 'Tổng hạng mục (VND)']);
+    for (const day of slip.days) {
+      let dayCount = 0;
+      day.categories.forEach((cat, idx) => {
+        dayCount += cat.items.length;
+        const summary = cat.items
+          .map((item) => `${item.note} (${formatCompactItemAmount(item.amount)})`)
+          .join('; ');
+        rows.push([
+          idx === 0 ? day.dateLabel : '',
+          cat.categoryName,
+          summary,
+          String(cat.items.length),
+          String(cat.totalAmount),
+        ]);
+      });
+      rows.push(['', `Tổng ngày ${day.dateLabel}`, `${day.categories.length} hạng mục`, String(dayCount), String(day.totalAmount)]);
+      rows.push(['']);
+    }
+  } else {
+    rows.push(['Ngày', 'Hạng mục', 'Sản phẩm / Ghi chú', 'Số tiền (VND)', 'Ví', 'Tổng hạng mục (VND)']);
+    for (const day of slip.days) {
+      let isFirstOfDay = true;
+      for (const cat of day.categories) {
+        cat.items.forEach((item, itemIdx) => {
+          rows.push([
+            isFirstOfDay ? day.dateLabel : '',
+            itemIdx === 0 ? cat.categoryName : '',
+            item.note,
+            String(item.amount),
+            item.walletName,
+            itemIdx === 0 ? String(cat.totalAmount) : '',
+          ]);
+          isFirstOfDay = false;
+        });
+      }
+      rows.push(['', `Tổng ngày ${day.dateLabel}`, `${day.categories.length} hạng mục`, String(day.totalAmount), '', '']);
+      rows.push(['']);
+    }
+  }
+
+  const lines = rows.map((row) => row.map(sanitizeCsvCell).join(','));
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
+}
+
+/**
+ * Builds a clean plain-text expense slip grouped by day and category (high -> low).
+ */
+export function buildExpenseSlipText(
+  slip: ExpenseSlipSummary,
+  monthKey: string,
+  compact: boolean = true,
+): string {
+  const lines: string[] = [
+    `PHIẾU CHI TIÊU THÁNG ${monthKey}`,
+    `Tổng chi: ${formatCompactItemAmount(slip.totalExpense)} | ${slip.dayCount} ngày | ${slip.transactionCount} khoản`,
+  ];
+
+  for (const day of slip.days) {
+    lines.push('');
+    lines.push(`[${day.dateLabel}] Tổng ngày: ${formatCompactItemAmount(day.totalAmount)}`);
+    for (const cat of day.categories) {
+      if (compact) {
+        const itemsText = cat.items
+          .map((item) => `${item.note} (${formatCompactItemAmount(item.amount)})`)
+          .join(', ');
+        lines.push(`  • ${cat.categoryName}: ${formatCompactItemAmount(cat.totalAmount)} — ${itemsText}`);
+      } else {
+        lines.push(`  • ${cat.categoryName}: ${formatCompactItemAmount(cat.totalAmount)}`);
+        for (const item of cat.items) {
+          lines.push(`    - ${item.note}: ${formatCompactItemAmount(item.amount)} (${item.walletName})`);
+        }
+      }
+    }
+  }
+
+  return lines.join('\n');
 }
