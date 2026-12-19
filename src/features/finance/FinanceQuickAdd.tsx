@@ -207,6 +207,9 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (numericAmount <= 0 || !effectiveWalletId) return;
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     const ok = await onAdd({
       wallet_id: effectiveWalletId,
       category_id: effectiveCategoryId || null,
@@ -232,7 +235,7 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
               type="button"
               onClick={handleVoiceToggle}
               title='Nói tiếng Việt, VD: "Ăn trưa 45k tiền mặt"'
-              className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition active:scale-95 ${
+              className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors md:active:scale-95 ${
                 listening
                   ? 'animate-pulse border-rose-500 bg-rose-500/15 text-rose-700 dark:text-rose-300'
                   : 'border-stone-200 bg-white/70 text-slate-600 hover:bg-stone-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
@@ -254,7 +257,7 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
               disabled={scanningReceipt}
               onClick={() => receiptInputRef.current?.click()}
               title="Chụp hoặc chọn ảnh hóa đơn để AI tự điền số tiền và tên sản phẩm"
-              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-stone-200 bg-white/70 px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:bg-stone-100 active:scale-95 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-stone-200 bg-white/70 px-2 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:bg-stone-100 disabled:opacity-50 md:active:scale-95 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
             >
               <Camera className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{scanningReceipt ? 'Đang quét...' : 'Chụp hóa đơn'}</span>
@@ -418,7 +421,7 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
                 setAmountFocused(false);
                 setAmountText(String(item.value));
               }}
-              className="num-tabular min-h-[34px] rounded-lg border border-stone-200 bg-stone-50/70 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition active:scale-95 hover:border-stone-300 hover:bg-stone-100 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="num-tabular min-h-[34px] rounded-lg border border-stone-200 bg-stone-50/70 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-stone-300 hover:bg-stone-100 md:active:scale-95 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               {item.label}
             </button>
@@ -428,7 +431,7 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
         <button
           type="submit"
           disabled={busy || !effectiveWalletId || numericAmount <= 0}
-          className="theme-accent-btn inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold shadow-sm transition active:scale-95 disabled:opacity-50 sm:w-auto"
+          className="theme-accent-btn inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold shadow-sm transition-colors disabled:opacity-50 sm:w-auto md:active:scale-95"
         >
           <PlusCircle className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Lưu giao dịch</span>

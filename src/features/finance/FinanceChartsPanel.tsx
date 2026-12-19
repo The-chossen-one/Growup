@@ -160,7 +160,7 @@ export const FinanceChartsPanel = memo(function FinanceChartsPanel({
                 <div
                   title={`${bar.dateKey}: ${formatMaskedCurrency(bar.amount, hideAmounts)}`}
                   style={{ height: `${heightPct}%` }}
-                  className={`w-full max-w-[28px] rounded-t-lg transition-all ${
+                  className={`w-full max-w-[28px] rounded-t-lg transition-colors ${
                     bar.amount > 0
                       ? 'bg-gradient-to-t from-amber-500 to-amber-300 dark:from-amber-500/80 dark:to-amber-300'
                       : 'bg-stone-200 dark:bg-slate-800'
@@ -178,7 +178,7 @@ export const FinanceChartsPanel = memo(function FinanceChartsPanel({
           role="dialog"
           aria-modal="true"
           aria-labelledby="expense-slip-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 md:backdrop-blur-sm"
           onClick={() => setSlipOpen(false)}
         >
           <div

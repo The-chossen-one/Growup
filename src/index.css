@@ -488,8 +488,10 @@
   color: var(--accent-primary-fg);
 }
 
-.theme-accent-btn:hover:not(:disabled) {
-  filter: brightness(1.07);
+@media (hover: hover) and (pointer: fine) {
+  .theme-accent-btn:hover:not(:disabled) {
+    filter: brightness(1.07);
+  }
 }
 
 .theme-accent-pill {
@@ -677,38 +679,6 @@ a[href] {
   transform: scale(0.992);
 }
 
-/* Mobile Android/iOS GPU compositor stability: eliminate giant radial-gradient tiles,
-   translucent header/dock bleed-through, and heavy alpha-blended card shadows on scroll */
-@media (max-width: 767px) {
-  .bg-cockpit-grid {
-    background-image: none;
-  }
-
-  .glass-bar {
-    background-color: var(--surface-canvas);
-    isolation: isolate;
-  }
-
-  :root:not([data-wallpaper-active="true"]) .glass-panel {
-    background-color: var(--surface-elevated);
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
-  }
-
-  .dark:not([data-wallpaper-active="true"]) .glass-panel {
-    background-color: var(--surface-elevated);
-    box-shadow: 0 2px 10px rgba(2, 6, 23, 0.45);
-  }
-
-  :root[data-wallpaper-active="true"] .glass-bar {
-    background-color: color-mix(in srgb, var(--surface-elevated) 96%, transparent);
-  }
-
-  .motion-card,
-  .motion-card:active {
-    transform: none;
-  }
-}
-
 @keyframes fadeUp {
   from {
     opacity: 0;
@@ -742,6 +712,69 @@ a[href] {
 .stagger-1 { animation-delay: 50ms; }
 .stagger-2 { animation-delay: 100ms; }
 .stagger-3 { animation-delay: 150ms; }
+
+/* Mobile Android/iOS GPU compositor stability: eliminate giant radial-gradient tiles,
+   translucent header/dock bleed-through, sticky hover filter passes, and transient
+   transform/shadow layer churn on tap or form submit */
+@media (max-width: 767px) {
+  .bg-cockpit-grid {
+    background-image: none;
+  }
+
+  .glass-bar,
+  :root[data-wallpaper-active="true"] .glass-bar,
+  :root[data-aura="liquid"] .glass-bar,
+  .dark[data-aura="liquid"] .glass-bar {
+    background-color: var(--surface-canvas);
+    box-shadow: none;
+    isolation: isolate;
+  }
+
+  .glass-panel,
+  :root[data-aura="liquid"] .glass-panel,
+  :root[data-aura="spatial"] .glass-panel {
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+  }
+
+  .dark .glass-panel,
+  .dark[data-aura="liquid"] .glass-panel,
+  .dark[data-aura="spatial"] .glass-panel {
+    box-shadow: 0 2px 8px rgba(2, 6, 23, 0.35);
+  }
+
+  :root:not([data-wallpaper-active="true"]) .glass-panel,
+  .dark:not([data-wallpaper-active="true"]) .glass-panel {
+    background-color: var(--surface-elevated);
+  }
+
+  .theme-accent-btn,
+  .theme-accent-btn:hover,
+  .theme-accent-btn:active {
+    filter: none;
+    transform: none;
+  }
+
+  .toast-slide-in,
+  .animate-fade-up,
+  .sheet-slide-up {
+    animation: none;
+    transform: none;
+  }
+
+  .motion-card,
+  .motion-card:active {
+    transform: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .theme-accent-btn,
+  .theme-accent-btn:hover,
+  .theme-accent-btn:active {
+    filter: none;
+    transform: none;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up,

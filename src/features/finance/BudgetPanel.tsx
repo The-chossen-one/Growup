@@ -68,6 +68,9 @@ export const BudgetPanel = memo(function BudgetPanel({
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!effectiveCatId || numericLimit <= 0) return;
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     const ok = await onSaveBudget(effectiveCatId, numericLimit);
     if (ok) {
       setLimitText('');
@@ -193,7 +196,7 @@ export const BudgetPanel = memo(function BudgetPanel({
             <button
               type="submit"
               disabled={busy || !expenseCategories.length || numericLimit <= 0}
-              className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition hover:bg-slate-800 active:scale-95 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
+              className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50 md:active:scale-95 dark:bg-amber-400 dark:text-slate-950 dark:hover:bg-amber-300"
             >
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Lưu</span>
@@ -243,7 +246,7 @@ export const BudgetPanel = memo(function BudgetPanel({
                   setLimitText(String(item.limitAmount));
                 }}
                 title="Bấm để sửa nhanh hạn mức hạng mục này"
-                className="w-full rounded-xl border border-stone-200/80 bg-white/50 p-3 text-left transition hover:border-amber-400/60 dark:border-slate-800/80 dark:bg-slate-950/40"
+                className="w-full rounded-xl border border-stone-200/80 bg-white p-3 text-left transition-colors hover:border-amber-400/60 dark:border-slate-800/80 dark:bg-slate-950/90"
               >
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800 dark:text-slate-200">
@@ -258,7 +261,7 @@ export const BudgetPanel = memo(function BudgetPanel({
                 </div>
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-200/80 dark:bg-slate-800">
                   <div
-                    className={`h-full transition-all duration-500 ${
+                    className={`h-full md:transition-[width] md:duration-300 ${
                       item.isExceeded
                         ? 'bg-rose-500'
                         : item.usagePct >= 80

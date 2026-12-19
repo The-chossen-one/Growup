@@ -62,7 +62,7 @@ export function ToastHost() {
         <div
           key={item.id}
           role={item.tone === 'error' ? 'alert' : 'status'}
-          className="glass-panel toast-slide-in pointer-events-auto flex items-center justify-between gap-2.5 rounded-2xl px-3.5 py-2.5 text-xs shadow-xl"
+          className="glass-panel toast-slide-in pointer-events-auto flex items-center justify-between gap-2.5 rounded-2xl bg-white px-3.5 py-2.5 text-xs shadow-md md:shadow-xl dark:bg-slate-900"
         >
           <div className="flex min-w-0 items-center gap-2">
             {item.tone === 'success' && (

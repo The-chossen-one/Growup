@@ -292,7 +292,7 @@ export function FinanceExtrasPanel({
                     <button type="button" aria-label={`Xóa hũ ${jar.name}`} onClick={() => persistJars(jars.filter((x) => x.id !== jar.id))} className="text-slate-400 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>
                   </div>
                   <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-stone-200 dark:bg-slate-800">
-                    <div style={{ width: `${pace.progressPct}%` }} className="h-full rounded-full bg-emerald-500 transition-all" />
+                    <div style={{ width: `${pace.progressPct}%` }} className="h-full rounded-full bg-emerald-500 md:transition-[width]" />
                   </div>
                   <p className="num-tabular mt-1.5 text-[11px] text-amber-700 dark:text-amber-300">
                     {pace.remainingAmount === 0 ? 'Đã hoàn thành mục tiêu tiết kiệm.' : `Cần để dành ${fmt(pace.dailyRequired)}/ngày (~${fmt(pace.weeklyRequired)}/tuần) trong ${pace.daysLeft} ngày.`}
