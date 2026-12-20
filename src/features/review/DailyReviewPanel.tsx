@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, Save, XCircle } from 'lucide-react';
-import { formatCurrency } from '../../lib/finance';
+import { usePrivacy } from '../../components/PrivacyContext';
+import { formatMaskedCurrency } from '../../lib/privacyLock';
 import { shiftDateKey } from '../../lib/schedule';
 import { formatLocalDateKey } from '../../lib/timezone';
 import { useAuth } from '../auth/AuthContext';
@@ -10,10 +11,12 @@ import { loadDailyReviewSnapshot, saveDailyReview } from './reviewService';
 
 export function DailyReviewPanel() {
   const { user } = useAuth();
+  const { hideAmounts } = usePrivacy();
   const queryClient = useQueryClient();
   const [dateKey, setDateKey] = useState(() => formatLocalDateKey(new Date()));
   const [reflection, setReflection] = useState('');
   const [busy, setBusy] = useState(false);
+  const [taskBusyId, setTaskBusyId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -36,14 +39,18 @@ export function DailyReviewPanel() {
     ]);
   };
 
-  const runSafeTaskAction = async (action: () => Promise<void>, fallback: string) => {
+  const runSafeTaskAction = async (taskId: string, action: () => Promise<void>, fallback: string) => {
+    if (taskBusyId) return;
     setErrorMsg(null);
     setStatusMsg(null);
+    setTaskBusyId(taskId);
     try {
       await action();
       await refresh();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : fallback);
+    } finally {
+      setTaskBusyId(null);
     }
   };
 
@@ -81,7 +88,8 @@ export function DailyReviewPanel() {
             className="num-tabular rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium dark:border-slate-700 dark:bg-slate-950"
           />
         </div>
-        {snapshot && (
+
+      {snapshot && (
           <span
             className={`num-tabular rounded-md px-2.5 py-1 text-xs font-semibold ${
               snapshot.streakPreserved
@@ -106,6 +114,25 @@ export function DailyReviewPanel() {
         </p>
       )}
 
+      {snapshotQuery.isError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+          <span>Không tải được dữ liệu đối soát ngày {dateKey}. Kiểm tra mạng rồi thử lại.</span>
+          <button
+            type="button"
+            onClick={() => void snapshotQuery.refetch()}
+            className="rounded-lg border border-rose-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-rose-100 dark:border-rose-800"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
+      {snapshotQuery.isLoading && !snapshot && (
+        <div className="glass-panel rounded-2xl p-5 text-xs text-slate-500">
+          Đang tổng hợp dữ liệu đối soát ngày {dateKey}...
+        </div>
+      )}
+
       {snapshot && (
         <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -128,7 +155,7 @@ export function DailyReviewPanel() {
             <div className="glass-panel motion-card rounded-2xl p-3.5">
               <p className="text-[11px] text-slate-500">Chi tiêu ngày</p>
               <p className="num-tabular mt-1 text-lg font-semibold">
-                {formatCurrency(snapshot.dayExpenseTotal)}
+                {formatMaskedCurrency(snapshot.dayExpenseTotal, hideAmounts)}
               </p>
             </div>
           </div>
@@ -169,25 +196,29 @@ export function DailyReviewPanel() {
                       <div className="flex shrink-0 gap-1.5">
                         <button
                           type="button"
+                          disabled={taskBusyId === t.id}
                           onClick={() =>
                             void runSafeTaskAction(
+                              t.id,
                               () => toggleTaskDone(t),
                               'Không cập nhật được trạng thái nhiệm vụ.',
                             )
                           }
-                          className="rounded border border-emerald-300 px-2 py-0.5 text-[11px] text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300"
+                          className="rounded border border-emerald-300 px-2 py-0.5 text-[11px] text-emerald-700 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:text-emerald-300"
                         >
                           Xong
                         </button>
                         <button
                           type="button"
+                          disabled={taskBusyId === t.id}
                           onClick={() =>
                             void runSafeTaskAction(
+                              t.id,
                               () => carryOverTask(t, shiftDateKey(dateKey, 1)),
                               'Không dời được nhiệm vụ sang ngày mai.',
                             )
                           }
-                          className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-0.5 text-[11px] text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                          className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-0.5 text-[11px] text-slate-600 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300"
                         >
                           <span>Dời mai</span>
                           <ArrowRight className="h-3 w-3" aria-hidden="true" />

@@ -1,6 +1,6 @@
 import { supabase } from '../../lib/supabase';
 import { getMonthDateRange } from '../../lib/calendar';
-import { loadLocalSettings, patchOfflineQueries } from '../../lib/offlineCache';
+import { getCachedOfflineQuery, loadLocalSettings, patchOfflineQueries } from '../../lib/offlineCache';
 import {
   enqueueOfflineAction,
   isLikelyOfflineError,
@@ -29,6 +29,9 @@ export interface CreateTaskInput {
 }
 
 export async function listTasksByDate(userId: string, dateKey: string): Promise<TaskRecord[]> {
+  if (!isNavigatorOnline()) {
+    return getCachedOfflineQuery<TaskRecord[]>(['tasks', 'day', userId, dateKey], []);
+  }
   const client = requireClient();
   const { data, error } = await client
     .from('tasks')
@@ -39,23 +42,33 @@ export async function listTasksByDate(userId: string, dateKey: string): Promise<
     .order('priority', { ascending: true });
 
   if (error) {
+    if (isLikelyOfflineError(error)) {
+      return getCachedOfflineQuery<TaskRecord[]>(['tasks', 'day', userId, dateKey], []);
+    }
     throw new Error('Không tải được danh sách nhiệm vụ trong ngày.');
   }
   return (data ?? []) as TaskRecord[];
 }
 
 export async function listBacklogTasks(userId: string): Promise<TaskRecord[]> {
+  if (!isNavigatorOnline()) {
+    return getCachedOfflineQuery<TaskRecord[]>(['tasks', 'backlog', userId], []);
+  }
   const client = requireClient();
   const { data, error } = await client
     .from('tasks')
     .select('*')
     .eq('user_id', userId)
     .in('status', ['backlog', 'carried_over'])
+    .is('scheduled_date', null)
     .is('scheduled_start', null)
     .order('priority', { ascending: true })
     .order('created_at', { ascending: true });
 
   if (error) {
+    if (isLikelyOfflineError(error)) {
+      return getCachedOfflineQuery<TaskRecord[]>(['tasks', 'backlog', userId], []);
+    }
     throw new Error('Không tải được danh sách việc chờ xếp lịch.');
   }
   return (data ?? []) as TaskRecord[];
@@ -201,16 +214,16 @@ export async function toggleTaskDone(task: TaskRecord): Promise<void> {
 export async function markTaskMissed(task: TaskRecord): Promise<void> {
   if (task.status === 'done' || task.status === 'missed') return;
   const nextMissedCount = task.missed_count + 1;
-  const applyLocal = () => {
+  const applyLocal = (status: TaskRecord['status'], missedCount: number) => {
     patchOfflineQueries<TaskRecord[]>(['tasks'], (old) =>
       Array.isArray(old)
         ? old.map((t) =>
-            t.id === task.id ? { ...t, status: 'missed', missed_count: nextMissedCount } : t,
+            t.id === task.id ? { ...t, status, missed_count: missedCount } : t,
           )
         : old,
     );
   };
-  applyLocal();
+  applyLocal('missed', nextMissedCount);
   const queueOffline = () => {
     if (!task.id.startsWith('offline-')) {
       enqueueOfflineAction(
@@ -230,8 +243,13 @@ export async function markTaskMissed(task: TaskRecord): Promise<void> {
     .update({ status: 'missed', missed_count: nextMissedCount })
     .eq('id', task.id)
     .neq('status', 'done');
-  if (error && isLikelyOfflineError(error)) {
-    queueOffline();
+  if (error) {
+    if (isLikelyOfflineError(error)) {
+      queueOffline();
+      return;
+    }
+    applyLocal(task.status, task.missed_count);
+    throw new Error('Không cập nhật được trạng thái quá giờ.');
   }
 }
 

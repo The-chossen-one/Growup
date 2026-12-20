@@ -68,7 +68,7 @@ export function SettingsPage() {
         if (!active) return;
         if (error) {
           if (!cached) {
-            setErrorMsg('Không tải được cài đặt. Kiểm tra bảng user_settings trên Supabase.');
+            setErrorMsg('Không tải được cài đặt cá nhân. Vui lòng kiểm tra kết nối và thử lại.');
           }
         } else if (data) {
           const nextForm = mapSettingsToForm(data);
@@ -110,9 +110,9 @@ export function SettingsPage() {
         ),
       };
 
-      saveLocalSettings(user.id, payload);
-
       if (!supabase || !isNavigatorOnline()) {
+        saveLocalSettings(user.id, payload);
+        setForm(mapSettingsToForm(payload));
         enqueueOfflineAction(user.id, { type: 'save_settings', payload }, 'Lưu cài đặt hệ thống');
         setStatusMsg('Đã lưu cài đặt cục bộ (tự đồng bộ khi có mạng).');
         return;
@@ -124,12 +124,16 @@ export function SettingsPage() {
 
       if (error) {
         if (isLikelyOfflineError(error)) {
+          saveLocalSettings(user.id, payload);
+          setForm(mapSettingsToForm(payload));
           enqueueOfflineAction(user.id, { type: 'save_settings', payload }, 'Lưu cài đặt hệ thống');
           setStatusMsg('Đã lưu cài đặt cục bộ (tự đồng bộ khi có mạng).');
         } else {
-          setErrorMsg('Không lưu được cài đặt. Kiểm tra kết nối và quyền RLS.');
+          setErrorMsg('Không lưu được cài đặt lên máy chủ. Vui lòng thử lại hoặc đăng nhập lại.');
         }
       } else {
+        saveLocalSettings(user.id, payload);
+        setForm(mapSettingsToForm(payload));
         setStatusMsg('Đã lưu cài đặt cá nhân thành công.');
       }
     } finally {
@@ -236,15 +240,18 @@ export function SettingsPage() {
 
         <div className="sm:col-span-2">
           <label htmlFor="cfg-model" className="mb-1 block text-xs font-medium text-slate-700 dark:text-slate-300">
-            Model AI mặc định (Gemini Pro)
+            Model AI mặc định (Gemini)
           </label>
-          <input
+          <select
             id="cfg-model"
-            type="text"
             value={form.default_ai_model}
             onChange={(e) => setForm({ ...form, default_ai_model: e.target.value })}
             className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
-          />
+          >
+            <option value="gemini-2.5-flash">Gemini 2.5 Flash (Nhanh &amp; ổn định)</option>
+            <option value="gemini-2.5-pro">Gemini 2.5 Pro (Phân tích sâu)</option>
+            <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro Preview</option>
+          </select>
         </div>
 
         {errorMsg && (

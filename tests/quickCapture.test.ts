@@ -63,6 +63,33 @@ describe('quickCapture Vietnamese parser', () => {
       amount: 2_500_000,
       note: 'dự án freelance',
     });
+    // Quantity "2" before explicit currency token "60k" must NOT steal the amount
+    expect(parseQuickCaptureCommand('c: mua 2 ly cafe 60k')).toEqual({
+      kind: 'expense',
+      amount: 60_000,
+      note: 'mua 2 ly cafe',
+    });
+    expect(parseQuickCaptureCommand('chi: mua 3 cuốn sách 150.000')).toEqual({
+      kind: 'expense',
+      amount: 150_000,
+      note: 'mua 3 cuốn sách',
+    });
+    // Plain "d" suffix (without diacritic) and comma-grouped thousands must parse accurately
+    expect(parseQuickCaptureCommand('c: mua 2 ly cafe 60000d')).toEqual({
+      kind: 'expense',
+      amount: 60_000,
+      note: 'mua 2 ly cafe',
+    });
+    expect(parseQuickCaptureCommand('c: 50000d ăn sáng')).toEqual({
+      kind: 'expense',
+      amount: 50_000,
+      note: 'ăn sáng',
+    });
+    expect(parseQuickCaptureCommand('c: 150,000 ăn tối')).toEqual({
+      kind: 'expense',
+      amount: 150_000,
+      note: 'ăn tối',
+    });
   });
 
   it('parses notes with Unicode hashtags and rejects empty inputs', () => {

@@ -134,14 +134,16 @@ export function EnergyCorrelatorPanel() {
           })}
         </div>
 
-        <div className="flex items-center gap-1">
-          <span className="text-[11px] text-slate-500">Độ sâu:</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-slate-500">Độ sâu (1 Tệ → 5 Sâu):</span>
           {([1, 2, 3, 4, 5] as const).map((q) => (
             <button
               key={q}
               type="button"
+              aria-pressed={todayEntry?.sleepQuality === q}
+              aria-label={`Độ sâu giấc ngủ mức ${q} trên 5`}
               onClick={() => handleSelectSleepQuality(q)}
-              className={`num-tabular h-7 w-7 rounded-lg border text-[11px] font-semibold transition active:scale-95 ${
+              className={`num-tabular h-9 w-9 rounded-lg border text-xs font-semibold transition-colors md:active:scale-95 ${
                 todayEntry?.sleepQuality === q
                   ? 'border-indigo-500 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
                   : 'border-stone-200 bg-white/80 text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400'

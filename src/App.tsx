@@ -34,18 +34,18 @@ function renderModulePage(key: ModuleKey) {
 }
 
 export function App() {
-  const { user, loading, mfaRequired } = useAuth();
+  const { user, loading, mfaRequired, passwordRecoveryRequired } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || mfaRequired || passwordRecoveryRequired) return;
     if (searchParams.get('action') === 'quick-task') {
       window.setTimeout(() => triggerQuickCaptureModal(), 80);
       const next = new URLSearchParams(searchParams);
       next.delete('action');
       setSearchParams(next, { replace: true });
     }
-  }, [searchParams, setSearchParams, user]);
+  }, [mfaRequired, passwordRecoveryRequired, searchParams, setSearchParams, user]);
 
   if (loading) {
     return (
@@ -55,7 +55,7 @@ export function App() {
     );
   }
 
-  if (!user || mfaRequired) {
+  if (!user || mfaRequired || passwordRecoveryRequired) {
     return <LoginPage />;
   }
 

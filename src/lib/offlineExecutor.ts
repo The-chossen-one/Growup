@@ -12,13 +12,19 @@ function requireOnlineClient() {
   return supabase;
 }
 
-export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<void> {
+function assertSyncedRef(id: string | null | undefined, label: string): void {
+  if (id && id.startsWith('offline-')) {
+    throw new Error(`${label} liên kết chưa được đồng bộ lên máy chủ. Hãy thử đồng bộ lại sau.`);
+  }
+}
+
+export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<void | string> {
   const client = requireOnlineClient();
   const { action } = item;
 
-  if (await executeExtraOfflineAction(client, action)) {
-    return;
-  }
+  const extra = await executeExtraOfflineAction(client, action);
+  if (typeof extra === 'string') return extra;
+  if (extra) return;
 
   switch (action.type) {
     case 'create_task': {
@@ -32,9 +38,9 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
         scheduledStart = buildIsoWithOffset(input.scheduled_date, startMin);
         scheduledEnd = buildIsoWithOffset(input.scheduled_date, endMin);
       }
-      const { error } = await client.from('tasks').insert({
+      const { data: createdTask, error } = await client.from('tasks').insert({
         user_id: userId,
-        goal_id: input.goal_id ?? null,
+        goal_id: input.goal_id && !input.goal_id.startsWith('offline-') ? input.goal_id : null,
         title: input.title.trim(),
         description: (input.description ?? '').trim(),
         category: input.category,
@@ -44,9 +50,9 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
         scheduled_start: scheduledStart,
         scheduled_end: scheduledEnd,
         status: input.scheduled_date ? 'scheduled' : 'backlog',
-      });
+      }).select('id').single();
       if (error) throw error;
-      return;
+      return createdTask?.id ? String(createdTask.id) : undefined;
     }
 
     case 'toggle_task_done': {
@@ -88,15 +94,15 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
 
     case 'create_dated_goal': {
       const { userId, title, tier, targetDate, description } = action.payload;
-      const { error } = await client.from('goals').insert({
+      const { data: createdGoal, error } = await client.from('goals').insert({
         user_id: userId,
         title: title.trim(),
         description: encodeGoalTier(tier, description),
         target_date: targetDate,
         status: 'active',
-      });
+      }).select('id').single();
       if (error) throw error;
-      return;
+      return createdGoal?.id ? String(createdGoal.id) : undefined;
     }
 
     case 'toggle_dated_goal': {
@@ -155,27 +161,29 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
     }
 
     case 'create_habit': {
-      const { error } = await client.from('habits').insert({
+      const { data: createdHabit, error } = await client.from('habits').insert({
         user_id: action.payload.userId,
         title: action.payload.title.trim(),
-      });
+      }).select('id').single();
       if (error) throw error;
-      return;
+      return createdHabit?.id ? String(createdHabit.id) : undefined;
     }
 
     case 'checkin_habit': {
-      const { userId, habit, todayKey } = action.payload;
+      const { userId, habit, todayKey, dateKey } = action.payload;
       if (habit.id.startsWith('offline-')) return;
+      const targetDate = dateKey || todayKey;
       const { error } = await client.from('habit_logs').upsert(
-        { user_id: userId, habit_id: habit.id, log_date: todayKey, completed: true },
+        { user_id: userId, habit_id: habit.id, log_date: targetDate, completed: true },
         { onConflict: 'habit_id,log_date' },
       );
       if (error) throw error;
-      const { data: logs } = await client
+      const { data: logs, error: logsErr } = await client
         .from('habit_logs')
         .select('log_date')
         .eq('habit_id', habit.id)
         .eq('completed', true);
+      if (logsErr) throw logsErr;
       const completedDates = (logs ?? []).map((l) => String(l.log_date));
       const { currentStreak, bestStreak } = computeHabitStreak(completedDates, todayKey);
       const { error: updateErr } = await client
@@ -188,10 +196,10 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
 
     case 'create_transaction': {
       const { userId, input } = action.payload;
-      if (input.wallet_id.startsWith('offline-')) return;
+      assertSyncedRef(input.wallet_id, 'Ví');
       const safeCategoryId =
         input.category_id && !input.category_id.startsWith('offline-') ? input.category_id : null;
-      const { error } = await client.from('transactions').insert({
+      const { data: createdTx, error } = await client.from('transactions').insert({
         user_id: userId,
         wallet_id: input.wallet_id,
         category_id: safeCategoryId,
@@ -199,14 +207,15 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
         amount: input.amount,
         note: input.note.trim(),
         occurred_at: input.occurred_at,
-      });
+      }).select('id').single();
       if (error) throw error;
-      return;
+      return createdTx?.id ? String(createdTx.id) : undefined;
     }
 
     case 'update_transaction': {
       const { transactionId, patch } = action.payload;
-      if (transactionId.startsWith('offline-') || patch.wallet_id.startsWith('offline-')) return;
+      assertSyncedRef(transactionId, 'Giao dịch');
+      assertSyncedRef(patch.wallet_id, 'Ví');
       const safeCategoryId =
         patch.category_id && !patch.category_id.startsWith('offline-') ? patch.category_id : null;
       const { error } = await client
@@ -225,7 +234,8 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
 
     case 'transfer_wallets': {
       const { userId, fromWalletId, toWalletId, amount, note, occurredAt } = action.payload;
-      if (fromWalletId.startsWith('offline-') || toWalletId.startsWith('offline-')) return;
+      assertSyncedRef(fromWalletId, 'Ví nguồn');
+      assertSyncedRef(toWalletId, 'Ví đích');
       const { error } = await client.from('transactions').insert([
         {
           user_id: userId,
@@ -251,11 +261,22 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
     }
 
     case 'delete_transaction': {
-      if (action.payload.transactionId.startsWith('offline-')) return;
+      const { transactionId, userId, transferPrefix } = action.payload;
+      if (transferPrefix && userId) {
+        // Delete both legs of an internal wallet transfer
+        const { error } = await client
+          .from('transactions')
+          .delete()
+          .eq('user_id', userId)
+          .like('note', `${transferPrefix}%`);
+        if (error) throw error;
+        return;
+      }
+      if (transactionId.startsWith('offline-')) return;
       const { error } = await client
         .from('transactions')
         .delete()
-        .eq('id', action.payload.transactionId);
+        .eq('id', transactionId);
       if (error) throw error;
       return;
     }
@@ -281,15 +302,15 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
         .split(',')
         .map((t) => t.trim().replace(/^#/, ''))
         .filter((t) => t.length > 0);
-      const { error } = await client.from('notes').insert({
+      const { data: createdNote, error } = await client.from('notes').insert({
         user_id: userId,
         title: title.trim(),
         content: content.trim(),
         note_type: noteType,
         tags,
-      });
+      }).select('id').single();
       if (error) throw error;
-      return;
+      return createdNote?.id ? String(createdNote.id) : undefined;
     }
 
     case 'update_note': {
@@ -319,24 +340,46 @@ export async function executeOfflineQueueItem(item: OfflineQueueItem): Promise<v
 
     case 'save_offline_focus': {
       const p = action.payload;
-      if (p.taskId.startsWith('offline-')) return;
-      const { error } = await client.from('focus_sessions').insert({
-        user_id: p.userId,
-        task_id: p.taskId,
-        mode: p.mode,
-        planned_minutes: p.plannedMinutes,
-        actual_minutes: p.actualMinutes,
-        started_at: p.startedAt,
-        ended_at: p.endedAt,
-        status: p.status,
-        abort_reason: p.abortReason ?? null,
-      });
-      if (error) throw error;
+      assertSyncedRef(p.taskId, 'Nhiệm vụ');
+      if (p.sessionId && !p.sessionId.startsWith('offline-')) {
+        // Session was started online: close the existing running row instead of inserting a duplicate
+        const { error } = await client
+          .from('focus_sessions')
+          .update({
+            status: p.status,
+            ended_at: p.endedAt,
+            actual_minutes: p.actualMinutes,
+            abort_reason: p.abortReason ?? null,
+          })
+          .eq('id', p.sessionId);
+        if (error) throw error;
+      } else {
+        const { error } = await client.from('focus_sessions').insert({
+          user_id: p.userId,
+          task_id: p.taskId,
+          mode: p.mode,
+          planned_minutes: p.plannedMinutes,
+          actual_minutes: p.actualMinutes,
+          started_at: p.startedAt,
+          ended_at: p.endedAt,
+          status: p.status,
+          abort_reason: p.abortReason ?? null,
+        });
+        if (error) throw error;
+      }
       if (p.status === 'completed' && p.markTaskDone) {
-        await client
+        const { error: taskErr } = await client
           .from('tasks')
           .update({ status: 'done', completed_at: p.endedAt })
           .eq('id', p.taskId);
+        if (taskErr) throw taskErr;
+      } else {
+        const { error: taskErr } = await client
+          .from('tasks')
+          .update({ status: 'scheduled' })
+          .eq('id', p.taskId)
+          .eq('status', 'in_progress');
+        if (taskErr) throw taskErr;
       }
       return;
     }

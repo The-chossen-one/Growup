@@ -9,13 +9,16 @@ export function PrivacyPinPanel() {
     toggleHideAmounts,
     hasPin,
     lockNow,
+    verifyCurrentPin,
     setupPin,
     removePin,
     securityPrefs,
     updateSecurityPrefs,
   } = usePrivacy();
+  const [currentPin, setCurrentPin] = useState('');
   const [pin, setPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
+  const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -24,20 +27,59 @@ export function PrivacyPinPanel() {
     setStatus(null);
     setError(null);
     if (pin.length < 4 || pin.length > 6) {
-      setError('Mã PIN phải gồm 4 đến 6 chữ số.');
+      setError('Mã PIN mới phải gồm 4 đến 6 chữ số.');
       return;
     }
     if (pin !== confirmPin) {
       setError('Mã PIN nhập lại không khớp.');
       return;
     }
+    setSaving(true);
     try {
+      if (hasPin) {
+        if (currentPin.length < 4) {
+          setError('Vui lòng nhập mã PIN hiện tại để xác nhận đổi PIN.');
+          return;
+        }
+        const ok = await verifyCurrentPin(currentPin);
+        if (!ok) {
+          setError('Mã PIN hiện tại không chính xác.');
+          return;
+        }
+      }
       await setupPin(pin);
+      setCurrentPin('');
       setPin('');
       setConfirmPin('');
-      setStatus('Đã thiết lập mã PIN chuẩn PBKDF2-SHA256 (150.000 vòng) + khóa lũy tiến chống dò mã.');
+      setStatus('Đã thiết lập mã PIN khóa nhanh cùng cơ chế tự khóa chống dò mã.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không lưu được mã PIN.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRemovePin = async () => {
+    setStatus(null);
+    setError(null);
+    if (currentPin.length < 4) {
+      setError('Vui lòng nhập mã PIN hiện tại vào ô đầu tiên trước khi gỡ.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const ok = await verifyCurrentPin(currentPin);
+      if (!ok) {
+        setError('Mã PIN hiện tại không chính xác nên chưa thể gỡ.');
+        return;
+      }
+      removePin();
+      setCurrentPin('');
+      setPin('');
+      setConfirmPin('');
+      setStatus('Đã gỡ mã PIN khóa nhanh.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -77,43 +119,58 @@ export function PrivacyPinPanel() {
       </div>
 
       <form onSubmit={handleSavePin} className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+        {hasPin && (
+          <input
+            aria-label="Mã PIN hiện tại"
+            type="password"
+            inputMode="numeric"
+            maxLength={6}
+            disabled={saving}
+            value={currentPin}
+            onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ''))}
+            placeholder="Mã PIN hiện tại"
+            className="num-tabular rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:col-span-3 dark:border-slate-700 dark:bg-slate-950"
+          />
+        )}
         <input
           aria-label="Mã PIN mới (4-6 số)"
           type="password"
           inputMode="numeric"
           maxLength={6}
+          disabled={saving}
           value={pin}
           onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-          placeholder={hasPin ? 'Đổi mã PIN mới (4–6 số)' : 'Đặt mã PIN (4–6 chữ số)'}
-          className="num-tabular rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:col-span-4 dark:border-slate-700 dark:bg-slate-950"
+          placeholder={hasPin ? 'Mã PIN mới (4–6 số)' : 'Đặt mã PIN (4–6 chữ số)'}
+          className={`num-tabular rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950 ${hasPin ? 'sm:col-span-3' : 'sm:col-span-5'}`}
         />
         <input
           aria-label="Nhập lại mã PIN"
           type="password"
           inputMode="numeric"
           maxLength={6}
+          disabled={saving}
           value={confirmPin}
           onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
           placeholder="Nhập lại mã PIN"
-          className="num-tabular rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:col-span-4 dark:border-slate-700 dark:bg-slate-950"
+          className={`num-tabular rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs dark:border-slate-700 dark:bg-slate-950 ${hasPin ? 'sm:col-span-3' : 'sm:col-span-5'}`}
         />
         <button
           type="submit"
-          className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white sm:col-span-2 dark:bg-amber-400 dark:text-slate-950"
+          disabled={saving}
+          className={`rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950 ${hasPin ? 'sm:col-span-2' : 'sm:col-span-2'}`}
         >
-          {hasPin ? 'Đổi PIN' : 'Đặt PIN'}
+          {saving ? '...' : hasPin ? 'Đổi PIN' : 'Đặt PIN'}
         </button>
         {hasPin && (
           <button
             type="button"
-            onClick={() => {
-              removePin();
-              setStatus('Đã gỡ mã PIN khóa nhanh.');
-            }}
-            className="inline-flex items-center justify-center gap-1 rounded-xl border border-rose-300 px-3 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 sm:col-span-2 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/40"
+            disabled={saving}
+            onClick={() => void handleRemovePin()}
+            className="inline-flex items-center justify-center gap-1 rounded-xl border border-rose-300 px-2.5 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50 sm:col-span-1 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/40"
+            title="Nhập PIN hiện tại rồi bấm Gỡ"
+            aria-label="Gỡ mã PIN"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Gỡ</span>
           </button>
         )}
       </form>

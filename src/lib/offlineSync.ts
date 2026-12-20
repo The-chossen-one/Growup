@@ -17,7 +17,7 @@ export interface OfflineCreateTransactionPayload {
 }
 
 export interface OfflineFocusSavePayload {
-  userId: string; taskId: string; mode: FocusMode; plannedMinutes: number; actualMinutes: number;
+  userId: string; taskId: string; sessionId?: string; mode: FocusMode; plannedMinutes: number; actualMinutes: number;
   startedAt: string; endedAt: string; status: 'completed' | 'aborted'; abortReason?: string; markTaskDone?: boolean;
 }
 
@@ -77,7 +77,7 @@ export type OfflineAction =
         occurredAt: string;
       };
     }
-  | { type: 'delete_transaction'; payload: { transactionId: string } }
+  | { type: 'delete_transaction'; payload: { transactionId: string; userId?: string; transferPrefix?: string } }
   | { type: 'create_wallet'; payload: { userId: string; name: string; walletType: WalletType; initialBalance: number } }
   | { type: 'update_wallet'; payload: { walletId: string; name: string; balance: number; walletType?: WalletType } }
   | { type: 'upsert_budget'; payload: { userId: string; categoryId: string; monthKey: string; limitAmount: number } }
@@ -223,6 +223,40 @@ export function removeOfflineQueueItem(
   );
 }
 
+/**
+ * Patch a still-pending queued action in place (e.g. editing a record that was created offline
+ * and has not reached the server yet). Returns true when the queued item was found.
+ */
+export function updateQueuedOfflineAction(
+  userId: string,
+  itemId: string,
+  updater: (action: OfflineAction) => OfflineAction,
+  storageOverride?: StorageLike,
+): boolean {
+  const current = listOfflineQueue(userId, storageOverride);
+  let found = false;
+  const next = current.map((item) => {
+    if (item.id !== itemId) return item;
+    found = true;
+    return { ...item, action: updater(item.action) };
+  });
+  if (found) writeOfflineQueue(userId, next, storageOverride);
+  return found;
+}
+
+function applyOfflineIdMap(item: OfflineQueueItem, idMap: Map<string, string>): OfflineQueueItem {
+  if (idMap.size === 0) return item;
+  let serialized = JSON.stringify(item.action);
+  let changed = false;
+  for (const [offlineId, realId] of idMap) {
+    if (serialized.includes(offlineId)) {
+      serialized = serialized.split(offlineId).join(realId);
+      changed = true;
+    }
+  }
+  return changed ? { ...item, action: JSON.parse(serialized) as OfflineAction } : item;
+}
+
 export function clearOfflineQueue(userId?: string, storageOverride?: StorageLike): void {
   const storage = getStorage(storageOverride);
   if (!storage) return;
@@ -251,7 +285,7 @@ export function clearOfflineQueue(userId?: string, storageOverride?: StorageLike
 
 export async function flushOfflineQueue(
   userId: string,
-  executor: (item: OfflineQueueItem) => Promise<void>,
+  executor: (item: OfflineQueueItem) => Promise<void | string>,
   storageOverride?: StorageLike,
 ): Promise<FlushQueueResult> {
   const items = listOfflineQueue(userId, storageOverride);
@@ -259,19 +293,24 @@ export async function flushOfflineQueue(
     return { synced: 0, remaining: 0, failed: 0, stoppedOffline: false };
   }
 
+  const snapshotIds = new Set(items.map((item) => item.id));
+  // Maps optimistic offline-* IDs (created records) to real server IDs so dependent
+  // actions queued later (e.g. a transaction on a wallet created offline) still sync.
+  const idMap = new Map<string, string>();
   let synced = 0;
   let failed = 0;
   let stoppedOffline = false;
   const remaining: OfflineQueueItem[] = [];
 
   for (let i = 0; i < items.length; i += 1) {
-    const item = items[i];
+    const item = applyOfflineIdMap(items[i], idMap);
     if (stoppedOffline) {
       remaining.push(item);
       continue;
     }
     try {
-      await executor(item);
+      const createdId = await executor(item);
+      if (typeof createdId === 'string' && createdId) idMap.set(item.id, createdId);
       synced += 1;
     } catch (err) {
       if (isLikelyOfflineError(err)) {
@@ -288,8 +327,15 @@ export async function flushOfflineQueue(
     }
   }
 
-  writeOfflineQueue(userId, remaining, storageOverride);
-  return { synced, remaining: remaining.length, failed, stoppedOffline };
+  // Merge any newly enqueued actions that arrived while async flush was running
+  const latest = listOfflineQueue(userId, storageOverride);
+  const newlyAdded = latest
+    .filter((item) => !snapshotIds.has(item.id))
+    .map((item) => applyOfflineIdMap(item, idMap));
+  const mergedRemaining = [...remaining, ...newlyAdded];
+
+  writeOfflineQueue(userId, mergedRemaining, storageOverride);
+  return { synced, remaining: mergedRemaining.length, failed, stoppedOffline };
 }
 
 export function getLocalOfflineFocusSession(userId: string, storageOverride?: StorageLike): LocalOfflineFocusSession | null {

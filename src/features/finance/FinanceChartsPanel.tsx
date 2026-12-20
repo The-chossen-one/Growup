@@ -36,9 +36,17 @@ export const FinanceChartsPanel = memo(function FinanceChartsPanel({
     () => computeExpenseBreakdown(transactions, catNameMap),
     [transactions, catNameMap],
   );
+  const trendAnchorDate = useMemo(() => {
+    if (todayKey.startsWith(monthKey)) return todayKey;
+    const [y, m] = monthKey.split('-').map(Number);
+    if (!y || !m) return todayKey;
+    const lastDay = new Date(y, m, 0).getDate();
+    return `${monthKey}-${String(lastDay).padStart(2, '0')}`;
+  }, [monthKey, todayKey]);
+
   const bars = useMemo(
-    () => computeLast7DaysExpense(transactions, todayKey),
-    [transactions, todayKey],
+    () => computeLast7DaysExpense(transactions, trendAnchorDate),
+    [transactions, trendAnchorDate],
   );
   const expenseSlip = useMemo(
     () => buildExpenseSlipData(transactions, walletNameMap, catNameMap),
@@ -147,7 +155,11 @@ export const FinanceChartsPanel = memo(function FinanceChartsPanel({
       <section className="glass-panel rounded-2xl p-5 lg:col-span-6">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
           <BarChart3 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-          <span>Xu hướng chi 7 ngày gần nhất</span>
+          <span>
+            {todayKey.startsWith(monthKey)
+              ? 'Xu hướng chi 7 ngày gần nhất'
+              : `Xu hướng chi 7 ngày cuối tháng ${monthKey}`}
+          </span>
         </h2>
         <div className="mt-4 flex h-32 items-end justify-between gap-2 pt-4">
           {bars.map((bar) => {

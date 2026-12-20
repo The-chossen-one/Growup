@@ -357,21 +357,36 @@ export function computeSafeToSpendDaily(
 ): SafeToSpendSummary {
   const [y, m] = monthKey.split('-').map(Number);
   const daysInMonth = new Date(Date.UTC(y || 2026, m || 1, 0)).getUTCDate();
-  const isCurrentMonth = todayKey.startsWith(monthKey);
-  const todayDay = isCurrentMonth ? Math.min(daysInMonth, Math.max(1, Number(todayKey.slice(8, 10)) || 1)) : daysInMonth;
-  const daysRemaining = isCurrentMonth ? Math.max(1, daysInMonth - todayDay + 1) : 1;
+  const todayMonthKey = todayKey.slice(0, 7);
+  const isCurrentMonth = todayMonthKey === monthKey;
+  const isFutureMonth = monthKey > todayMonthKey;
+  const todayDay = isCurrentMonth
+    ? Math.min(daysInMonth, Math.max(1, Number(todayKey.slice(8, 10)) || 1))
+    : isFutureMonth
+      ? 1
+      : daysInMonth;
+  const daysRemaining = isCurrentMonth
+    ? Math.max(1, daysInMonth - todayDay + 1)
+    : isFutureMonth
+      ? daysInMonth
+      : 1;
 
   const progress = computeBudgetProgress(budgets, transactions);
   const totalBudget = progress.reduce((sum, p) => sum + p.limitAmount, 0);
-  const totalSpent = transactions.reduce((sum, tx) => {
-    if (tx.kind !== 'expense' || isTransferTransaction(tx)) return sum;
-    const v = Number(tx.amount);
-    return Number.isFinite(v) && v > 0 ? sum + v : sum;
-  }, 0);
+  const budgetedSpent = progress.reduce((sum, p) => sum + p.spentAmount, 0);
+  const totalSpent = totalBudget > 0
+    ? budgetedSpent
+    : transactions.reduce((sum, tx) => {
+        if (tx.kind !== 'expense' || isTransferTransaction(tx)) return sum;
+        const v = Number(tx.amount);
+        return Number.isFinite(v) && v > 0 ? sum + v : sum;
+      }, 0);
 
   const remainingBudget = totalBudget - totalSpent;
   const safePerDay = totalBudget > 0 ? Math.max(0, Math.floor(remainingBudget / daysRemaining)) : 0;
-  const projectedMonthSpend = Math.round((totalSpent / Math.max(1, todayDay)) * daysInMonth);
+  const projectedMonthSpend = isFutureMonth
+    ? totalSpent
+    : Math.round((totalSpent / Math.max(1, todayDay)) * daysInMonth);
   const warningCount = progress.filter((p) => p.usagePct >= 80 && !p.isExceeded).length;
   const exceededCount = progress.filter((p) => p.isExceeded).length;
 

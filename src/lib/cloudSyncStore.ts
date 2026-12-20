@@ -10,6 +10,34 @@ export type CloudSyncNamespace =
 
 export const SYSTEM_SYNC_TAG = 'system-sync';
 const MAX_SYNC_PAYLOAD_CHARS = 250_000;
+const DIRTY_PREFIX = 'novalife-cloud-sync-dirty:v1:';
+
+function dirtyKey(userId: string, namespace: CloudSyncNamespace): string {
+  return `${DIRTY_PREFIX}${userId}:${namespace}`;
+}
+
+export function markCloudSyncDirty(userId: string, namespace: CloudSyncNamespace): void {
+  if (typeof window === 'undefined' || !userId) return;
+  try {
+    window.localStorage.setItem(dirtyKey(userId, namespace), String(Date.now()));
+  } catch { /* ignore storage restrictions */ }
+}
+
+export function clearCloudSyncDirty(userId: string, namespace: CloudSyncNamespace): void {
+  if (typeof window === 'undefined' || !userId) return;
+  try {
+    window.localStorage.removeItem(dirtyKey(userId, namespace));
+  } catch { /* ignore storage restrictions */ }
+}
+
+export function isCloudSyncDirty(userId: string, namespace: CloudSyncNamespace): boolean {
+  if (typeof window === 'undefined' || !userId) return false;
+  try {
+    return window.localStorage.getItem(dirtyKey(userId, namespace)) !== null;
+  } catch {
+    return false;
+  }
+}
 
 function nsTag(namespace: CloudSyncNamespace): string {
   return `sync:${namespace}`;
@@ -43,7 +71,10 @@ export async function pushCloudSyncBlob<T>(
   namespace: CloudSyncNamespace,
   payload: T,
 ): Promise<boolean> {
-  if (!supabase || !userId || !isNavigatorOnline()) return false;
+  if (!supabase || !userId || !isNavigatorOnline()) {
+    markCloudSyncDirty(userId, namespace);
+    return false;
+  }
   let serialized: string;
   try {
     serialized = JSON.stringify(payload);
@@ -68,7 +99,12 @@ export async function pushCloudSyncBlob<T>(
         .update({ content: serialized })
         .eq('id', existing.id)
         .eq('user_id', userId);
-      return !error;
+      if (!error) {
+        clearCloudSyncDirty(userId, namespace);
+        return true;
+      }
+      markCloudSyncDirty(userId, namespace);
+      return false;
     }
 
     const { error } = await supabase.from('notes').insert({
@@ -78,8 +114,14 @@ export async function pushCloudSyncBlob<T>(
       note_type: 'note',
       tags: [SYSTEM_SYNC_TAG, nsTag(namespace)],
     });
-    return !error;
+    if (!error) {
+      clearCloudSyncDirty(userId, namespace);
+      return true;
+    }
+    markCloudSyncDirty(userId, namespace);
+    return false;
   } catch {
+    markCloudSyncDirty(userId, namespace);
     return false;
   }
 }

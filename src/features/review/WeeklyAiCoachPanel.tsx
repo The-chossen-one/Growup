@@ -7,6 +7,7 @@ import type { AiCitation, ProposedTaskItem } from '../../lib/domainTypes';
 import { loadEnergyLogs } from '../../lib/energyAndBackup';
 import { formatCurrency, isTransferTransaction } from '../../lib/finance';
 import { shiftDateKey } from '../../lib/schedule';
+import { formatLocalDateKey } from '../../lib/timezone';
 import { useTodayKey } from '../../lib/useTodayKey';
 import { pushProposedTasksToSchedule, sendAiPrompt } from '../ai/aiService';
 import { ProposedTasksCard } from '../ai/ProposedTasksCard';
@@ -20,6 +21,8 @@ export function WeeklyAiCoachPanel() {
   const todayKey = useTodayKey();
   const isOnline = useOnlineStatus();
   const currentMonthKey = todayKey.slice(0, 7);
+  const start7Key = shiftDateKey(todayKey, -6);
+  const prevMonthNeeded = start7Key.slice(0, 7) !== currentMonthKey ? start7Key.slice(0, 7) : null;
 
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<{
@@ -37,8 +40,14 @@ export function WeeklyAiCoachPanel() {
   });
 
   const txQuery = useQuery({
-    queryKey: ['finance', 'transactions', user?.id, currentMonthKey],
-    queryFn: () => (user ? listTransactionsForMonth(user.id, currentMonthKey) : Promise.resolve([])),
+    queryKey: ['finance', 'transactions', user?.id, currentMonthKey, prevMonthNeeded ?? 'single'],
+    queryFn: async () => {
+      if (!user) return [];
+      const cur = await listTransactionsForMonth(user.id, currentMonthKey);
+      if (!prevMonthNeeded) return cur;
+      const prev = await listTransactionsForMonth(user.id, prevMonthNeeded).catch(() => []);
+      return [...cur, ...prev];
+    },
     enabled: Boolean(user),
     staleTime: 2 * 60_000,
   });
@@ -64,12 +73,14 @@ export function WeeklyAiCoachPanel() {
       const streakDays = active7.filter((r) => r.streak_preserved).length;
 
       const last7Expense = (txQuery.data ?? [])
-        .filter(
-          (tx) =>
-            tx.kind === 'expense' &&
-            !isTransferTransaction(tx) &&
-            String(tx.occurred_at).slice(0, 10) >= start7,
-        )
+        .filter((tx) => {
+          if (tx.kind !== 'expense' || isTransferTransaction(tx)) return false;
+          const parsedDate = new Date(tx.occurred_at);
+          const dayKey = !Number.isNaN(parsedDate.getTime())
+            ? formatLocalDateKey(parsedDate)
+            : String(tx.occurred_at).slice(0, 10);
+          return dayKey >= start7;
+        })
         .reduce((s, tx) => s + Number(tx.amount || 0), 0);
 
       const energyLogs = loadEnergyLogs(user.id).filter((e) => e.dateKey >= start7);
@@ -112,15 +123,18 @@ export function WeeklyAiCoachPanel() {
     }
   };
 
-  const handlePush = async (items: ProposedTaskItem[], asToday: boolean) => {
-    if (!user) return;
+  const handlePush = async (items: ProposedTaskItem[], asToday: boolean): Promise<boolean> => {
+    if (!user || !isOnline) return false;
+    setErrorMsg(null);
     setBusy(true);
     try {
       const count = await pushProposedTasksToSchedule(user.id, items, asToday ? todayKey : null);
       await queryClient.invalidateQueries({ queryKey: ['tasks'] });
       pushToast(`Đã đưa ${count} đầu việc tuần mới vào ${asToday ? 'Hôm nay' : 'Backlog'}.`, 'success', true);
+      return true;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không đẩy được đầu việc vào Lịch.');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -166,9 +180,10 @@ export function WeeklyAiCoachPanel() {
         <div className="animate-fade-up mt-4 rounded-xl border border-violet-300/45 bg-white/70 p-4 text-xs leading-relaxed text-slate-800 dark:border-violet-500/30 dark:bg-slate-950/60 dark:text-slate-200">
           <p className="whitespace-pre-wrap">{report.markdown}</p>
           <ProposedTasksCard
+            key={`${report.markdown.length}-${report.markdown.slice(0, 48)}`}
             tasks={report.tasks}
             citations={report.citations}
-            busy={busy}
+            busy={busy || !isOnline}
             onPushToday={(items) => handlePush(items, true)}
             onPushBacklog={(items) => handlePush(items, false)}
           />

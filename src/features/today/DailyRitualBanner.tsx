@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Moon, Sun } from 'lucide-react';
+import { formatDateDmy } from '../../lib/calendar';
 import { shiftDateKey } from '../../lib/schedule';
 import { DEFAULT_TIMEZONE } from '../../lib/timezone';
 import type { TaskRecord } from '../../lib/types';
@@ -18,7 +19,7 @@ function getLocalHour(): number {
     hour: '2-digit',
     hour12: false,
   }).format(new Date());
-  return Number(hourStr);
+  return Number(hourStr) % 24;
 }
 
 export function DailyRitualBanner({
@@ -45,7 +46,7 @@ export function DailyRitualBanner({
           <Sun className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
           <div className="text-xs">
             <p className="font-semibold text-slate-900 dark:text-slate-100">
-              Nghi thức đầu ngày: còn {yesterdayLeftovers.length} việc từ hôm qua ({yesterdayKey}) chưa hoàn thành
+              Nghi thức đầu ngày: còn {yesterdayLeftovers.length} việc từ hôm qua ({formatDateDmy(yesterdayKey).replace(/-/g, '/')}) chưa hoàn thành
             </p>
             <p className="mt-0.5 text-[11px] text-slate-600 dark:text-slate-300">
               Dời nhanh toàn bộ sang hôm nay để tiếp tục xử lý mà không bỏ sót đầu việc.

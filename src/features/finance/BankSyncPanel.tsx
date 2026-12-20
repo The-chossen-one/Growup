@@ -79,7 +79,16 @@ export const BankSyncPanel = memo(function BankSyncPanel({
   );
   const csvFiltered = useMemo(() => filterDuplicateMovements(csvMovements, transactions), [csvMovements, transactions]);
   const activePreview = tab === 'sms' ? smsParsed : csvFiltered;
-  const latestReportedBal = useMemo(() => activePreview.unique.find((m) => m.reportedBalance !== null)?.reportedBalance ?? null, [activePreview.unique]);
+  const latestReportedBal = useMemo(() => {
+    let latest: ParsedBankMovement | null = null;
+    for (const m of activePreview.unique) {
+      if (m.reportedBalance === null) continue;
+      if (!latest || m.occurredAt.localeCompare(latest.occurredAt) >= 0) {
+        latest = m;
+      }
+    }
+    return latest?.reportedBalance ?? null;
+  }, [activePreview.unique]);
   const reconciliation = useMemo(() => {
     if (!activeWallet || latestReportedBal === null) return null;
     const projected = activePreview.unique.reduce((b, m) => b + (m.kind === 'income' ? m.amount : -m.amount), activeWallet.balance);
@@ -137,10 +146,52 @@ export const BankSyncPanel = memo(function BankSyncPanel({
     } finally { setImporting(false); }
   };
 
-  const copyValue = (key: string, value: string) => {
-    void navigator.clipboard?.writeText(value);
-    setCopiedKey(key);
-    window.setTimeout(() => setCopiedKey(null), 2000);
+  const copyValue = async (key: string, value: string) => {
+    try {
+      if (!navigator.clipboard) throw new Error('no-clipboard');
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey(null), 2000);
+    } catch {
+      setErrorMsg('Trình duyệt chặn sao chép tự động — hãy chọn và copy thủ công.');
+    }
+  };
+
+  const handleToggleWebhook = async (linkId: string, nextActive: boolean) => {
+    setErrorMsg(null);
+    try {
+      await toggleBankSyncLink(userId, linkId, nextActive);
+      await loadWebhookData();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không đổi được trạng thái liên kết Webhook.');
+    }
+  };
+
+  const handleRotateWebhook = async (linkId: string) => {
+    if (typeof window !== 'undefined' && !window.confirm('Xoay khóa bí mật mới sẽ vô hiệu hóa ngay khóa cũ. Tiếp tục?')) {
+      return;
+    }
+    setErrorMsg(null);
+    try {
+      const sec = await rotateBankSyncSecret(userId, linkId);
+      setRevealedSecret(sec);
+      setNotice('Đã tạo khóa bí mật mới. Hãy cập nhật khóa mới lên cổng SePay/Casso.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không xoay được khóa bí mật Webhook.');
+    }
+  };
+
+  const handleDeleteWebhook = async (linkId: string) => {
+    if (typeof window !== 'undefined' && !window.confirm('Xóa liên kết Webhook chỉ đọc này?')) {
+      return;
+    }
+    setErrorMsg(null);
+    try {
+      await deleteBankSyncLink(userId, linkId);
+      await loadWebhookData();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Không xóa được liên kết Webhook.');
+    }
   };
 
   return (
@@ -277,9 +328,9 @@ export const BankSyncPanel = memo(function BankSyncPanel({
                         <p className="text-[10px] text-slate-500">{lk.provider.toUpperCase()} • {lk.is_active ? 'Đang bật' : 'Đã ngắt khẩn cấp'}{lk.last_observed_balance !== null ? ` • Số dư quan sát: ${formatMaskedCurrency(lk.last_observed_balance, hideAmounts)}` : ''}</p>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <button type="button" onClick={() => void toggleBankSyncLink(userId, lk.id, !lk.is_active).then(() => loadWebhookData())} className={`rounded-lg border px-2 py-1 text-[11px] font-medium ${lk.is_active ? 'border-amber-400 text-amber-700 dark:text-amber-300' : 'border-emerald-500 text-emerald-700 dark:text-emerald-300'}`}><Power className="inline h-3 w-3" /> {lk.is_active ? 'Ngắt' : 'Bật'}</button>
-                        <button type="button" onClick={() => void rotateBankSyncSecret(userId, lk.id).then((sec) => setRevealedSecret(sec))} className="rounded-lg border border-stone-300 px-2 py-1 text-[11px] dark:border-slate-700"><RefreshCw className="inline h-3 w-3" /> Xoay khóa</button>
-                        <button type="button" aria-label="Xóa liên kết" onClick={() => void deleteBankSyncLink(userId, lk.id).then(() => loadWebhookData())} className="rounded p-1 text-slate-400 hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button>
+                        <button type="button" onClick={() => void handleToggleWebhook(lk.id, !lk.is_active)} className={`rounded-lg border px-2 py-1 text-[11px] font-medium ${lk.is_active ? 'border-amber-400 text-amber-700 dark:text-amber-300' : 'border-emerald-500 text-emerald-700 dark:text-emerald-300'}`}><Power className="inline h-3 w-3" /> {lk.is_active ? 'Ngắt' : 'Bật'}</button>
+                        <button type="button" onClick={() => void handleRotateWebhook(lk.id)} className="rounded-lg border border-stone-300 px-2 py-1 text-[11px] dark:border-slate-700"><RefreshCw className="inline h-3 w-3" /> Xoay khóa</button>
+                        <button type="button" aria-label="Xóa liên kết" onClick={() => void handleDeleteWebhook(lk.id)} className="rounded p-1.5 text-slate-400 hover:text-rose-500"><Trash2 className="h-3.5 w-3.5" /></button>
                       </div>
                     </li>
                   ))}

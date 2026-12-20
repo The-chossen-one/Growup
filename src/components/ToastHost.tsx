@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 
 export type ToastTone = 'success' | 'info' | 'error';
@@ -43,20 +44,19 @@ export function ToastHost() {
       setToasts((prev) => [...prev.slice(-2), { id, message: detail.message!, tone }]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((item) => item.id !== id));
-      }, 3200);
+      }, tone === 'error' ? 6000 : 3400);
     };
 
     window.addEventListener(TOAST_EVENT, onPush);
     return () => window.removeEventListener(TOAST_EVENT, onPush);
   }, []);
 
-  if (toasts.length === 0) return null;
+  if (toasts.length === 0 || typeof document === 'undefined') return null;
 
-  return (
+  return createPortal(
     <div
       aria-live="polite"
-      aria-atomic="true"
-      className="pointer-events-none fixed right-3 bottom-24 z-[70] flex w-[min(360px,calc(100vw-24px))] flex-col gap-2 md:right-5 md:bottom-5"
+      className="pointer-events-none fixed right-3 bottom-24 z-[95] flex w-[min(360px,calc(100vw-24px))] flex-col gap-2 md:right-5 md:bottom-5"
     >
       {toasts.map((item) => (
         <div
@@ -74,7 +74,7 @@ export function ToastHost() {
             {item.tone === 'info' && (
               <Info className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-ring)' }} aria-hidden="true" />
             )}
-            <span className="truncate font-medium text-slate-900 dark:text-slate-100">{item.message}</span>
+            <span className="line-clamp-2 break-words font-medium text-slate-900 dark:text-slate-100">{item.message}</span>
           </div>
           <button
             type="button"
@@ -86,6 +86,7 @@ export function ToastHost() {
           </button>
         </div>
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -59,7 +59,7 @@ export function DailyScheduleView({
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [editingGoalText, setEditingGoalText] = useState('');
 
-  const [selectedTaskTier, setSelectedTaskTier] = useState<TaskImportanceTier>('urgent');
+  const [selectedTaskTier, setSelectedTaskTier] = useState<TaskImportanceTier>('main');
   const [taskTitle, setTaskTitle] = useState('');
   const [taskCat, setTaskCat] = useState<TaskCategory>('work');
   const [taskMin, setTaskMin] = useState(30);
@@ -71,6 +71,10 @@ export function DailyScheduleView({
   useEffect(() => {
     setNoteDraft(dayNote?.text ?? '');
   }, [selectedDate, dayNote?.text]);
+
+  useEffect(() => {
+    setTaskGoalId('');
+  }, [selectedDate]);
 
   const sortedTasks = sortTasksByImportance(dayTasks);
   const mainGoals = dayGoals.filter((g) => parseGoalTier(g.description).tier === 'main');
@@ -300,16 +304,16 @@ export function DailyScheduleView({
           {!sortedTasks.length ? (
             <p className="mt-4 text-xs text-slate-500">Chưa có nhiệm vụ nào cho ngày {formatDateDmy(selectedDate)}.</p>
           ) : (
-            <ul className="mt-3 space-y-2">
+            <div role="list" className="mt-3 space-y-2">
               {sortedTasks.map((task, idx) => (
-                <div key={task.id} className="flex items-start gap-2">
+                <div key={task.id} role="listitem" className="flex items-start gap-2">
                   <span className="num-tabular mt-3 w-6 shrink-0 text-center text-[11px] font-bold text-slate-400">#{idx + 1}</span>
-                  <div className="min-w-0 flex-1">
+                  <ul className="min-w-0 flex-1 list-none p-0">
                     <TaskRowItem task={task} busy={busy} allowCarryOver onToggleDone={onToggleTaskDone} onStartFocus={onStartFocus} onCarryOver={onCarryOver} onDelete={onDeleteTask} />
-                  </div>
+                  </ul>
                 </div>
               ))}
-            </ul>
+            </div>
           )}
         </section>
 

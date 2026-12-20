@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { pullCloudSyncBlob, pushCloudSyncBlob } from './cloudSyncStore';
+import { markCloudSyncDirty, pullCloudSyncBlob, pushCloudSyncBlob } from './cloudSyncStore';
 import type { DailyReviewRecord } from './domainTypes';
 import {
   loadDebts,
@@ -119,8 +119,9 @@ export function saveEnergyLog(
 }
 
 export async function syncEnergyLogsFromCloud(userId: string): Promise<EnergyLogEntry[]> {
-  const local = loadEnergyLogs(userId);
   const remote = await pullCloudSyncBlob<EnergyLogEntry[]>(userId, 'energy-sleep-logs');
+  // Re-read latest local entries AFTER cloud await so taps made during fetch are never overwritten
+  const local = loadEnergyLogs(userId);
   if (!remote || !Array.isArray(remote.data)) return local;
   if (remote.data.length === 0 && local.length > 0) {
     void pushCloudSyncBlob(userId, 'energy-sleep-logs', local);
@@ -309,11 +310,21 @@ export function restoreBackupData(
   const { datasets, localExtras } = preview.payload;
   if (localExtras.milestones.length) saveMilestones(userId, localExtras.milestones);
   if (localExtras.scheduleTemplates.length) saveScheduleTemplates(userId, localExtras.scheduleTemplates);
-  if (localExtras.fixedExpenses.length) saveFixedExpenseTemplates(userId, localExtras.fixedExpenses);
-  if (localExtras.debts.length) saveDebts(userId, localExtras.debts);
-  if (localExtras.savingsJars.length) saveSavingsJars(userId, localExtras.savingsJars);
+  if (localExtras.fixedExpenses.length) {
+    saveFixedExpenseTemplates(userId, localExtras.fixedExpenses);
+    markCloudSyncDirty(userId, 'finance-fixed-bills');
+  }
+  if (localExtras.debts.length) {
+    saveDebts(userId, localExtras.debts);
+    markCloudSyncDirty(userId, 'finance-debts');
+  }
+  if (localExtras.savingsJars.length) {
+    saveSavingsJars(userId, localExtras.savingsJars);
+    markCloudSyncDirty(userId, 'finance-jars');
+  }
   if (localExtras.energyLogs.length && typeof window !== 'undefined') {
     window.localStorage.setItem(`${ENERGY_PREFIX}${userId}`, JSON.stringify(localExtras.energyLogs));
+    markCloudSyncDirty(userId, 'energy-sleep-logs');
   }
 
   let restoredDatasets = 0;

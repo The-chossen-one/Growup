@@ -21,7 +21,7 @@ export function DataBackupPanel() {
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<ParsedBackupPreview | null>(null);
-  const monthKey = formatMonthKey(new Date());
+  const [monthKey, setMonthKey] = useState(() => formatMonthKey(new Date()));
 
   const handleExportJson = () => {
     if (!user) return;
@@ -55,9 +55,13 @@ export function DataBackupPanel() {
   const handleConfirmRestore = () => {
     if (!user || !preview) return;
     setError(null);
-    const count = restoreBackupData(queryClient, user.id, preview);
-    setPreview(null);
-    setStatus(`Đã khôi phục thành công ${count} tập dữ liệu và toàn bộ tiện ích cá nhân từ bản sao lưu.`);
+    try {
+      const count = restoreBackupData(queryClient, user.id, preview);
+      setPreview(null);
+      setStatus(`Đã khôi phục thành công ${count} tập dữ liệu và toàn bộ tiện ích cá nhân từ bản sao lưu.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể khôi phục bản sao lưu. Vui lòng thử lại.');
+    }
   };
 
   const handleExportMonthCsv = async () => {
@@ -97,7 +101,19 @@ export function DataBackupPanel() {
         Xử lý 100% trên thiết bị (chạy được cả Offline, không gửi dữ liệu qua bên thứ ba).
       </p>
 
-      <div className="mt-4 flex flex-wrap gap-2.5">
+      <div className="mt-4 flex flex-wrap items-center gap-2.5">
+        <label className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-stone-300 bg-white/80 px-3 py-1.5 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+          <span>Tháng CSV:</span>
+          <input
+            type="month"
+            aria-label="Chọn tháng xuất CSV"
+            value={monthKey}
+            onChange={(e) => {
+              if (e.target.value) setMonthKey(e.target.value);
+            }}
+            className="bg-transparent text-xs font-semibold outline-none"
+          />
+        </label>
         <button
           type="button"
           disabled={busy}
@@ -144,6 +160,9 @@ export function DataBackupPanel() {
             Gồm {preview.datasetCount} tập dữ liệu cache, {preview.milestonesCount} mốc đếm ngược,{' '}
             {preview.debtsCount} sổ vay/cho vay, {preview.jarsCount} hũ tiết kiệm, {preview.templatesCount} mẫu lặp và{' '}
             {preview.energyCount} nhật ký năng lượng.
+          </p>
+          <p className="mt-1 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+            Lưu ý: Khôi phục sẽ ghi đè toàn bộ dữ liệu tiện ích cục bộ hiện tại trên thiết bị này.
           </p>
           <div className="mt-2.5 flex items-center gap-2">
             <button

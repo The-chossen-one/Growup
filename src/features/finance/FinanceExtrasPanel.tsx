@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, Cloud, HandCoins, PiggyBank, Plus, Repeat, Trash2 } from 'lucide-react';
 import { useOnlineStatus } from '../../components/OfflineStatusBar';
-import { pullCloudSyncBlob, pushCloudSyncBlob } from '../../lib/cloudSyncStore';
+import { isCloudSyncDirty, pullCloudSyncBlob, pushCloudSyncBlob } from '../../lib/cloudSyncStore';
 import { formatDateDmy } from '../../lib/calendar';
 import type { WalletRecord } from '../../lib/domainTypes';
 import { formatCurrency, parseAmountInput } from '../../lib/finance';
@@ -53,6 +53,7 @@ export function FinanceExtrasPanel({
   const [billName, setBillName] = useState('');
   const [billKind, setBillKind] = useState<'expense' | 'income'>('expense');
   const [billAmount, setBillAmount] = useState('');
+  const [confirmApplyBills, setConfirmApplyBills] = useState(false);
   const [cloudSynced, setCloudSynced] = useState(false);
 
   useEffect(() => {
@@ -67,19 +68,27 @@ export function FinanceExtrasPanel({
       pullCloudSyncBlob<FixedExpenseTemplate[]>(userId, 'finance-fixed-bills'),
     ]).then(([remoteDebts, remoteJars, remoteBills]) => {
       if (!active) return;
-      if (remoteDebts && Array.isArray(remoteDebts.data) && remoteDebts.data.length > 0) {
+      if (isCloudSyncDirty(userId, 'finance-debts')) {
+        void pushCloudSyncBlob(userId, 'finance-debts', loadDebts(userId));
+      } else if (remoteDebts && Array.isArray(remoteDebts.data) && remoteDebts.data.length > 0) {
         setDebts(remoteDebts.data);
         saveDebts(userId, remoteDebts.data);
       } else if (loadDebts(userId).length > 0) {
         void pushCloudSyncBlob(userId, 'finance-debts', loadDebts(userId));
       }
-      if (remoteJars && Array.isArray(remoteJars.data) && remoteJars.data.length > 0) {
+
+      if (isCloudSyncDirty(userId, 'finance-jars')) {
+        void pushCloudSyncBlob(userId, 'finance-jars', loadSavingsJars(userId));
+      } else if (remoteJars && Array.isArray(remoteJars.data) && remoteJars.data.length > 0) {
         setJars(remoteJars.data);
         saveSavingsJars(userId, remoteJars.data);
       } else if (loadSavingsJars(userId).length > 0) {
         void pushCloudSyncBlob(userId, 'finance-jars', loadSavingsJars(userId));
       }
-      if (remoteBills && Array.isArray(remoteBills.data) && remoteBills.data.length > 0) {
+
+      if (isCloudSyncDirty(userId, 'finance-fixed-bills')) {
+        void pushCloudSyncBlob(userId, 'finance-fixed-bills', loadFixedExpenseTemplates(userId));
+      } else if (remoteBills && Array.isArray(remoteBills.data) && remoteBills.data.length > 0) {
         setFixedBills(remoteBills.data);
         saveFixedExpenseTemplates(userId, remoteBills.data);
       } else if (loadFixedExpenseTemplates(userId).length > 0) {
@@ -154,18 +163,21 @@ export function FinanceExtrasPanel({
   const handleTopUpJar = async (jar: SavingsJar) => {
     const addVal = parseAmountInput(jarAddMap[jar.id] ?? '');
     if (addVal <= 0) return;
+    if (!activeWalletId) {
+      setNotice('Vui lòng tạo ít nhất 1 ví trước khi nạp vào hũ tiết kiệm.');
+      return;
+    }
+    const ok = await onAddTransaction({
+      wallet_id: activeWalletId,
+      category_id: null,
+      kind: 'expense',
+      amount: addVal,
+      note: `Tích lũy vào hũ: ${jar.name}`,
+    });
+    if (!ok) return;
     persistJars(jars.map((j) => (j.id === jar.id ? { ...j, savedAmount: j.savedAmount + addVal } : j)));
     setJarAddMap((prev) => ({ ...prev, [jar.id]: '' }));
-    if (activeWalletId) {
-      await onAddTransaction({
-        wallet_id: activeWalletId,
-        category_id: null,
-        kind: 'expense',
-        amount: addVal,
-        note: `Tích lũy vào hũ: ${jar.name}`,
-      });
-    }
-    setNotice(`Đã nạp ${fmt(addVal)} vào hũ "${jar.name}".`);
+    setNotice(`Đã nạp ${fmt(addVal)} vào hũ "${jar.name}" và trừ từ ví.`);
   };
 
   const handleAddBill = (e: FormEvent) => {
@@ -179,6 +191,11 @@ export function FinanceExtrasPanel({
 
   const handleApplyAllBills = async () => {
     if (!activeWalletId || !fixedBills.length) { setNotice('Cần có ít nhất 1 ví và 1 khoản cố định.'); return; }
+    if (!confirmApplyBills) {
+      setConfirmApplyBills(true);
+      return;
+    }
+    setConfirmApplyBills(false);
     let count = 0;
     for (const bill of fixedBills) {
       const ok = await onAddTransaction({
@@ -196,7 +213,7 @@ export function FinanceExtrasPanel({
   return (
     <section className="glass-panel rounded-2xl p-5">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="inline-flex rounded-xl border border-stone-200 p-0.5 dark:border-slate-700">
+        <div className="flex flex-wrap rounded-xl border border-stone-200 p-0.5 dark:border-slate-700">
           {[
             { key: 'debts', label: 'Vay / Cho vay', icon: HandCoins },
             { key: 'jars', label: 'Hũ Tiết kiệm', icon: PiggyBank },
@@ -312,9 +329,31 @@ export function FinanceExtrasPanel({
         <div className="mt-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-slate-500">Lưu các khoản thu/chi lặp lại hằng tháng và ghi nhận toàn bộ bằng 1 chạm.</p>
-            <button type="button" disabled={busy || !fixedBills.length} onClick={() => void handleApplyAllBills()} className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40 dark:bg-amber-400 dark:text-slate-950">
-              Ghi nhận cả {fixedBills.length} khoản tháng này
-            </button>
+            <div className="flex items-center gap-1.5">
+              {confirmApplyBills && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmApplyBills(false)}
+                  className="rounded-xl border border-stone-300 px-2.5 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                >
+                  Hủy
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busy || !fixedBills.length}
+                onClick={() => void handleApplyAllBills()}
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold disabled:opacity-40 ${
+                  confirmApplyBills
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                    : 'bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950'
+                }`}
+              >
+                {confirmApplyBills
+                  ? `Xác nhận ghi ${fixedBills.length} khoản?`
+                  : `Ghi nhận cả ${fixedBills.length} khoản tháng này`}
+              </button>
+            </div>
           </div>
           <form onSubmit={handleAddBill} className="grid grid-cols-1 gap-2 sm:grid-cols-12">
             <select aria-label="Loại khoản cố định" value={billKind} onChange={(e) => setBillKind(e.target.value as 'expense' | 'income')} className="rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs sm:col-span-2 dark:border-slate-700 dark:bg-slate-950">

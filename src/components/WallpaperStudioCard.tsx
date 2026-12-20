@@ -57,6 +57,11 @@ export function WallpaperStudioCard() {
     return () => {
       mounted = false;
       window.cancelAnimationFrame(sliderRafRef.current);
+      if (Object.keys(pendingPatchRef.current).length > 0) {
+        const flushed = pendingPatchRef.current;
+        pendingPatchRef.current = {};
+        saveWallpaperSettings(flushed);
+      }
       window.removeEventListener(WALLPAPER_CHANGE_EVENT, sync);
       activeUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
       activeUrlsRef.current = [];
@@ -114,7 +119,7 @@ export function WallpaperStudioCard() {
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-slate-100">
             <Film className="h-4 w-4" style={{ color: 'var(--accent-ring)' }} aria-hidden="true" />
-            <span>Wallpaper Engine & Live Video (giống TickTock)</span>
+            <span>Wallpaper Engine & Live Video (giống TikTok)</span>
           </h2>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             Chọn cảnh động dựng sẵn hoặc tải ảnh (JPG/PNG/WebP/GIF) và video TikTok/MP4 lặp mượt từ máy. Lưu ngoại tuyến 100% trong thiết bị.

@@ -1,4 +1,5 @@
 import type { ExpenseCategoryRecord, TransactionKind, TransactionRecord } from './domainTypes';
+import { formatLocalDateKey } from './timezone';
 
 export interface ParsedBankMovement {
   externalId: string;
@@ -58,12 +59,21 @@ function quickHash(input: string): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
-function parseVndNumber(raw: string): number {
+function parseVndNumberAllowZero(raw: string): number | null {
   const cleaned = raw.replace(/\s+/g, '').replace(/(?:vnd|vnđ|đ|d)$/i, '').replace(/[.,]00$/, '');
   const digits = cleaned.replace(/[^\d]/g, '');
-  if (!digits) return 0;
+  if (!digits) return null;
   const num = Number(digits);
-  return Number.isSafeInteger(num) && num > 0 ? num : 0;
+  return Number.isSafeInteger(num) && num >= 0 ? num : null;
+}
+
+function parseVndNumber(raw: string): number {
+  const val = parseVndNumberAllowZero(raw);
+  return val !== null && val > 0 ? val : 0;
+}
+
+function escapeBankRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 function detectInstitution(line: string): string {
@@ -81,7 +91,11 @@ function matchCategory(
   const lower = note.toLowerCase();
   const pool = categories.filter((c) => c.kind === kind);
   for (const h of kind === 'income' ? INCOME_HINTS : EXPENSE_HINTS) {
-    if (h.kws.some((kw) => lower.includes(kw))) {
+    if (
+      h.kws.some((kw) =>
+        new RegExp(`(?:^|[\\s,.;:()\\-_/\\[\\]])${escapeBankRegex(kw)}(?=$|[\\s,.;:()\\-_/\\[\\]])`, 'i').test(lower),
+      )
+    ) {
       const hit = pool.find((c) => c.name.toLowerCase().includes(h.target));
       if (hit) return hit.id;
     }
@@ -90,10 +104,20 @@ function matchCategory(
 }
 
 function extractDateIso(line: string, fallbackIso: string): string {
-  const dmy = /(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(line);
-  if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}T${dmy[4] ?? '09'}:${dmy[5] ?? '00'}:${dmy[6] ?? '00'}+07:00`;
-  const ymd = /(\d{4})-(\d{2})-(\d{2})(?:[T\s](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(line);
-  if (ymd) return `${ymd[1]}-${ymd[2]}-${ymd[3]}T${ymd[4] ?? '09'}:${ymd[5] ?? '00'}:${ymd[6] ?? '00'}+07:00`;
+  const dmy = /(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(line);
+  if (dmy) {
+    const d = dmy[1].padStart(2, '0');
+    const m = dmy[2].padStart(2, '0');
+    const hh = (dmy[4] ?? '09').padStart(2, '0');
+    return `${dmy[3]}-${m}-${d}T${hh}:${dmy[5] ?? '00'}:${dmy[6] ?? '00'}+07:00`;
+  }
+  const ymd = /(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(line);
+  if (ymd) {
+    const m = ymd[2].padStart(2, '0');
+    const d = ymd[3].padStart(2, '0');
+    const hh = (ymd[4] ?? '09').padStart(2, '0');
+    return `${ymd[1]}-${m}-${d}T${hh}:${ymd[5] ?? '00'}:${ymd[6] ?? '00'}+07:00`;
+  }
   return fallbackIso;
 }
 
@@ -125,9 +149,9 @@ export function parseVietnameseBankNotifications(
     }
     if (!kind || amount <= 0 || amount > 50_000_000_000) continue;
 
-    const balMatch = /(?:số dư(?:\s+hiện tại|\s+khả dụng)?|so du|sd)\s*[:.]?\s*([+-]?\d{1,3}(?:[.,]\d{3})+|\d{4,12})/i.exec(line);
-    const reportedBalance = balMatch ? parseVndNumber(balMatch[1]) : null;
-    const refMatch = /(?:nd|nội dung|noi dung|ref|mô tả|lời nhắn|tại)\s*[:.]?\s*(.+)$/i.exec(line);
+    const balMatch = /(?<![\p{L}\p{N}])(?:số dư(?:\s+hiện tại|\s+khả dụng)?|so du|sd)(?![\p{L}\p{N}])\s*[:.]?\s*([+-]?\d{1,3}(?:[.,]\d{3})+|[+-]?\d{1,12})(?![.,]\d)(?=\s*(?:vn[dđ]|đ|d(?![\p{L}\p{N}])|[.,;]|$))/iu.exec(line);
+    const reportedBalance = balMatch ? parseVndNumberAllowZero(balMatch[1]) : null;
+    const refMatch = /(?<![\p{L}\p{N}])(?:nd|nội dung|noi dung|ref|mô tả|lời nhắn|tại)(?![\p{L}\p{N}])\s*[:.]?\s*(.+)$/iu.exec(line);
     const rawNote = refMatch ? refMatch[1].trim() : line;
     const note = `[${institution}] ${rawNote.replace(/\s+/g, ' ').slice(0, 180)}`;
     const occurredAt = extractDateIso(line, nowIso);
@@ -174,16 +198,21 @@ export function parseBankStatementCsv(
   if (lines.length < 2) return [];
 
   const delimiter = lines[0].includes('\t') ? '\t' : lines[0].includes(';') && !lines[0].includes(',') ? ';' : ',';
-  const headers = splitCsvLine(lines[0], delimiter).map((h) => h.toLowerCase());
-  const findCol = (patterns: string[]) => headers.findIndex((h) => patterns.some((p) => h.includes(p)));
+  const headers = splitCsvLine(lines[0], delimiter).map((h) => h.toLowerCase().trim());
+  const usedCols = new Set<number>();
+  const findCol = (patterns: RegExp[]) => {
+    const idx = headers.findIndex((h, i) => !usedCols.has(i) && patterns.some((rx) => rx.test(h)));
+    if (idx >= 0) usedCols.add(idx);
+    return idx;
+  };
 
-  const dateCol = findCol(['ngày', 'ngay', 'date', 'thời gian', 'time']);
-  const debitCol = findCol(['ghi nợ', 'ghi no', 'debit', 'chi', 'rút', 'tiền ra', 'out']);
-  const creditCol = findCol(['ghi có', 'ghi co', 'credit', 'thu', 'tiền vào', 'in']);
-  const amountCol = findCol(['số tiền', 'so tien', 'amount']);
-  const descCol = findCol(['nội dung', 'noi dung', 'diễn giải', 'dien giai', 'description', 'ghi chú', 'mô tả']);
-  const balCol = findCol(['số dư', 'so du', 'balance']);
-  const refCol = findCol(['mã gd', 'ma gd', 'ref', 'trace', 'id']);
+  const dateCol = findCol([/ngày|ngay|\bdate\b|thời gian|\btime\b/]);
+  const balCol = findCol([/số dư|so du|\bbalance\b/]);
+  const descCol = findCol([/nội dung|noi dung|diễn giải|dien giai|\bdescription\b|ghi chú|mô tả|chi tiết/]);
+  const refCol = findCol([/mã gd|ma gd|\bref\b|\btrace\b|^id$/]);
+  const debitCol = findCol([/ghi nợ|ghi no|\bdebit\b|\bchi tiêu\b|^chi$|rút|tiền ra|\bmoney out\b|\bcash out\b/]);
+  const creditCol = findCol([/ghi có|ghi co|\bcredit\b|\bthu nhập\b|^thu$|tiền vào|\bmoney in\b|\bcash in\b/]);
+  const amountCol = findCol([/số tiền|so tien|\bamount\b/]);
   const nowIso = new Date().toISOString();
   const results: ParsedBankMovement[] = [];
 
@@ -207,7 +236,7 @@ export function parseBankStatementCsv(
 
     const desc = (descCol >= 0 ? cols[descCol] : '') || 'Giao dịch sao kê';
     const occurredAt = dateCol >= 0 ? extractDateIso(cols[dateCol] ?? '', nowIso) : nowIso;
-    const reportedBalance = balCol >= 0 ? parseVndNumber(cols[balCol] ?? '') || null : null;
+    const reportedBalance = balCol >= 0 ? parseVndNumberAllowZero(cols[balCol] ?? '') : null;
     const ref = refCol >= 0 ? (cols[refCol] ?? '').trim() : '';
     const note = `[${institution}] ${desc.replace(/\s+/g, ' ').slice(0, 180)}`;
     const externalId = ref
@@ -228,13 +257,19 @@ export function parseBankStatementCsv(
   return results;
 }
 
+function toLocalDayKey(iso: string): string {
+  const parsed = new Date(iso);
+  if (!Number.isNaN(parsed.getTime())) return formatLocalDateKey(parsed);
+  return String(iso).slice(0, 10);
+}
+
 export function filterDuplicateMovements(
   parsed: ParsedBankMovement[],
   existingTransactions: Pick<TransactionRecord, 'kind' | 'amount' | 'occurred_at' | 'note'>[],
 ): { unique: ParsedBankMovement[]; duplicateCount: number } {
   const existingKeys = new Set<string>();
   for (const tx of existingTransactions) {
-    const day = String(tx.occurred_at).slice(0, 10);
+    const day = toLocalDayKey(tx.occurred_at);
     const normNote = (tx.note ?? '').toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 32);
     existingKeys.add(`${tx.kind}|${Math.round(Number(tx.amount))}|${day}|${normNote}`);
   }
@@ -243,7 +278,7 @@ export function filterDuplicateMovements(
   let duplicateCount = 0;
 
   for (const item of parsed) {
-    const day = item.occurredAt.slice(0, 10);
+    const day = toLocalDayKey(item.occurredAt);
     const normNote = item.note.toLowerCase().replace(/\s+/g, ' ').trim().slice(0, 32);
     const sig = `${item.kind}|${Math.round(item.amount)}|${day}|${normNote}`;
     if (existingKeys.has(sig) || seenBatch.has(item.externalId) || seenBatch.has(sig)) {

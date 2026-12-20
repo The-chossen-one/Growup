@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Flame } from 'lucide-react';
 import { build90DayHeatmapCells } from '../../lib/analytics';
+import { formatDateDmy } from '../../lib/calendar';
 import { useTodayKey } from '../../lib/useTodayKey';
 import { useAuth } from '../auth/AuthContext';
 import { listRecentDailyReviews } from './reviewService';
@@ -17,6 +18,7 @@ const LEVEL_COLORS: Record<0 | 1 | 2 | 3 | 4, string> = {
 export function DisciplineHeatmap() {
   const { user } = useAuth();
   const todayKey = useTodayKey();
+  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
 
   const historyQuery = useQuery({
     queryKey: ['review', 'history', user?.id, todayKey],
@@ -30,6 +32,8 @@ export function DisciplineHeatmap() {
     [historyQuery.data, todayKey],
   );
   const preservedCount = cells.filter((c) => c.streakPreserved).length;
+  const activeCell =
+    cells.find((c) => c.dateKey === selectedDateKey) ?? cells[cells.length - 1] ?? null;
 
   return (
     <section className="glass-panel rounded-2xl p-5">
@@ -40,7 +44,7 @@ export function DisciplineHeatmap() {
             <span>Bản đồ nhiệt kỷ luật (12 tuần gần nhất)</span>
           </h2>
           <p className="text-[11px] text-slate-500">
-            Tự động đồng bộ từ Lịch, Focus và Thói quen (không cần chốt sổ thủ công) — đạt kỷ luật {preservedCount}/84 ngày
+            Tự động đồng bộ từ Lịch, Focus và Thói quen — đạt kỷ luật {preservedCount}/84 ngày (chạm vào ô để xem chi tiết ngày)
           </p>
         </div>
         <div className="flex items-center gap-1 text-[10px] text-slate-500">
@@ -53,14 +57,31 @@ export function DisciplineHeatmap() {
       </div>
 
       <div className="mt-4 grid grid-cols-12 gap-1 sm:grid-cols-14">
-        {cells.map((cell) => (
-          <div
-            key={cell.dateKey}
-            title={`${cell.dateKey}: ${cell.disciplinePct}%${cell.streakPreserved ? ' (Giữ Streak)' : ''}`}
-            className={`aspect-square rounded-[4px] transition hover:scale-110 ${LEVEL_COLORS[cell.level]}`}
-          />
-        ))}
+        {cells.map((cell) => {
+          const isSelected = activeCell?.dateKey === cell.dateKey;
+          return (
+            <button
+              key={cell.dateKey}
+              type="button"
+              aria-pressed={isSelected}
+              aria-label={`Ngày ${formatDateDmy(cell.dateKey).replace(/-/g, '/')}: ${cell.disciplinePct}% kỷ luật${cell.streakPreserved ? ', giữ Streak' : ''}`}
+              title={`${formatDateDmy(cell.dateKey).replace(/-/g, '/')}: ${cell.disciplinePct}%${cell.streakPreserved ? ' (Giữ Streak)' : ''}`}
+              onClick={() => setSelectedDateKey(cell.dateKey)}
+              className={`aspect-square rounded-[4px] transition-colors focus:outline-none focus:ring-2 focus:ring-amber-500 ${LEVEL_COLORS[cell.level]} ${
+                isSelected ? 'ring-2 ring-slate-900 dark:ring-white' : ''
+              }`}
+            />
+          );
+        })}
       </div>
+
+      {activeCell && (
+        <p className="num-tabular mt-3 text-[11px] text-slate-600 dark:text-slate-300">
+          Ngày <strong>{formatDateDmy(activeCell.dateKey).replace(/-/g, '/')}</strong>: Kỷ luật{' '}
+          <strong>{activeCell.disciplinePct}%</strong>
+          {activeCell.streakPreserved ? ' • Giữ Streak' : ' • Chưa đạt ngưỡng Streak'}
+        </p>
+      )}
     </section>
   );
 }

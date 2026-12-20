@@ -8,6 +8,8 @@ import { createNote } from '../features/notes/noteService';
 import { createTask } from '../features/schedule/taskService';
 import type { GoalRecord, NoteRecord, TransactionRecord, WalletRecord } from '../lib/domainTypes';
 import { formatCurrency, stripTransferTag } from '../lib/finance';
+import { formatMaskedCurrency } from '../lib/privacyLock';
+import { usePrivacy } from './PrivacyContext';
 import {
   parseQuickCaptureCommand,
   searchGlobalItems,
@@ -26,10 +28,12 @@ export function triggerQuickCaptureModal(): void {
 
 export function QuickCaptureModal() {
   const { user } = useAuth();
+  const { hideAmounts } = usePrivacy();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const todayKey = useTodayKey();
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
 
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<'capture' | 'search'>('capture');
@@ -58,10 +62,20 @@ export function QuickCaptureModal() {
   }, []);
 
   useEffect(() => {
+    if (closeTimerRef.current) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     if (open) {
       setErrorMsg(null);
       window.setTimeout(() => inputRef.current?.focus(), 30);
     }
+    return () => {
+      if (closeTimerRef.current) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
   }, [open]);
 
   const parsed = mode === 'capture' ? parseQuickCaptureCommand(raw) : null;
@@ -92,7 +106,7 @@ export function QuickCaptureModal() {
             id: tx.id,
             kind: 'transaction',
             title: stripTransferTag(tx.note || '') || (tx.kind === 'income' ? 'Thu nhập' : 'Chi tiêu'),
-            subtitle: `${tx.kind === 'income' ? '+' : '-'}${formatCurrency(tx.amount)} • ${String(tx.occurred_at).slice(0, 10)}`,
+            subtitle: `${tx.kind === 'income' ? '+' : '-'}${formatMaskedCurrency(tx.amount, hideAmounts)} • ${String(tx.occurred_at).slice(0, 10)}`,
             path: '/finance',
           });
         }
@@ -121,10 +135,17 @@ export function QuickCaptureModal() {
       }
     }
     return searchGlobalItems(raw, pool, 12);
-  }, [open, mode, raw, queryClient]);
+  }, [open, mode, raw, queryClient, hideAmounts]);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (mode === 'search') {
+      if (searchResults.length > 0) {
+        setOpen(false);
+        navigate(searchResults[0].path);
+      }
+      return;
+    }
     if (!user || !parsed) return;
     setErrorMsg(null);
     setFeedback(null);
@@ -168,7 +189,8 @@ export function QuickCaptureModal() {
         setFeedback(`Đã lưu ghi chú nhanh: ${parsed.title}`);
       }
       setRaw('');
-      window.setTimeout(() => {
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null;
         setFeedback(null);
         setOpen(false);
       }, 650);
@@ -338,18 +360,25 @@ export function QuickCaptureModal() {
           )}
 
           <div className="flex flex-wrap gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-            <button type="button" onClick={() => setRaw('v: Tập trung học 45p p1 ')} className="rounded-lg border border-stone-200 px-2 py-1 hover:bg-stone-100 dark:border-slate-800 dark:hover:bg-slate-800">
-              <code>v:</code> Việc mới
-            </button>
-            <button type="button" onClick={() => setRaw('c: 50k ')} className="rounded-lg border border-stone-200 px-2 py-1 hover:bg-stone-100 dark:border-slate-800 dark:hover:bg-slate-800">
-              <code>c:</code> Chi tiêu
-            </button>
-            <button type="button" onClick={() => setRaw('thu: 500k ')} className="rounded-lg border border-stone-200 px-2 py-1 hover:bg-stone-100 dark:border-slate-800 dark:hover:bg-slate-800">
-              <code>thu:</code> Thu nhập
-            </button>
-            <button type="button" onClick={() => setRaw('n: ')} className="rounded-lg border border-stone-200 px-2 py-1 hover:bg-stone-100 dark:border-slate-800 dark:hover:bg-slate-800">
-              <code>n:</code> Ghi chú
-            </button>
+            {[
+              { code: 'v:', label: 'Việc mới', template: 'v: ' },
+              { code: 'c:', label: 'Chi tiêu', template: 'c: ' },
+              { code: 'thu:', label: 'Thu nhập', template: 'thu: ' },
+              { code: 'n:', label: 'Ghi chú', template: 'n: ' },
+            ].map((chip) => (
+              <button
+                key={chip.code}
+                type="button"
+                onClick={() => {
+                  setMode('capture');
+                  setRaw(chip.template);
+                  window.setTimeout(() => inputRef.current?.focus(), 20);
+                }}
+                className="rounded-lg border border-stone-200 px-2 py-1 hover:bg-stone-100 dark:border-slate-800 dark:hover:bg-slate-800"
+              >
+                <code>{chip.code}</code> {chip.label}
+              </button>
+            ))}
           </div>
         </form>
       </div>

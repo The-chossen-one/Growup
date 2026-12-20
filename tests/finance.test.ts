@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_FINANCE_CATEGORIES,
   computeBudgetProgress,
+  computeSafeToSpendDaily,
   filterWalletsForCategory,
   formatAmountInput,
   formatCurrency,
@@ -177,5 +178,24 @@ describe('finance helpers', () => {
     expect(groups[0].sharePct).toBe(67);
     expect(groups[0].items.map((i) => i.id)).toEqual(['t2', 't1']);
     expect(groups[3].sharePct).toBe(100);
+  });
+
+  it('computes safe-to-spend against budgeted categories only and supports future months', () => {
+    const budgets = [{ id: 'b1', category_id: 'food', limit_amount: 3_000_000 }];
+    const txs = [
+      { category_id: 'food', kind: 'expense' as const, amount: 1_000_000 },
+      // Unbudgeted rent expense should not wipe out the budgeted food Safe-to-Spend allowance
+      { category_id: 'rent', kind: 'expense' as const, amount: 5_000_000 },
+    ];
+    // On Dec 22 -> 10 days left (22..31): remaining = 2,000,000 -> 200,000/day
+    const current = computeSafeToSpendDaily(budgets, txs, '2026-12', '2026-12-22');
+    expect(current.daysRemaining).toBe(10);
+    expect(current.remainingBudget).toBe(2_000_000);
+    expect(current.safePerDay).toBe(200_000);
+
+    // Future month (2027-01 has 31 days) -> full 31 days remaining, not 1 day
+    const future = computeSafeToSpendDaily(budgets, [], '2027-01', '2026-12-22');
+    expect(future.daysRemaining).toBe(31);
+    expect(future.safePerDay).toBe(Math.floor(3_000_000 / 31));
   });
 });

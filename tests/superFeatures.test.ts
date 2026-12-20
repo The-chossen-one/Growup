@@ -137,6 +137,26 @@ describe('Voice Vietnamese Finance Parser & Receipt AI JSON Parser', () => {
       products: ['Sữa rửa mặt', 'Bông tẩy trang'],
     });
   });
+
+  it('handles compound Vietnamese amounts, word-boundary category matching, and dotted receipt totals', () => {
+    expect(extractVietnameseAmount('đóng tiền nhà 2 triệu 500k')).toBe(2_500_000);
+    expect(extractVietnameseAmount('mua xe 15 tr 250')).toBe(15_250_000);
+
+    const categories = [
+      { id: 'c-eat', name: 'Ăn uống', kind: 'expense' as const },
+      { id: 'c-move', name: 'Di chuyển', kind: 'expense' as const },
+    ];
+    const wallets = [{ id: 'w-cash', name: 'Tiền mặt', wallet_type: 'cash' as const }];
+
+    // "xăng" contains substring "ăn", must still classify under "Di chuyển", never "Ăn uống"
+    const fuel = parseVietnameseFinanceSpeech('đổ xăng 100k', categories, wallets);
+    expect(fuel.amount).toBe(100_000);
+    expect(fuel.categoryId).toBe('c-move');
+
+    // Dotted Vietnamese currency strings from OCR must not be parsed as decimals (45.000 -> 45000)
+    expect(parseReceiptAiJson('{"amount": "45.000 đ", "kind": "expense", "note": "Cà phê"}')?.amount).toBe(45_000);
+    expect(parseReceiptAiJson('{"amount": "1.250.000", "kind": "expense", "note": "Siêu thị"}')?.amount).toBe(1_250_000);
+  });
 });
 
 describe('Recurring Tasks, Offline Ambient Audio, Global Search, Sleep & PWA Shortcuts', () => {

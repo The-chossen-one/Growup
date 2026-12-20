@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, BellRing, Check, Play, X } from 'lucide-react';
@@ -35,6 +35,7 @@ export const ScheduleAlarmHost = memo(function ScheduleAlarmHost() {
 
   const [prefs, setPrefs] = useState<AlarmPreferences>(() => loadAlarmPreferences());
   const [alerts, setAlerts] = useState<ActiveAlarmAlert[]>([]);
+  const [busyAlertId, setBusyAlertId] = useState<string | null>(null);
   const firedRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -54,7 +55,7 @@ export const ScheduleAlarmHost = memo(function ScheduleAlarmHost() {
     staleTime: 2 * 60_000,
   });
 
-  const tasks = todayTasksQuery.data ?? [];
+  const tasks = useMemo(() => todayTasksQuery.data ?? [], [todayTasksQuery.data]);
 
   useEffect(() => {
     if (!user) return;
@@ -93,9 +94,13 @@ export const ScheduleAlarmHost = memo(function ScheduleAlarmHost() {
         firedRef.current.add(key);
 
         if (prefs.autoMissEnabled) {
-          await markTaskMissed(task);
-          void queryClient.invalidateQueries({ queryKey: ['tasks'] });
-          void queryClient.invalidateQueries({ queryKey: ['review'] });
+          try {
+            await markTaskMissed(task);
+            void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+            void queryClient.invalidateQueries({ queryKey: ['review'] });
+          } catch {
+            // Non-blocking: still surface overdue alert
+          }
         }
         if (prefs.soundEnabled) {
           void playConfiguredAlarm(
@@ -132,43 +137,62 @@ export const ScheduleAlarmHost = memo(function ScheduleAlarmHost() {
   if (!alerts.length) return null;
 
   const dismiss = (id: string) => {
-    stopActiveAlarmAudio();
-    setAlerts((prev) => prev.filter((a) => a.id !== id));
+    setAlerts((prev) => {
+      const next = prev.filter((a) => a.id !== id);
+      if (next.length === 0) stopActiveAlarmAudio();
+      return next;
+    });
   };
 
   const handleMarkDone = async (alert: ActiveAlarmAlert) => {
-    await toggleTaskDone(alert.task);
-    await queryClient.invalidateQueries({ queryKey: ['tasks'] });
-    await queryClient.invalidateQueries({ queryKey: ['review'] });
-    dismiss(alert.id);
+    if (busyAlertId) return;
+    setBusyAlertId(alert.id);
+    try {
+      await toggleTaskDone(alert.task);
+      await queryClient.invalidateQueries({ queryKey: ['tasks'] });
+      await queryClient.invalidateQueries({ queryKey: ['review'] });
+      dismiss(alert.id);
+    } catch {
+      dismiss(alert.id);
+    } finally {
+      setBusyAlertId(null);
+    }
   };
 
   const handleStartFocus = async (alert: ActiveAlarmAlert) => {
-    if (!user) return;
-    await startFocusSession(
-      user.id,
-      alert.task.id,
-      Math.min(60, Math.max(15, alert.task.estimated_minutes)),
-      'pomodoro',
-      alert.task.title,
-    );
-    await queryClient.invalidateQueries({ queryKey: ['focus'] });
-    dismiss(alert.id);
-    navigate('/focus');
+    if (!user || busyAlertId) return;
+    setBusyAlertId(alert.id);
+    try {
+      await startFocusSession(
+        user.id,
+        alert.task.id,
+        Math.min(60, Math.max(15, alert.task.estimated_minutes)),
+        'pomodoro',
+        alert.task.title,
+      );
+      await queryClient.invalidateQueries({ queryKey: ['focus'] });
+      dismiss(alert.id);
+      navigate('/focus');
+    } catch {
+      // Keep alert visible so user can retry or dismiss
+    } finally {
+      setBusyAlertId(null);
+    }
   };
 
   return (
     <div
       aria-live="assertive"
-      className="fixed right-4 bottom-20 z-50 flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2.5 md:bottom-5"
+      className="fixed right-4 bottom-24 z-[60] flex w-[calc(100vw-2rem)] max-w-sm flex-col gap-2.5 md:bottom-5"
     >
       {alerts.map((alert) => {
         const isOverdue = alert.kind === 'overdue';
+        const isBusy = busyAlertId === alert.id;
         return (
           <div
             key={alert.id}
             role="alert"
-            className={`animate-fade-up rounded-2xl border p-3.5 shadow-xl backdrop-blur-md ${
+            className={`animate-fade-up rounded-2xl border p-3.5 shadow-xl md:backdrop-blur-md ${
               isOverdue
                 ? 'border-rose-500/50 bg-rose-950/92 text-rose-50'
                 : 'border-amber-400/50 bg-slate-900/95 text-slate-50'
@@ -201,8 +225,9 @@ export const ScheduleAlarmHost = memo(function ScheduleAlarmHost() {
               {!isOverdue && (
                 <button
                   type="button"
+                  disabled={isBusy}
                   onClick={() => void handleStartFocus(alert)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-amber-300"
+                  className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
                 >
                   <Play className="h-3 w-3" aria-hidden="true" />
                   <span>Vào Focus</span>
@@ -210,8 +235,9 @@ export const ScheduleAlarmHost = memo(function ScheduleAlarmHost() {
               )}
               <button
                 type="button"
+                disabled={isBusy}
                 onClick={() => void handleMarkDone(alert)}
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400"
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
               >
                 <Check className="h-3 w-3" aria-hidden="true" />
                 <span>{isOverdue ? 'Hoàn thành bù' : 'Đánh dấu xong'}</span>

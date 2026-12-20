@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CloudRain, Headphones, Volume2, VolumeX, Waves, Wind } from 'lucide-react';
 import {
+  FOCUS_AMBIENT_CHANGE_EVENT,
   FOCUS_AMBIENT_OPTIONS,
   getActiveFocusAmbient,
   loadFocusAmbientPrefs,
@@ -31,17 +32,24 @@ export function FocusAmbientBar({
   const [volumePct, setVolumePct] = useState<number>(() => loadFocusAmbientPrefs().volumePct);
 
   useEffect(() => {
+    const syncState = () => {
+      setPreset(getActiveFocusAmbient());
+      setVolumePct(loadFocusAmbientPrefs().volumePct);
+    };
+    window.addEventListener(FOCUS_AMBIENT_CHANGE_EVENT, syncState);
     return () => {
+      window.removeEventListener(FOCUS_AMBIENT_CHANGE_EVENT, syncState);
       if (stopOnUnmount) stopFocusAmbient();
     };
   }, [stopOnUnmount]);
 
   const handleSelect = (next: FocusAmbientPreset) => {
-    setPreset(next);
     if (next === 'off') {
       stopFocusAmbient();
+      setPreset('off');
     } else {
-      startFocusAmbient(next, volumePct);
+      const ok = startFocusAmbient(next, volumePct);
+      setPreset(ok ? next : 'off');
     }
   };
 
@@ -72,9 +80,10 @@ export function FocusAmbientBar({
             <button
               key={opt.id}
               type="button"
+              aria-pressed={active}
               title={opt.description}
               onClick={() => handleSelect(opt.id)}
-              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition active:scale-95 ${
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors md:active:scale-95 ${
                 active
                   ? darkSurface
                     ? 'bg-amber-400 text-slate-950'

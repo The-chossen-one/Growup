@@ -22,6 +22,7 @@ import {
   listOfflineQueue,
   removeOfflineQueueItem,
   setLocalOfflineFocusSession,
+  updateQueuedOfflineAction,
 } from '../src/lib/offlineSync';
 
 function createMemoryStorage(): StorageLike {
@@ -140,6 +141,97 @@ describe('offlineSync queue and error detection', () => {
     expect(left).toHaveLength(1);
     expect(left[0].attempts).toBe(1);
     expect(left[0].lastError).toBe('Row not found');
+  });
+
+  it('preserves actions enqueued concurrently while flushOfflineQueue is still running', async () => {
+    const storage = createMemoryStorage();
+    enqueueOfflineAction(
+      'u3',
+      { type: 'create_habit', payload: { userId: 'u3', title: 'Mục ban đầu' } },
+      'Mục ban đầu',
+      storage,
+    );
+
+    const result = await flushOfflineQueue(
+      'u3',
+      async () => {
+        // Simulate user saving another offline action while the first item is syncing
+        enqueueOfflineAction(
+          'u3',
+          { type: 'create_habit', payload: { userId: 'u3', title: 'Mục thêm giữa chừng' } },
+          'Mục thêm giữa chừng',
+          storage,
+        );
+      },
+      storage,
+    );
+
+    expect(result).toEqual({ synced: 1, remaining: 1, failed: 0, stoppedOffline: false });
+    const left = listOfflineQueue('u3', storage);
+    expect(left).toHaveLength(1);
+    expect(left[0].label).toBe('Mục thêm giữa chừng');
+  });
+
+  it('patches queued offline actions in place and remaps offline-* IDs to real IDs during flush', async () => {
+    const storage = createMemoryStorage();
+    const walletItem = enqueueOfflineAction(
+      'u4',
+      { type: 'create_wallet', payload: { userId: 'u4', name: 'Ví tạm', walletType: 'cash', initialBalance: 100_000 } },
+      'Tạo ví',
+      storage,
+    );
+    const txItem = enqueueOfflineAction(
+      'u4',
+      {
+        type: 'create_transaction',
+        payload: {
+          userId: 'u4',
+          input: {
+            wallet_id: walletItem.id,
+            category_id: null,
+            kind: 'expense',
+            amount: 500_000,
+            note: 'Sai số tiền',
+            occurred_at: '2026-12-20T09:00:00+07:00',
+          },
+        },
+      },
+      'Ghi chi tiêu',
+      storage,
+    );
+
+    // Edit offline-created transaction in place before reconnect
+    const patched = updateQueuedOfflineAction(
+      'u4',
+      txItem.id,
+      (action) =>
+        action.type === 'create_transaction'
+          ? { ...action, payload: { ...action.payload, input: { ...action.payload.input, amount: 50_000, note: 'Đã sửa' } } }
+          : action,
+      storage,
+    );
+    expect(patched).toBe(true);
+
+    const seenTxPayloads: { wallet_id: string; amount: number; note: string }[] = [];
+    const res = await flushOfflineQueue(
+      'u4',
+      async (item) => {
+        if (item.action.type === 'create_wallet') return 'wallet-server-uuid-1';
+        if (item.action.type === 'create_transaction') {
+          seenTxPayloads.push({
+            wallet_id: item.action.payload.input.wallet_id,
+            amount: item.action.payload.input.amount,
+            note: item.action.payload.input.note,
+          });
+        }
+      },
+      storage,
+    );
+
+    expect(res).toEqual({ synced: 2, remaining: 0, failed: 0, stoppedOffline: false });
+    expect(seenTxPayloads).toEqual([
+      { wallet_id: 'wallet-server-uuid-1', amount: 50_000, note: 'Đã sửa' },
+    ]);
   });
 
   it('distinguishes network errors from normal validation errors', () => {

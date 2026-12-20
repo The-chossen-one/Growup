@@ -47,9 +47,11 @@ export function AlarmSettingsPanel() {
   }, []);
 
   const update = (patch: Partial<AlarmPreferences>) => {
-    const next = { ...prefs, ...patch };
-    setPrefs(next);
-    saveAlarmPreferences(next);
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      saveAlarmPreferences(next);
+      return next;
+    });
   };
 
   const handleRequestPerm = async () => {
@@ -71,6 +73,12 @@ export function AlarmSettingsPanel() {
       prefs.tone === 'custom'
         ? customSounds.find((s) => s.id === prefs.customSoundId)?.name ?? 'Âm thanh cá nhân'
         : BUILTIN_ALARM_TONES.find((t) => t.id === prefs.tone)?.name ?? prefs.tone;
+    if (!prefs.soundEnabled) {
+      setNotice(
+        `Âm thanh chuông đang tắt — chỉ gửi thông báo${vibrated ? ' + rung thiết bị' : ''}. Hãy bật "Phát âm thanh chuông" để nghe thử.`,
+      );
+      return;
+    }
     setNotice(`Đang phát chuông "${activeName}" (${prefs.volumePct}%)${vibrated ? ' + rung thiết bị' : ''}.`);
   };
 

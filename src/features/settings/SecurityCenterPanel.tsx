@@ -93,6 +93,8 @@ export function SecurityCenterPanel() {
         return;
       }
       setPending({ factorId: res.data.id, qrSrc: toSafeQrImageSrc(res.data.totp.qr_code), secret: res.data.totp.secret });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể kết nối máy chủ để khởi tạo 2FA.');
     } finally { setBusy(false); }
   };
 
@@ -121,11 +123,14 @@ export function SecurityCenterPanel() {
       setAuditLogs(appendSecurityAuditLog(user.id, 'mfa_enabled', 'Đã kích hoạt xác thực 2 lớp (2FA TOTP).'));
       setStatus('Đã bật xác thực 2 lớp (2FA TOTP) thành công.');
       await refreshFactors();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi xác minh mã 2FA. Vui lòng thử lại.');
     } finally { setBusy(false); }
   };
 
   const handleDisableFactor = async (factorId: string) => {
     if (!supabase || !user || !isOnline) return;
+    if (!window.confirm('Bạn có chắc muốn tắt xác thực 2 lớp (2FA)? Tài khoản sẽ giảm mức độ bảo vệ.')) return;
     setBusy(true); setError(null); setStatus(null);
     try {
       const { error: unErr } = await supabase.auth.mfa.unenroll({ factorId });
@@ -133,16 +138,34 @@ export function SecurityCenterPanel() {
       setAuditLogs(appendSecurityAuditLog(user.id, 'mfa_disabled', 'Đã tắt khóa xác thực 2 lớp (2FA TOTP).'));
       setStatus('Đã gỡ khóa xác thực 2 lớp.');
       await refreshFactors();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Lỗi khi gỡ khóa 2FA.');
     } finally { setBusy(false); }
   };
 
   const handleEmergencySignOut = async () => {
+    if (!window.confirm('Đăng xuất khẩn cấp trên MỌI thiết bị và xóa toàn bộ dữ liệu đệm cục bộ trên máy này?')) return;
     setBusy(true);
+    setError(null);
     try {
       await clearShellCachesOnly();
       if (signOutAllDevices) await signOutAllDevices();
       else await signOut();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể hoàn tất đăng xuất khẩn cấp.');
     } finally { setBusy(false); }
+  };
+
+  const handleCopySecret = async (secret: string) => {
+    setError(null);
+    try {
+      if (!navigator.clipboard) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(secret);
+      setCopiedSecret(true);
+      window.setTimeout(() => setCopiedSecret(false), 2000);
+    } catch {
+      setError('Trình duyệt không hỗ trợ chép tự động. Hãy chạm giữ mã khóa ở trên để sao chép thủ công.');
+    }
   };
 
   return (
@@ -173,7 +196,11 @@ export function SecurityCenterPanel() {
               <span>Xác thực 2 lớp (2FA — Google Authenticator / Authy)</span>
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500">
-              {factors.length > 0 ? 'Đang bật — yêu cầu mã 6 số đổi mỗi 30 giây khi đăng nhập.' : 'Chưa bật — khuyến nghị kích hoạt ngay để chống đánh cắp tài khoản.'}
+              {!isOnline
+                ? 'Đang ngoại tuyến — cần kết nối mạng để kiểm tra hoặc thay đổi trạng thái 2FA.'
+                : factors.length > 0
+                  ? 'Đang bật — yêu cầu mã 6 số đổi mỗi 30 giây khi đăng nhập.'
+                  : 'Chưa bật — khuyến nghị kích hoạt ngay để chống đánh cắp tài khoản.'}
             </p>
           </div>
           {factors.length === 0 && !pending && (
@@ -202,8 +229,8 @@ export function SecurityCenterPanel() {
             <div className="min-w-0 flex-1 space-y-2 text-xs">
               <p className="font-medium text-slate-800 dark:text-slate-200">Bước 1: Quét QR bằng Google Authenticator / Authy hoặc chép khóa:</p>
               <div className="flex items-center gap-1.5">
-                <code className="truncate rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900">{pending.secret}</code>
-                <button type="button" onClick={() => { void navigator.clipboard?.writeText(pending.secret); setCopiedSecret(true); window.setTimeout(() => setCopiedSecret(false), 2000); }} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-stone-300 px-2 py-1 text-[11px] dark:border-slate-700">
+                <code className="min-w-0 flex-1 select-all break-all rounded-lg border border-stone-300 bg-stone-50 px-2.5 py-1 font-mono text-[11px] dark:border-slate-700 dark:bg-slate-900">{pending.secret}</code>
+                <button type="button" onClick={() => void handleCopySecret(pending.secret)} className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-stone-300 px-2 py-1 text-[11px] dark:border-slate-700">
                   {copiedSecret ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}<span>{copiedSecret ? 'Đã chép' : 'Chép'}</span>
                 </button>
               </div>
@@ -239,7 +266,15 @@ export function SecurityCenterPanel() {
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">Nhật ký bảo mật cục bộ ({auditLogs.length})</p>
           {auditLogs.length > 0 && user && (
-            <button type="button" onClick={() => { clearSecurityAuditLogs(user.id); setAuditLogs([]); }} className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-500">
+            <button
+              type="button"
+              onClick={() => {
+                if (!window.confirm('Xóa toàn bộ nhật ký bảo mật cục bộ trên thiết bị này?')) return;
+                clearSecurityAuditLogs(user.id);
+                setAuditLogs([]);
+              }}
+              className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-500"
+            >
               <Trash2 className="h-3 w-3" aria-hidden="true" /><span>Xóa nhật ký</span>
             </button>
           )}

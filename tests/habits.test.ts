@@ -66,5 +66,7 @@ describe('habit streak and goal helpers', () => {
 
     // 10:30 UTC+7 (03:30 UTC) -> 13h 30m until 24:00 UTC+7
     expect(formatRemainingUntilMidnight(new Date('2026-12-10T03:30:00.000Z'))).toBe('13g 30p');
+    // 00:15 UTC+7 (17:15 UTC prev day) -> 23h 45m until 24:00 UTC+7 (must not bug out as hour 24 -> 0g 01p)
+    expect(formatRemainingUntilMidnight(new Date('2026-12-09T17:15:00.000Z'))).toBe('23g 45p');
   });
 });

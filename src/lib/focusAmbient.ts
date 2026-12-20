@@ -57,11 +57,20 @@ export function saveFocusAmbientPrefs(preset: FocusAmbientPreset, volumePct: num
   }
 }
 
+export const FOCUS_AMBIENT_CHANGE_EVENT = 'novalife-focus-ambient-change';
+
+function notifyAmbientChange(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(FOCUS_AMBIENT_CHANGE_EVENT));
+  }
+}
+
 export function getActiveFocusAmbient(): FocusAmbientPreset {
   return activePreset;
 }
 
 export function stopFocusAmbient(): void {
+  const wasActive = activePreset !== 'off' || activeNodes !== null;
   if (activeNodes) {
     for (const src of activeNodes.sources) {
       try {
@@ -75,6 +84,7 @@ export function stopFocusAmbient(): void {
     activeNodes = null;
   }
   activePreset = 'off';
+  if (wasActive) notifyAmbientChange();
 }
 
 export function setFocusAmbientVolume(volumePct: number): void {
@@ -84,6 +94,7 @@ export function setFocusAmbientVolume(volumePct: number): void {
     activeNodes.masterGain.gain.setTargetAtTime(gainVal, activeNodes.ctx.currentTime, 0.08);
   }
   saveFocusAmbientPrefs(activePreset, safeVol);
+  notifyAmbientChange();
 }
 
 function createNoiseBuffer(ctx: AudioContext, kind: 'white' | 'brown'): AudioBuffer {
@@ -118,6 +129,9 @@ export function startFocusAmbient(preset: FocusAmbientPreset, volumePct: number)
 
   try {
     const ctx = new AudioCtx();
+    if (ctx.state === 'suspended') {
+      void ctx.resume().catch(() => undefined);
+    }
     const masterGain = ctx.createGain();
     masterGain.gain.setValueAtTime((safeVol / 100) * 0.28, ctx.currentTime);
     masterGain.connect(ctx.destination);
@@ -172,6 +186,7 @@ export function startFocusAmbient(preset: FocusAmbientPreset, volumePct: number)
     sources.push(noiseSource);
     activeNodes = { ctx, masterGain, sources };
     activePreset = preset;
+    notifyAmbientChange();
     return true;
   } catch {
     stopFocusAmbient();

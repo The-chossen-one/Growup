@@ -48,14 +48,33 @@ export function NoteDetailModal({
     setConfirmDelete(false);
   }, [note?.id]);
 
+  const hasUnsavedDraft = Boolean(
+    note &&
+      editing &&
+      (title !== note.title || content !== note.content || noteType !== note.note_type || rawTags !== formatTagsForInput(note)),
+  );
+
+  const requestClose = () => {
+    if (busy) return;
+    if (hasUnsavedDraft && typeof window !== 'undefined' && !window.confirm('Bạn đang có nội dung chỉnh sửa chưa lưu. Đóng mà không lưu?')) {
+      return;
+    }
+    onClose();
+  };
+
   useEffect(() => {
     if (!note) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onClose();
+      if (e.key === 'Escape' && !busy) {
+        if (hasUnsavedDraft && !window.confirm('Bạn đang có nội dung chỉnh sửa chưa lưu. Đóng mà không lưu?')) {
+          return;
+        }
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [note, busy, onClose]);
+  }, [note, busy, hasUnsavedDraft, onClose]);
 
   useEffect(() => {
     const el = editAreaRef.current;
@@ -85,11 +104,16 @@ export function NoteDetailModal({
     if (ok) setEditing(false);
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     const full = note.content ? `${note.title}\n\n${note.content}` : note.title;
-    void navigator.clipboard?.writeText(full);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
+    try {
+      if (!navigator.clipboard) return;
+      await navigator.clipboard.writeText(full);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Ignore denied clipboard permissions
+    }
   };
 
   const handleInsertBullet = () => {
@@ -116,7 +140,7 @@ export function NoteDetailModal({
       aria-modal="true"
       aria-labelledby="note-detail-modal-title"
       className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 sm:items-center sm:p-4"
-      onClick={() => { if (!busy) onClose(); }}
+      onClick={requestClose}
     >
       <div
         className="animate-fade-up flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border border-stone-200/90 bg-white shadow-2xl sm:rounded-2xl dark:border-slate-700 dark:bg-slate-900"
@@ -141,11 +165,11 @@ export function NoteDetailModal({
             <button type="button" disabled={busy} onClick={() => void onTogglePin(note)} title={pinned ? 'Bỏ ghim' : 'Ghim lên đầu'} className={`rounded-lg border px-2 py-1 text-[11px] font-medium ${pinned ? 'border-amber-400 bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'border-stone-200 text-slate-600 dark:border-slate-700 dark:text-slate-300'}`}>
               <Pin className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-            <button type="button" onClick={handleCopy} title="Sao chép toàn bộ ghi chú" className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-stone-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+            <button type="button" onClick={() => void handleCopy()} title="Sao chép toàn bộ ghi chú" className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-2 py-1 text-[11px] font-medium text-slate-600 hover:bg-stone-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
               {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
               <span>{copied ? 'Đã chép' : 'Chép'}</span>
             </button>
-            <button type="button" aria-label="Đóng ghi chú" disabled={busy} onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-stone-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200">
+            <button type="button" aria-label="Đóng ghi chú" disabled={busy} onClick={requestClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-stone-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200">
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
@@ -153,6 +177,7 @@ export function NoteDetailModal({
 
         {editing ? (
           <form onSubmit={handleSave} className="flex min-h-0 flex-1 flex-col">
+            <h3 id="note-detail-modal-title" className="sr-only">Chỉnh sửa ghi chú</h3>
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
               <div className="flex flex-wrap gap-2">
                 <select aria-label="Loại ghi chú" value={noteType} onChange={(e) => setNoteType(e.target.value as NoteType)} className="rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-950">

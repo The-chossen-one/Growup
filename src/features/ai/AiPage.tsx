@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CloudOff, Globe, Plus, Send, Sparkles } from 'lucide-react';
 import { useOnlineStatus } from '../../components/OfflineStatusBar';
@@ -34,9 +34,12 @@ export function AiPage() {
   const [modelId, setModelId] = useState(DEFAULT_AI_MODEL);
   const [useWebSearch, setUseWebSearch] = useState(false);
   const [prompt, setPrompt] = useState('');
+  const [pendingPrompt, setPendingPrompt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -69,6 +72,10 @@ export function AiPage() {
     enabled: Boolean(currentConvId),
   });
 
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [messagesQuery.data?.length, pendingPrompt, busy]);
+
   const handleNewChat = async () => {
     if (!user) return;
     setErrorMsg(null);
@@ -84,10 +91,12 @@ export function AiPage() {
   const handleSend = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = prompt.trim();
-    if (!user || !trimmed) return;
+    if (!user || !trimmed || busy) return;
 
     setErrorMsg(null);
     setFeedback(null);
+    setPrompt('');
+    setPendingPrompt(trimmed);
     setBusy(true);
     try {
       let convId = currentConvId;
@@ -111,27 +120,31 @@ export function AiPage() {
         useWebSearch,
       });
 
-      setPrompt('');
       await queryClient.invalidateQueries({ queryKey: ['ai', 'messages', convId] });
+      setPendingPrompt(null);
     } catch (err) {
+      setPrompt(trimmed);
+      setPendingPrompt(null);
       setErrorMsg(err instanceof Error ? err.message : 'Lỗi gọi trợ lý Gemini Pro.');
     } finally {
       setBusy(false);
     }
   };
 
-  const handlePush = async (items: ProposedTaskItem[], asToday: boolean) => {
-    if (!user) return;
+  const handlePush = async (items: ProposedTaskItem[], asToday: boolean): Promise<boolean> => {
+    if (!user || !isOnline) return false;
     setErrorMsg(null);
-    setBusy(true);
+    setPushBusy(true);
     try {
       const count = await pushProposedTasksToSchedule(user.id, items, asToday ? todayKey : null);
       await queryClient.invalidateQueries({ queryKey: ['tasks'] });
       setFeedback(`Đã đẩy ${count} đầu việc vào ${asToday ? 'Lịch hôm nay' : 'Backlog'}.`);
+      return true;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Không đưa được vào Lịch.');
+      return false;
     } finally {
-      setBusy(false);
+      setPushBusy(false);
     }
   };
 
@@ -154,8 +167,9 @@ export function AiPage() {
             <li key={conv.id}>
               <button
                 type="button"
+                disabled={busy}
                 onClick={() => setActiveConvId(conv.id)}
-                className={`w-full truncate rounded-lg px-2.5 py-2 text-left text-xs ${
+                className={`w-full truncate rounded-lg px-2.5 py-2 text-left text-xs disabled:opacity-60 ${
                   conv.id === currentConvId
                     ? 'bg-slate-100 font-semibold text-slate-900 dark:bg-slate-800 dark:text-white'
                     : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/50'
@@ -223,8 +237,10 @@ export function AiPage() {
         )}
 
         {/* Messages */}
-        <div className="my-4 min-h-[280px] flex-1 space-y-3 overflow-y-auto">
-          {!messagesQuery.data?.length ? (
+        <div className="my-4 max-h-[60vh] min-h-[280px] flex-1 space-y-3 overflow-y-auto pr-1">
+          {messagesQuery.isLoading && !pendingPrompt ? (
+            <p className="text-xs text-slate-500">Đang tải lịch sử hội thoại...</p>
+          ) : !messagesQuery.data?.length && !pendingPrompt ? (
             <div className="space-y-3">
               <p className="text-xs text-slate-500">
                 Chọn nhanh một mẫu câu lệnh thực dụng hoặc gõ yêu cầu của bạn bên dưới:
@@ -243,7 +259,7 @@ export function AiPage() {
               </div>
             </div>
           ) : (
-            messagesQuery.data.map((msg) => (
+            (messagesQuery.data ?? []).map((msg) => (
               <div
                 key={msg.id}
                 className={`rounded-xl p-3.5 text-xs leading-relaxed ${
@@ -257,13 +273,18 @@ export function AiPage() {
                   <ProposedTasksCard
                     tasks={msg.proposed_tasks}
                     citations={msg.citations}
-                    busy={busy}
+                    busy={pushBusy || !isOnline}
                     onPushToday={(items) => handlePush(items, true)}
                     onPushBacklog={(items) => handlePush(items, false)}
                   />
                 )}
               </div>
             ))
+          )}
+          {pendingPrompt && (
+            <div className="ml-auto max-w-[85%] rounded-xl bg-slate-900/85 p-3.5 text-xs leading-relaxed text-white dark:bg-slate-100/85 dark:text-slate-900">
+              <p className="whitespace-pre-wrap">{pendingPrompt}</p>
+            </div>
           )}
           {busy && (
             <div
@@ -273,28 +294,35 @@ export function AiPage() {
               Gemini đang phân tích yêu cầu và xây dựng kế hoạch...
             </div>
           )}
+          <div ref={messagesEndRef} />
         </div>
 
         {/* Input box */}
-        <form onSubmit={handleSend} className="flex gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+        <form onSubmit={handleSend} className="flex items-end gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
           <label htmlFor="ai-prompt" className="sr-only">
             Nhập yêu cầu cho Gemini Pro
           </label>
-          <input
+          <textarea
             id="ai-prompt"
-            type="text"
+            rows={2}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder="Nhập yêu cầu (VD: Lên buổi tập Calisthenics thân trên...)"
-            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+            placeholder="Nhập yêu cầu (Enter để gửi, Shift+Enter xuống dòng)..."
+            className="max-h-32 flex-1 resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-950"
           />
           <button
             type="submit"
             disabled={busy || !prompt.trim() || !isOnline}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
+            className="inline-flex min-h-[42px] items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
           >
             <Send className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{busy ? 'Đang xử lý...' : 'Gửi'}</span>
+            <span>{busy ? 'Đang gửi...' : 'Gửi'}</span>
           </button>
         </form>
       </section>

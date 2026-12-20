@@ -32,21 +32,36 @@ const INCOME_CATEGORY_HINTS: readonly { keywords: readonly string[]; catName: st
   { keywords: ['thu nhập chính'], catName: 'thu nhập chính' },
 ];
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function containsAnyKeyword(lowerText: string, keywords: readonly string[]): boolean {
-  return keywords.some((kw) => lowerText.includes(kw));
+  return keywords.some((kw) => {
+    const pattern = new RegExp(`(?:^|[\\s,.;:()\\-_/])${escapeRegex(kw)}(?=$|[\\s,.;:()\\-_/])`, 'i');
+    return pattern.test(lowerText);
+  });
 }
 
 export function extractVietnameseAmount(raw: string): number {
   const text = raw.toLowerCase().trim();
   if (!text) return 0;
 
-  // "2 triệu rưỡi" / "1tr5" / "1,5 triệu" / "1.5tr"
+  // "2 triệu rưỡi"
   const trHalf = /(\d+)\s*(?:triệu|tr)\s*(?:rưỡi|ruoi)/i.exec(text);
   if (trHalf) return Math.round((Number(trHalf[1]) + 0.5) * 1_000_000);
 
-  const trShort = /(\d+)\s*(?:triệu|tr)\s*(\d{1,2})\b/i.exec(text);
+  // "2 triệu 500k" / "2 triệu 500 nghìn"
+  const trWithK = /(\d+)\s*(?:triệu|tr)\s*(\d{1,3})\s*(?:k|nghìn|nghin|ngàn|ngan)\b/i.exec(text);
+  if (trWithK) {
+    return Math.round(Number(trWithK[1]) * 1_000_000 + Number(trWithK[2]) * 1_000);
+  }
+
+  // "1tr5" / "2 triệu 5" / "1tr25" / "15 tr 250"
+  const trShort = /(\d+)\s*(?:triệu|tr)\s*(\d{1,3})\b/i.exec(text);
   if (trShort) {
-    const frac = trShort[2].length === 1 ? Number(trShort[2]) / 10 : Number(trShort[2]) / 100;
+    const divisor = 10 ** trShort[2].length;
+    const frac = Number(trShort[2]) / divisor;
     return Math.round((Number(trShort[1]) + frac) * 1_000_000);
   }
 
@@ -122,6 +137,8 @@ export function parseVietnameseFinanceSpeech(
   }
 
   const cleanedNote = clean
+    .replace(/\b\d+\s*(?:triệu|tr)\s*(?:rưỡi|ruoi)\b/gi, '')
+    .replace(/\b\d+\s*(?:triệu|tr)\s*\d{1,3}\s*(?:k|nghìn|nghin|ngàn|ngan)?\b/gi, '')
     .replace(/\b\d+(?:[.,]\d+)?\s*(?:triệu|tr|k|nghìn|nghin|ngàn|ngan)\b/gi, '')
     .replace(/\b\d{1,3}(?:[.,]\d{3})+\b/g, '')
     .replace(/\b\d{4,10}\b/g, '')
@@ -145,7 +162,8 @@ export async function compressReceiptImageToBase64(file: File): Promise<{
   mimeType: 'image/jpeg';
 }> {
   const mime = (file.type || '').toLowerCase().trim();
-  if (!ALLOWED_RECEIPT_MIMES.has(mime)) {
+  const hasAllowedExt = /\.(?:jpe?g|png|webp)$/i.test(file.name || '');
+  if (!ALLOWED_RECEIPT_MIMES.has(mime) && !(mime === '' && hasAllowedExt)) {
     throw new Error('Chỉ hỗ trợ ảnh hóa đơn JPG, PNG hoặc WebP.');
   }
   if (file.size <= 0 || file.size > MAX_RECEIPT_BYTES) {
@@ -235,6 +253,20 @@ function extractReceiptProductNames(obj: Record<string, unknown>): string[] {
   return cleaned;
 }
 
+function parseReceiptAmount(raw: unknown): number {
+  if (typeof raw === 'number') {
+    return Number.isFinite(raw) && raw > 0 ? Math.round(raw) : 0;
+  }
+  const str = String(raw ?? '').trim().replace(/\s+/g, '').replace(/(?:vnd|vnđ|đ|d)$/i, '');
+  if (!str) return 0;
+  // Strip trailing .00 or ,00 decimal cents, then remove Vietnamese thousand separators
+  const withoutCents = str.replace(/[.,]00$/, '');
+  const digits = withoutCents.replace(/[^\d]/g, '');
+  if (!digits) return 0;
+  const num = Number(digits);
+  return Number.isSafeInteger(num) && num > 0 ? num : 0;
+}
+
 /**
  * Parses Gemini receipt JSON and automatically builds a concise note containing extracted product names.
  */
@@ -246,8 +278,7 @@ export function parseReceiptAiJson(rawText: string): ReceiptScanSuggestion | nul
   if (start < 0 || end <= start) return null;
   try {
     const obj = JSON.parse(candidate.slice(start, end + 1)) as Record<string, unknown>;
-    const rawAmount = Number(String(obj.amount ?? 0).replace(/[^\d.]/g, ''));
-    const amount = Number.isFinite(rawAmount) && rawAmount > 0 ? Math.round(rawAmount) : 0;
+    const amount = parseReceiptAmount(obj.amount);
     const kind: TransactionKind = obj.kind === 'income' ? 'income' : 'expense';
     const categoryHint = typeof obj.category === 'string' ? obj.category.trim() : '';
     const rawNote = typeof obj.note === 'string' ? obj.note.replace(/\s+/g, ' ').trim() : '';

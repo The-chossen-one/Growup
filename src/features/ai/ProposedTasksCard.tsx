@@ -1,4 +1,5 @@
-import { CalendarCheck, ExternalLink } from 'lucide-react';
+import { useState } from 'react';
+import { CalendarCheck, CheckCircle2, ExternalLink } from 'lucide-react';
 import type { AiCitation, ProposedTaskItem } from '../../lib/domainTypes';
 import { isSafeHttpUrl } from './aiService';
 
@@ -6,8 +7,8 @@ interface ProposedTasksCardProps {
   tasks: ProposedTaskItem[];
   citations: AiCitation[];
   busy: boolean;
-  onPushToday: (items: ProposedTaskItem[]) => Promise<void>;
-  onPushBacklog: (items: ProposedTaskItem[]) => Promise<void>;
+  onPushToday: (items: ProposedTaskItem[]) => Promise<boolean>;
+  onPushBacklog: (items: ProposedTaskItem[]) => Promise<boolean>;
 }
 
 export function ProposedTasksCard({
@@ -17,11 +18,20 @@ export function ProposedTasksCard({
   onPushToday,
   onPushBacklog,
 }: ProposedTasksCardProps) {
+  const [pushedLabel, setPushedLabel] = useState<string | null>(null);
   const safeCitations = citations.filter((c) => isSafeHttpUrl(c.url));
 
   if (!tasks.length && !safeCitations.length) {
     return null;
   }
+
+  const handlePush = async (target: 'today' | 'backlog') => {
+    if (target === 'today') {
+      if (await onPushToday(tasks)) setPushedLabel('Đã thêm vào Lịch hôm nay');
+    } else if (await onPushBacklog(tasks)) {
+      setPushedLabel('Đã thêm vào Backlog');
+    }
+  };
 
   return (
     <div className="mt-3 space-y-3 border-t border-slate-200 pt-3 dark:border-slate-700">
@@ -49,23 +59,32 @@ export function ProposedTasksCard({
               </li>
             ))}
           </ul>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void onPushToday(tasks)}
-              className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
-            >
-              Đưa vào Lịch hôm nay
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void onPushBacklog(tasks)}
-              className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
-            >
-              Đưa vào Backlog
-            </button>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {pushedLabel ? (
+              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{pushedLabel}</span>
+              </span>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handlePush('today')}
+                  className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
+                >
+                  Đưa vào Lịch hôm nay
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handlePush('backlog')}
+                  className="rounded-md border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+                >
+                  Đưa vào Backlog
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}

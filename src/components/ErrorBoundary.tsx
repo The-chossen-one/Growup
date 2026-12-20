@@ -37,8 +37,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   private handleResetCache = () => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      this.setState({ safeHint: 'Đang ngoại tuyến — không xóa bộ nhớ đệm giao diện để tránh mất khả năng mở ứng dụng.' });
+      return;
+    }
     this.setState({ resetting: true });
     void resetShellCacheAndReload();
+  };
+
+  private handleRetryInPlace = () => {
+    this.setState({ hasError: false, safeHint: '', resetting: false });
   };
 
   render() {
@@ -62,8 +70,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           <div className="mt-4 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={this.handleRetryInPlace}
               className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900"
+            >
+              Thử lại
+            </button>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-stone-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
               Tải lại trang
             </button>
@@ -73,7 +88,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
               onClick={this.handleResetCache}
               className="rounded-lg border border-stone-300 bg-stone-50 px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-stone-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              {this.state.resetting ? 'Đang làm mới...' : 'Làm mới bộ nhớ đệm & Tải lại'}
+              {this.state.resetting ? 'Đang làm mới...' : 'Làm mới bộ nhớ đệm'}
             </button>
           </div>
         </section>

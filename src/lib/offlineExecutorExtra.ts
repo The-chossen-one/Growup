@@ -7,7 +7,7 @@ import { buildIsoWithOffset, parseTimeToMinutes } from './schedule';
 export async function executeExtraOfflineAction(
   client: SupabaseClient,
   action: OfflineAction,
-): Promise<boolean> {
+): Promise<boolean | string> {
   switch (action.type) {
     case 'mark_task_missed': {
       const { task } = action.payload;
@@ -129,12 +129,12 @@ export async function executeExtraOfflineAction(
 
     case 'create_wallet': {
       const { userId, name, walletType, initialBalance } = action.payload;
-      const { error } = await client.from('wallets').insert({
+      const { data, error } = await client.from('wallets').insert({
         user_id: userId, name: name.trim(), wallet_type: walletType,
         balance: Number.isFinite(initialBalance) ? initialBalance : 0,
-      });
+      }).select('id').single();
       if (error) throw error;
-      return true;
+      return data?.id ? String(data.id) : true;
     }
 
     case 'upsert_budget': {
@@ -150,11 +150,13 @@ export async function executeExtraOfflineAction(
 
     case 'create_category': {
       const { userId, name, kind } = action.payload;
-      const { error } = await client
+      const { data, error } = await client
         .from('expense_categories')
-        .insert({ user_id: userId, name: name.trim(), kind });
+        .insert({ user_id: userId, name: name.trim(), kind })
+        .select('id')
+        .single();
       if (error) throw error;
-      return true;
+      return data?.id ? String(data.id) : true;
     }
 
     case 'seed_categories': {
@@ -209,15 +211,15 @@ export async function executeExtraOfflineAction(
 
     case 'create_goal': {
       const { userId, title, description, targetDate } = action.payload;
-      const { error } = await client.from('goals').insert({
+      const { data, error } = await client.from('goals').insert({
         user_id: userId,
         title: title.trim(),
         description: description.trim(),
         target_date: targetDate || null,
         status: 'active',
-      });
+      }).select('id').single();
       if (error) throw error;
-      return true;
+      return data?.id ? String(data.id) : true;
     }
 
     case 'update_goal_status': {

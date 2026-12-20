@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Check, Minimize2 } from 'lucide-react';
 import { formatClock } from '../../lib/focus';
 import { stopFocusAmbient } from '../../lib/focusAmbient';
@@ -9,23 +9,33 @@ import { useFocusCountdown } from './useRealtimeFocus';
 interface ZenFocusOverlayProps {
   session: FocusSessionWithTask;
   busy: boolean;
+  markTaskDone: boolean;
+  onToggleMarkTaskDone: (checked: boolean) => void;
   onComplete: () => void;
   onClose: () => void;
 }
 
-export function ZenFocusOverlay({ session, busy, onComplete, onClose }: ZenFocusOverlayProps) {
+export function ZenFocusOverlay({
+  session,
+  busy,
+  markTaskDone,
+  onToggleMarkTaskDone,
+  onComplete,
+  onClose,
+}: ZenFocusOverlayProps) {
   const remainingSeconds = useFocusCountdown(session);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
-      stopFocusAmbient();
     };
-  }, [onClose]);
+  }, []);
 
   const totalSec = Math.max(1, session.planned_minutes * 60);
   const pct = Math.min(100, Math.max(0, Math.round(((totalSec - remainingSeconds) / totalSec) * 100)));
@@ -46,10 +56,7 @@ export function ZenFocusOverlay({ session, busy, onComplete, onClose }: ZenFocus
         </span>
         <button
           type="button"
-          onClick={() => {
-            stopFocusAmbient();
-            onClose();
-          }}
+          onClick={onClose}
           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-white"
         >
           <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -89,6 +96,16 @@ export function ZenFocusOverlay({ session, busy, onComplete, onClose }: ZenFocus
           Tập trung trọn vẹn vào đúng 1 việc duy nhất cho đến khi kết thúc đồng hồ.
         </p>
 
+        <label className="mt-5 inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
+          <input
+            type="checkbox"
+            checked={markTaskDone}
+            onChange={(e) => onToggleMarkTaskDone(e.target.checked)}
+            className="h-4 w-4 rounded border-slate-600 accent-emerald-500"
+          />
+          <span>Đánh dấu hoàn thành luôn nhiệm vụ này</span>
+        </label>
+
         <button
           type="button"
           disabled={busy}
@@ -96,14 +113,14 @@ export function ZenFocusOverlay({ session, busy, onComplete, onClose }: ZenFocus
             stopFocusAmbient();
             onComplete();
           }}
-          className="mt-6 inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-emerald-500 px-6 py-2.5 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:opacity-50"
+          className="mt-4 inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-emerald-500 px-6 py-2.5 text-xs font-semibold text-slate-950 transition-colors hover:bg-emerald-400 disabled:opacity-50"
         >
           <Check className="h-4 w-4" aria-hidden="true" />
-          <span>Hoàn tất phiên tập trung</span>
+          <span>{remainingSeconds === 0 ? 'Đã hết giờ — Hoàn tất phiên' : 'Hoàn tất phiên tập trung'}</span>
         </button>
       </div>
 
-      <FocusAmbientBar darkSurface stopOnUnmount />
+      <FocusAmbientBar darkSurface />
     </div>
   );
 }

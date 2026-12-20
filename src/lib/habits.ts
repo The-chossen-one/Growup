@@ -112,7 +112,7 @@ export function formatRemainingUntilMidnight(now: Date = new Date()): string {
     minute: '2-digit',
     hour12: false,
   }).formatToParts(now);
-  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0');
+  const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '0') % 24;
   const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
   const remainingMinutes = Math.max(1, 24 * 60 - (hour * 60 + minute));
   const h = Math.floor(remainingMinutes / 60);

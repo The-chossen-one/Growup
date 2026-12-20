@@ -48,6 +48,11 @@ export function SwipeableTaskRow({
     setOffsetX(clamped);
   };
 
+  const handleTouchCancel = () => {
+    startRef.current = null;
+    setOffsetX(0);
+  };
+
   const handleTouchEnd = () => {
     const finalOffset = offsetX;
     startRef.current = null;
@@ -88,12 +93,12 @@ export function SwipeableTaskRow({
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
-        onTouchCancel={handleTouchEnd}
+        onTouchCancel={handleTouchCancel}
         style={{
           transform: offsetX !== 0 ? `translate3d(${offsetX}px, 0, 0)` : undefined,
           transition: offsetX === 0 ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
         }}
-        className="relative z-10"
+        className="relative z-10 touch-pan-y"
       >
         {children}
       </div>

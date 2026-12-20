@@ -107,18 +107,24 @@ export async function loadDailyReviewSnapshot(
     const [tasksRes, habitsRes, logsRes, txRes, reviewRes, settingsRes] = await Promise.all([
       client.from('tasks').select('*').eq('user_id', userId).eq('scheduled_date', dateKey).order('priority', { ascending: true }),
       client.from('habits').select('id').eq('user_id', userId).eq('is_active', true),
-      client.from('habit_logs').select('id').eq('user_id', userId).eq('log_date', dateKey).eq('completed', true),
+      client.from('habit_logs').select('habit_id').eq('user_id', userId).eq('log_date', dateKey).eq('completed', true),
       client.from('transactions').select('amount, note').eq('user_id', userId).eq('kind', 'expense').gte('occurred_at', startIso).lt('occurred_at', endIso),
       client.from('daily_reviews').select('*').eq('user_id', userId).eq('review_date', dateKey).maybeSingle(),
       client.from('user_settings').select('daily_discipline_target_pct').eq('user_id', userId).maybeSingle(),
     ]);
 
+    const firstError = [tasksRes, habitsRes, logsRes, txRes, reviewRes, settingsRes].find((r) => r.error)?.error;
+    if (firstError) throw firstError;
+
     const tasks = (tasksRes.data ?? []) as TaskRecord[];
     const completedTasks = tasks.filter((t) => t.status === 'done');
     const incompleteTasks = tasks.filter((t) => t.status !== 'done');
     const focusMinutesTotal = tasks.reduce((sum, t) => sum + t.actual_focus_minutes, 0);
-    const habitsTotal = (habitsRes.data ?? []).length;
-    const habitsCompleted = (logsRes.data ?? []).length;
+    const activeHabitIds = new Set((habitsRes.data ?? []).map((h) => String((h as { id: unknown }).id)));
+    const habitsTotal = activeHabitIds.size;
+    const habitsCompleted = (logsRes.data ?? []).filter((l) =>
+      activeHabitIds.has(String((l as { habit_id: unknown }).habit_id)),
+    ).length;
     const dayExpenseTotal = (txRes.data ?? [])
       .filter((r) => !isTransferTransaction(r))
       .reduce((sum, r) => sum + Number(r.amount), 0);
@@ -292,7 +298,7 @@ export async function listRecentDailyReviews(
       client.from('habits').select('id').eq('user_id', userId).eq('is_active', true),
       client
         .from('habit_logs')
-        .select('log_date, completed')
+        .select('habit_id, log_date, completed')
         .eq('user_id', userId)
         .gte('log_date', startDate)
         .lte('log_date', endDateKey)
@@ -315,12 +321,22 @@ export async function listRecentDailyReviews(
         .maybeSingle(),
     ]);
 
+    const firstErr =
+      tasksRes.error ?? habitsRes.error ?? logsRes.error ?? txRes.error ?? reviewsRes.error ?? settingsRes.error;
+    if (firstErr) {
+      throw firstErr;
+    }
+
+    const activeHabitIds = new Set(((habitsRes.data ?? []) as { id: string }[]).map((h) => h.id));
+    const filteredHabitLogs = ((logsRes.data ?? []) as { habit_id?: string; log_date: string; completed: boolean }[])
+      .filter((l) => !l.habit_id || activeHabitIds.has(l.habit_id));
+
     const targetPct = Number(settingsRes.data?.daily_discipline_target_pct ?? 70);
     return synthesizeAutoDailyReviews({
       userId,
       tasks: (tasksRes.data ?? []) as { scheduled_date: string | null; status: string; actual_focus_minutes: number }[],
-      activeHabitCount: (habitsRes.data ?? []).length,
-      habitLogs: (logsRes.data ?? []) as { log_date: string; completed: boolean }[],
+      activeHabitCount: activeHabitIds.size,
+      habitLogs: filteredHabitLogs,
       transactions: (txRes.data ?? []) as { kind: 'income' | 'expense'; amount: number; occurred_at: string; note?: string | null }[],
       savedReviews: (reviewsRes.data ?? []) as DailyReviewRecord[],
       targetPct,
@@ -374,7 +390,7 @@ export async function fetchMonthlyGrowth(
         client.from('habits').select('id').eq('user_id', userId).eq('is_active', true),
         client
           .from('habit_logs')
-          .select('log_date, completed')
+          .select('habit_id, log_date, completed')
           .eq('user_id', userId)
           .gte('log_date', startDate)
           .lt('log_date', endExclusiveDate)
@@ -398,13 +414,23 @@ export async function fetchMonthlyGrowth(
           .maybeSingle(),
       ]);
 
+      const firstErr =
+        tasksRes.error ?? habitsRes.error ?? logsRes.error ?? txRes.error ?? reviewsRes.error ?? settingsRes.error;
+      if (firstErr) {
+        throw firstErr;
+      }
+
+      const activeHabitIds = new Set(((habitsRes.data ?? []) as { id: string }[]).map((h) => h.id));
+      const filteredHabitLogs = ((logsRes.data ?? []) as { habit_id?: string; log_date: string; completed: boolean }[])
+        .filter((l) => !l.habit_id || activeHabitIds.has(l.habit_id));
+
       const targetPct = Number(settingsRes.data?.daily_discipline_target_pct ?? 70);
       const txs = (txRes.data ?? []) as { kind: 'income' | 'expense'; amount: number; occurred_at: string; note?: string | null }[];
       const autoReviews = synthesizeAutoDailyReviews({
         userId,
         tasks: (tasksRes.data ?? []) as { scheduled_date: string | null; status: string; actual_focus_minutes: number }[],
-        activeHabitCount: (habitsRes.data ?? []).length,
-        habitLogs: (logsRes.data ?? []) as { log_date: string; completed: boolean }[],
+        activeHabitCount: activeHabitIds.size,
+        habitLogs: filteredHabitLogs,
         transactions: txs,
         savedReviews: (reviewsRes.data ?? []) as DailyReviewRecord[],
         targetPct,

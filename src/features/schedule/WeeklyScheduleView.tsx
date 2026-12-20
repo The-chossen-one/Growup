@@ -63,6 +63,19 @@ export function WeeklyScheduleView({
   const [batchEdit, setBatchEdit] = useState<{ status: '' | 'done' | 'active'; prio: '' | '1' | '2' | '3'; date: string; title: string }>({
     status: '', prio: '', date: '', title: '',
   });
+  const [confirmBatchDelete, setConfirmBatchDelete] = useState(false);
+
+  useEffect(() => {
+    setConfirmBatchDelete(false);
+  }, [checkedTasks, checkedGoals, batchMode, batchTab]);
+
+  const weekStartKey = weekDays[0]?.dateKey ?? '';
+  useEffect(() => {
+    setCheckedTasks([]);
+    setCheckedGoals([]);
+    setConfirmBatchDelete(false);
+    setCheckedDays(batchMode ? weekDays.map((d) => d.dateKey) : []);
+  }, [weekStartKey]);
 
   useEffect(() => {
     const next: Record<string, string> = {};
@@ -113,6 +126,11 @@ export function WeeklyScheduleView({
 
   const handleBatchDelete = async () => {
     if (!totalCheckedItems) return;
+    if (!confirmBatchDelete) {
+      setConfirmBatchDelete(true);
+      return;
+    }
+    setConfirmBatchDelete(false);
     if (await onBulkDeleteItems(checkedTasks, checkedGoals)) {
       setCheckedTasks([]);
       setCheckedGoals([]);
@@ -167,7 +185,10 @@ export function WeeklyScheduleView({
                 <>
                   <button type="button" onClick={() => { setCheckedTasks(weekTasks.map((t) => t.id)); setCheckedGoals(weekGoals.map((g) => g.id)); }} className="rounded-lg border border-stone-300 px-2 py-1 hover:bg-stone-100 dark:border-slate-700">Tích tất cả mục</button>
                   <button type="button" onClick={() => { setCheckedTasks([]); setCheckedGoals([]); }} className="rounded-lg border border-stone-300 px-2 py-1 hover:bg-stone-100 dark:border-slate-700">Bỏ tích mục</button>
-                  <button type="button" disabled={busy || !totalCheckedItems} onClick={() => void handleBatchDelete()} className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 font-semibold text-white hover:bg-rose-700 disabled:opacity-40"><Trash2 className="h-3 w-3" /> Xóa ({totalCheckedItems})</button>
+                  <button type="button" disabled={busy || !totalCheckedItems} onClick={() => void handleBatchDelete()} className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold text-white disabled:opacity-40 ${confirmBatchDelete ? 'animate-pulse bg-rose-700 ring-2 ring-rose-300' : 'bg-rose-600 hover:bg-rose-700'}`}><Trash2 className="h-3 w-3" /> {confirmBatchDelete ? `Bấm lại để xóa ${totalCheckedItems} mục` : `Xóa (${totalCheckedItems})`}</button>
+                  {confirmBatchDelete && (
+                    <button type="button" onClick={() => setConfirmBatchDelete(false)} className="rounded-lg border border-stone-300 px-2 py-1 hover:bg-stone-100 dark:border-slate-700">Hủy</button>
+                  )}
                 </>
               )}
             </div>

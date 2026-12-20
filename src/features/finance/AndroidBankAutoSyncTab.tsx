@@ -67,15 +67,21 @@ export function AndroidBankAutoSyncTab({
   useEffect(() => {
     if (!nativeAndroid) return;
     void refreshNativeState();
+    let disposed = false;
     let unsub: (() => void) | null = null;
     void subscribeAndroidBankNotifications((item) => {
+      if (disposed) return;
       setPendingItems((prev) => (prev.some((p) => p.id === item.id) ? prev : [...prev, item]));
-    }).then((fn) => { unsub = fn; });
+    }).then((fn) => {
+      if (disposed) fn?.();
+      else unsub = fn;
+    });
     const onVis = () => {
       if (document.visibilityState === 'visible') void refreshNativeState();
     };
     document.addEventListener('visibilitychange', onVis);
     return () => {
+      disposed = true;
       document.removeEventListener('visibilitychange', onVis);
       unsub?.();
     };
@@ -92,8 +98,16 @@ export function AndroidBankAutoSyncTab({
       transactions,
     );
     const uniqueExtIds = new Set(res.unique.map((m) => m.externalId));
+    const seenExt = new Set<string>();
+    const dedupedEntries = parsedEntries.filter((e) => {
+      if (!uniqueExtIds.has(e.movement.externalId) || seenExt.has(e.movement.externalId)) {
+        return false;
+      }
+      seenExt.add(e.movement.externalId);
+      return true;
+    });
     return {
-      entries: parsedEntries.filter((e) => uniqueExtIds.has(e.movement.externalId)),
+      entries: dedupedEntries,
       duplicateCount: res.duplicateCount,
     };
   }, [parsedEntries, transactions]);

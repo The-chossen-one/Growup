@@ -38,9 +38,14 @@ export function BulkScheduleView({
   const monthWeeks = groupMonthWeeks(monthKey);
   const todayMonthKey = todayKey.slice(0, 7);
   const [selectedDates, setSelectedDates] = useState<string[]>(() =>
-    getWeekDays(todayKey).map((d) => d.dateKey),
+    getWeekDays(todayKey)
+      .map((d) => d.dateKey)
+      .filter((d) => d.startsWith(monthKey)),
   );
   const [mode, setMode] = useState<BulkMode>('task');
+
+  const validDateSet = new Set(monthCells.map((c) => c.dateKey));
+  const visibleSelectedDates = selectedDates.filter((d) => validDateSet.has(d));
 
   const [taskTitle, setTaskTitle] = useState('');
   const [category, setCategory] = useState<TaskCategory>('work');
@@ -52,42 +57,46 @@ export function BulkScheduleView({
   const [goalTier, setGoalTier] = useState<GoalTier>('main');
   const [noteText, setNoteText] = useState('');
 
-  const selectedSet = new Set(selectedDates);
+  const selectedSet = new Set(visibleSelectedDates);
   const handleSwitchMonth = (nextMonth: string) => {
     onMonthChange(nextMonth);
     setSelectedDates([]);
   };
 
   const toggleDate = (dateKey: string) => {
-    setSelectedDates((prev) =>
-      prev.includes(dateKey) ? prev.filter((d) => d !== dateKey) : [...prev, dateKey].sort(),
-    );
+    if (!validDateSet.has(dateKey)) return;
+    setSelectedDates((prev) => {
+      const scoped = prev.filter((d) => validDateSet.has(d));
+      return scoped.includes(dateKey) ? scoped.filter((d) => d !== dateKey) : [...scoped, dateKey].sort();
+    });
   };
 
   const toggleWeekDates = (dates: string[]) => {
-    const allSelected = dates.length > 0 && dates.every((d) => selectedSet.has(d));
+    const inMonthDates = dates.filter((d) => validDateSet.has(d));
+    const allSelected = inMonthDates.length > 0 && inMonthDates.every((d) => selectedSet.has(d));
     setSelectedDates((prev) => {
+      const scoped = prev.filter((d) => validDateSet.has(d));
       if (allSelected) {
-        const drop = new Set(dates);
-        return prev.filter((d) => !drop.has(d));
+        const drop = new Set(inMonthDates);
+        return scoped.filter((d) => !drop.has(d));
       }
-      return [...new Set([...prev, ...dates])].sort();
+      return [...new Set([...scoped, ...inMonthDates])].sort();
     });
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!selectedDates.length) return;
+    if (!visibleSelectedDates.length) return;
     if (mode === 'task') {
-      const ok = await onBulkCreateTasks(selectedDates, {
+      const ok = await onBulkCreateTasks(visibleSelectedDates, {
         title: taskTitle, category, priority, estimatedMinutes, startTimeHm,
       });
       if (ok) { setTaskTitle(''); setStartTimeHm(''); }
     } else if (mode === 'goal') {
-      const ok = await onBulkCreateGoals(selectedDates, goalTitle, goalTier);
+      const ok = await onBulkCreateGoals(visibleSelectedDates, goalTitle, goalTier);
       if (ok) setGoalTitle('');
     } else {
-      const ok = await onBulkSaveNotes(selectedDates, noteText);
+      const ok = await onBulkSaveNotes(visibleSelectedDates, noteText);
       if (ok) setNoteText('');
     }
   };

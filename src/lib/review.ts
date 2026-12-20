@@ -1,6 +1,16 @@
 import type { DailyReviewRecord, MonthlyGrowthRecord } from './domainTypes';
 import { isTransferTransaction } from './finance';
 import { shiftDateKey } from './schedule';
+import { formatLocalDateKey } from './timezone';
+
+function resolveLocalDayKey(isoOrDate: string): string {
+  const raw = String(isoOrDate ?? '').trim();
+  if (!raw) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw.slice(0, 10);
+  return formatLocalDateKey(parsed);
+}
 
 export interface DisciplineInputs {
   tasksPlanned: number;
@@ -90,7 +100,7 @@ export function synthesizeAutoDailyReviews(src: AutoDailySourceData): DailyRevie
 
   for (const tx of src.transactions) {
     if (tx.kind !== 'expense' || isTransferTransaction(tx)) continue;
-    const day = String(tx.occurred_at).slice(0, 10);
+    const day = resolveLocalDayKey(tx.occurred_at);
     if (!day) continue;
     dateSet.add(day);
     expenseByDate.set(day, (expenseByDate.get(day) ?? 0) + (Number(tx.amount) || 0));
@@ -202,7 +212,7 @@ export function buildAutoMonthlyGrowth(
     let expense = 0;
     for (const tx of allTransactions) {
       if (isTransferTransaction(tx)) continue;
-      if (!String(tx.occurred_at).startsWith(mk)) continue;
+      if (!resolveLocalDayKey(tx.occurred_at).startsWith(mk)) continue;
       const val = Number(tx.amount) || 0;
       if (tx.kind === 'income') income += val;
       else expense += val;

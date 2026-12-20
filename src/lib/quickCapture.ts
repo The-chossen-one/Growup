@@ -22,7 +22,7 @@ export type QuickCaptureResult =
     };
 
 export function parseVietnameseShortAmount(token: string): number | null {
-  const clean = token.trim().toLowerCase().replace(/đ|vnd/g, '');
+  const clean = token.trim().toLowerCase().replace(/(?:vnd|đ|d)$/, '');
   const match = /^(\d+(?:[.,]\d+)?)\s*(tr|triệu|trieu|m|k|nghin|nghìn)?$/i.exec(clean);
   if (!match) return null;
 
@@ -30,8 +30,8 @@ export function parseVietnameseShortAmount(token: string): number | null {
   const unit = (match[2] ?? '').toLowerCase();
 
   let num: number;
-  if (!unit && /^\d{1,3}(?:\.\d{3})+$/.test(rawNum)) {
-    num = Number(rawNum.replace(/\./g, ''));
+  if (!unit && /^\d{1,3}(?:[.,]\d{3})+$/.test(rawNum)) {
+    num = Number(rawNum.replace(/[.,]/g, ''));
   } else {
     num = Number(rawNum.replace(',', '.'));
   }
@@ -90,12 +90,28 @@ function parseFinanceBody(kind: 'expense' | 'income', body: string): QuickCaptur
 
   let amount: number | null = null;
   let amountIdx = -1;
+
+  // Prefer tokens with explicit currency/unit suffix or thousand separators (e.g. 60k, 1.5tr, 50.000)
+  // so quantity numbers like "mua 2 ly cafe 60k" don't capture "2".
+  const explicitAmountPattern = /(?:k|tr|triệu|trieu|m|nghin|nghìn|đ|d|vnd)$|\d[.,]\d{3}/i;
   for (let i = 0; i < parts.length; i += 1) {
+    if (!explicitAmountPattern.test(parts[i])) continue;
     const parsed = parseVietnameseShortAmount(parts[i]);
     if (parsed !== null && parsed > 0) {
       amount = parsed;
       amountIdx = i;
       break;
+    }
+  }
+
+  if (amount === null) {
+    for (let i = 0; i < parts.length; i += 1) {
+      const parsed = parseVietnameseShortAmount(parts[i]);
+      if (parsed !== null && parsed > 0) {
+        amount = parsed;
+        amountIdx = i;
+        break;
+      }
     }
   }
   if (amount === null) return null;

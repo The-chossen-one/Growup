@@ -164,12 +164,26 @@ export function SchedulePage() {
       });
       if (!candidates.length) return 'Không có việc chờ xếp giờ nào để tự động phân bổ.';
 
+      let minStartMinutes: number | undefined;
+      if (selectedDate === todayKey) {
+        const nowParts = new Intl.DateTimeFormat('en-GB', {
+          timeZone: cfg.timezone,
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        }).formatToParts(new Date());
+        const nowH = Number(nowParts.find((p) => p.type === 'hour')?.value ?? '0') % 24;
+        const nowM = Number(nowParts.find((p) => p.type === 'minute')?.value ?? '0');
+        minStartMinutes = Math.ceil((nowH * 60 + nowM) / 5) * 5;
+      }
+
       const plan = autoPlaceTasksInDay(candidates, fixedBlocks, {
         dateKey: selectedDate,
         workStartTime: cfg.workStartTime,
         workEndTime: cfg.workEndTime,
         timeZone: cfg.timezone,
         bufferMinutes: 5,
+        minStartMinutes,
       });
       if (!plan.placed.length) return 'Không còn khung giờ trống đủ dài trong ngày đã chọn.';
 

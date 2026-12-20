@@ -12,6 +12,7 @@ import {
   formatAmountInput,
   parseAmountInput,
 } from '../../lib/finance';
+import { formatLocalDateKey } from '../../lib/timezone';
 import { parseVietnameseFinanceSpeech } from '../../lib/voiceFinance';
 import { scanReceiptWithAi, type CreateTransactionInput } from './financeService';
 
@@ -65,6 +66,7 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
   const [amountText, setAmountText] = useState('');
   const [amountFocused, setAmountFocused] = useState(false);
   const [note, setNote] = useState('');
+  const [occurredDate, setOccurredDate] = useState(() => formatLocalDateKey(new Date()));
   const [listening, setListening] = useState(false);
   const [scanningReceipt, setScanningReceipt] = useState(false);
   const [assistMsg, setAssistMsg] = useState<string | null>(null);
@@ -210,16 +212,23 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
     if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
+    const todayKey = formatLocalDateKey(new Date());
+    const occurredAt =
+      occurredDate && occurredDate !== todayKey
+        ? `${occurredDate}T12:00:00+07:00`
+        : new Date().toISOString();
     const ok = await onAdd({
       wallet_id: effectiveWalletId,
       category_id: effectiveCategoryId || null,
       kind,
       amount: numericAmount,
       note,
+      occurred_at: occurredAt,
     });
     if (ok) {
       setAmountText('');
       setNote('');
+      setAssistMsg(null);
     }
   };
 
@@ -248,7 +257,6 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
               ref={receiptInputRef}
               type="file"
               accept="image/jpeg,image/png,image/webp"
-              capture="environment"
               onChange={(e) => void handleReceiptPick(e)}
               className="hidden"
             />
@@ -412,6 +420,18 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
 
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-1.5">
+          <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">
+            <span>Ngày:</span>
+            <input
+              aria-label="Ngày giao dịch"
+              type="date"
+              value={occurredDate}
+              onChange={(e) => {
+                if (e.target.value) setOccurredDate(e.target.value);
+              }}
+              className="num-tabular rounded-lg border border-stone-200 bg-white/80 px-2 py-1 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950/80 dark:text-slate-200"
+            />
+          </label>
           <span className="text-[11px] text-slate-500">Mốc nhanh:</span>
           {QUICK_AMOUNTS.map((item) => (
             <button

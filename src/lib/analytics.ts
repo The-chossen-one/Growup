@@ -53,19 +53,30 @@ export function computeExpenseBreakdown(
 
   if (grandTotal <= 0) return [];
 
-  return Array.from(totals.entries())
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 7)
-    .map(([categoryId, amount], idx) => ({
-      categoryId,
-      label:
-        categoryId === '__other__'
+  const sorted = Array.from(totals.entries()).sort((a, b) => b[1] - a[1]);
+  const topEntries =
+    sorted.length > 7
+      ? [
+          ...sorted.slice(0, 6),
+          [
+            '__rest__',
+            sorted.slice(6).reduce((sum, [, amt]) => sum + amt, 0),
+          ] as [string, number],
+        ]
+      : sorted;
+
+  return topEntries.map(([categoryId, amount], idx) => ({
+    categoryId,
+    label:
+      categoryId === '__rest__'
+        ? 'Nhóm còn lại'
+        : categoryId === '__other__'
           ? 'Khác'
           : (catNameMap.get(categoryId) ?? 'Chưa phân loại'),
-      amount,
-      pct: Math.round((amount / grandTotal) * 100),
-      color: SLICE_COLORS[idx % SLICE_COLORS.length],
-    }));
+    amount,
+    pct: Math.round((amount / grandTotal) * 100),
+    color: SLICE_COLORS[idx % SLICE_COLORS.length],
+  }));
 }
 
 export function computeLast7DaysExpense(
@@ -77,7 +88,7 @@ export function computeLast7DaysExpense(
     if (tx.kind !== 'expense' || isTransferTransaction(tx)) continue;
     const val = Number(tx.amount);
     if (!Number.isFinite(val) || val <= 0) continue;
-    const day = String(tx.occurred_at).slice(0, 10);
+    const day = resolveTransactionDateKey(tx.occurred_at);
     byDay.set(day, (byDay.get(day) ?? 0) + val);
   }
 
@@ -140,7 +151,7 @@ export function buildTransactionsCsv(
   const rows = transactions.map((tx) => {
     const transfer = isTransferTransaction(tx);
     return [
-      String(tx.occurred_at).slice(0, 10),
+      resolveTransactionDateKey(tx.occurred_at),
       transfer ? 'Chuyển ví' : tx.kind === 'income' ? 'Thu nhập' : 'Chi tiêu',
       String(Math.round(tx.amount)),
       walletMap.get(tx.wallet_id) ?? 'Ví',

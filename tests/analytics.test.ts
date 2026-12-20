@@ -43,19 +43,31 @@ describe('analytics charts, heatmap, and secure CSV export', () => {
     expect(slices[0].label).toBe('Ăn uống');
     expect(slices[0].pct).toBe(75);
     expect(slices[1].pct).toBe(25);
+
+    // 8 categories: top 6 stay individual, #7 + #8 aggregate into "Nhóm còn lại"
+    const manyTxs = Array.from({ length: 8 }, (_, idx) =>
+      makeTx({ id: `m-${idx}`, category_id: `cat-${idx}`, amount: (10 - idx) * 10_000 }),
+    );
+    const manyCats = new Map(Array.from({ length: 8 }, (_, idx) => [`cat-${idx}`, `Nhóm ${idx + 1}`]));
+    const aggSlices = computeExpenseBreakdown(manyTxs, manyCats);
+    expect(aggSlices).toHaveLength(7);
+    expect(aggSlices[6].label).toBe('Nhóm còn lại');
+    expect(aggSlices[6].amount).toBe(40_000 + 30_000);
   });
 
   it('computes 7-day spending trend with zero-filled days', () => {
     const txs = [
       makeTx({ occurred_at: '2026-12-13T10:00:00+07:00', amount: 40_000 }),
       makeTx({ occurred_at: '2026-12-13T18:00:00+07:00', amount: 60_000 }),
+      // 2026-12-13 00:30 +07:00 stored in UTC as 2026-12-12T17:30:00Z must count on 2026-12-13
+      makeTx({ occurred_at: '2026-12-12T17:30:00.000Z', amount: 25_000 }),
       makeTx({ occurred_at: '2026-12-10T09:00:00+07:00', amount: 120_000 }),
     ];
     const bars = computeLast7DaysExpense(txs, '2026-12-13');
     expect(bars).toHaveLength(7);
     expect(bars[0].dateKey).toBe('2026-12-07');
     expect(bars[3].amount).toBe(120_000);
-    expect(bars[6].amount).toBe(100_000);
+    expect(bars[6].amount).toBe(125_000);
   });
 
   it('builds 84-day discipline heatmap with accurate intensity levels', () => {

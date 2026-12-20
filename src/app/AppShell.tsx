@@ -129,6 +129,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [guideKey, setGuideKey] = useState<ModuleKey | null>(null);
   const [darkMode, setDarkMode] = useState<boolean>(() => loadDarkModePreference());
   const [sidebarSlim, setSidebarSlim] = useState<boolean>(() => {
@@ -161,9 +162,27 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   const activeModule = APP_MODULES.find((item) => item.path === location.pathname) ?? APP_MODULES[0];
+  const isSecondaryMobileRoute = SECONDARY_MOBILE_MODULES.some((mod) => mod.path === location.pathname);
   const activeGuideMod = guideKey ? MODULE_BY_KEY.get(guideKey) ?? null : null;
   const toggleGuide = (key: ModuleKey) => setGuideKey((prev) => (prev === key ? null : key));
   const todayDisplay = TODAY_DATE_FORMATTER.format(new Date());
+
+  useEffect(() => {
+    setGuideKey(null);
+    setConfirmSignOut(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!drawerOpen) {
+      setConfirmSignOut(false);
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawerOpen]);
 
   return (
     <PrivacyProvider>
@@ -360,15 +379,30 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="leading-tight">{mod.shortLabel}</span>
             </NavLink>
           ))}
-          <button type="button" onClick={() => setDrawerOpen((prev) => !prev)} aria-expanded={drawerOpen} className="flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[11px] font-medium text-slate-500 transition active:scale-95 dark:text-slate-400">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen((prev) => !prev)}
+            aria-expanded={drawerOpen}
+            className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl border py-1 text-[11px] font-medium transition-colors md:active:scale-95 ${
+              drawerOpen || isSecondaryMobileRoute
+                ? 'theme-accent-pill'
+                : 'border-transparent text-slate-500 dark:text-slate-400'
+            }`}
+          >
             {drawerOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             <span className="leading-tight">Thêm</span>
           </button>
         </nav>
 
         {drawerOpen && (
-          <div className="fixed inset-0 z-40 flex items-end bg-slate-950/50 md:hidden" onClick={() => setDrawerOpen(false)}>
-            <div className="sheet-slide-up mb-20 w-full rounded-t-3xl border-t border-stone-200 bg-white px-4 pt-3 pb-4 shadow-xl dark:border-slate-800 dark:bg-[#0E1422]" onClick={(e) => e.stopPropagation()}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Các phân hệ khác và tùy chọn nhanh"
+            className="fixed inset-0 z-40 flex items-end bg-slate-950/50 md:hidden"
+            onClick={() => setDrawerOpen(false)}
+          >
+            <div className="sheet-slide-up mb-[calc(5.25rem+env(safe-area-inset-bottom))] w-full rounded-t-3xl border-t border-stone-200 bg-white px-4 pt-3 pb-4 shadow-xl dark:border-slate-800 dark:bg-[#0E1422]" onClick={(e) => e.stopPropagation()}>
               <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-stone-300 dark:bg-slate-700" aria-hidden="true" />
               <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 Các phân hệ khác &amp; Tùy chọn nhanh
@@ -408,11 +442,23 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setDrawerOpen(false); void signOut(); }}
-                  className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-rose-200/80 bg-rose-50/70 px-3 py-2 text-xs font-medium text-rose-700 active:scale-95 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300"
+                  onClick={() => {
+                    if (!confirmSignOut) {
+                      setConfirmSignOut(true);
+                      return;
+                    }
+                    setDrawerOpen(false);
+                    setConfirmSignOut(false);
+                    void signOut();
+                  }}
+                  className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium ${
+                    confirmSignOut
+                      ? 'border-rose-600 bg-rose-600 text-white'
+                      : 'border-rose-200/80 bg-rose-50/70 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300'
+                  }`}
                 >
                   <LogOut className="h-4 w-4" aria-hidden="true" />
-                  <span>Đăng xuất</span>
+                  <span>{confirmSignOut ? 'Bấm lại để đăng xuất' : 'Đăng xuất'}</span>
                 </button>
               </div>
             </div>

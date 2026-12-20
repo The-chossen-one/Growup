@@ -56,7 +56,8 @@ export async function createDatedGoal(userId: string, title: string, tier: GoalT
       id: queued.id, user_id: userId, title: cleanTitle, description: encoded,
       target_date: targetDate, status: 'active', created_at: nowIso, updated_at: nowIso,
     };
-    patchOfflineQueries<GoalRecord[]>(['goals'], (old) => (Array.isArray(old) ? [...old, local] : old));
+    patchOfflineQueries<GoalRecord[]>(['goals', 'list'], (old) => (Array.isArray(old) ? [...old, local] : old));
+    patchOfflineQueries<GoalRecord[]>(['goals', 'range'], (old) => (Array.isArray(old) ? [...old, local] : old));
     return local;
   };
   if (!isNavigatorOnline()) return saveOffline();
@@ -73,12 +74,15 @@ export async function createDatedGoal(userId: string, title: string, tier: GoalT
 
 export async function toggleDatedGoalDone(goal: GoalRecord): Promise<void> {
   const client = requireClient();
-  const nextStatus = goal.status === 'completed' ? 'active' : 'completed';
+  const nextStatus: GoalRecord['status'] = goal.status === 'completed' ? 'active' : 'completed';
   const saveOffline = () => {
-    enqueueOfflineAction(goal.user_id, { type: 'toggle_dated_goal', payload: { goal } }, `Cập nhật mục tiêu: ${goal.title}`);
-    patchOfflineQueries<GoalRecord[]>(['goals'], (old) =>
-      Array.isArray(old) ? old.map((g) => (g.id === goal.id ? { ...g, status: nextStatus } : g)) : old,
-    );
+    if (!goal.id.startsWith('offline-')) {
+      enqueueOfflineAction(goal.user_id, { type: 'toggle_dated_goal', payload: { goal } }, `Cập nhật mục tiêu: ${goal.title}`);
+    }
+    const patchGoals = (old: GoalRecord[]) =>
+      Array.isArray(old) ? old.map((g) => (g.id === goal.id ? { ...g, status: nextStatus } : g)) : old;
+    patchOfflineQueries<GoalRecord[]>(['goals', 'list'], patchGoals);
+    patchOfflineQueries<GoalRecord[]>(['goals', 'range'], patchGoals);
   };
   if (!isNavigatorOnline() || goal.id.startsWith('offline-')) { saveOffline(); return; }
   const { error } = await client.from('goals').update({ status: nextStatus }).eq('id', goal.id);
@@ -96,9 +100,10 @@ export async function updateGoalTitle(goalId: string, title: string, userId?: st
     if (userId && !goalId.startsWith('offline-')) {
       enqueueOfflineAction(userId, { type: 'update_goal_title', payload: { goalId, title: clean } }, `Đổi tên mục tiêu: ${clean}`);
     }
-    patchOfflineQueries<GoalRecord[]>(['goals'], (old) =>
-      Array.isArray(old) ? old.map((g) => (g.id === goalId ? { ...g, title: clean } : g)) : old,
-    );
+    const patchGoalRename = (old: GoalRecord[]) =>
+      Array.isArray(old) ? old.map((g) => (g.id === goalId ? { ...g, title: clean } : g)) : old;
+    patchOfflineQueries<GoalRecord[]>(['goals', 'list'], patchGoalRename);
+    patchOfflineQueries<GoalRecord[]>(['goals', 'range'], patchGoalRename);
   };
   if (!isNavigatorOnline() || goalId.startsWith('offline-')) { saveOffline(); return; }
   const { error } = await client.from('goals').update({ title: clean }).eq('id', goalId);
@@ -243,7 +248,9 @@ export async function bulkCreateGoalsForDates(userId: string, dateKeys: string[]
       `Xếp chung mục tiêu (${dateKeys.length} ngày): ${cleanTitle}`,
     );
     const localRows: GoalRecord[] = rows.map((r, idx) => ({ ...r, id: `${queued.id}-${idx}`, created_at: nowIso, updated_at: nowIso }));
-    patchOfflineQueries<GoalRecord[]>(['goals'], (old) => (Array.isArray(old) ? [...old, ...localRows] : old));
+    const appendGoals = (old: GoalRecord[]) => (Array.isArray(old) ? [...old, ...localRows] : old);
+    patchOfflineQueries<GoalRecord[]>(['goals', 'list'], appendGoals);
+    patchOfflineQueries<GoalRecord[]>(['goals', 'range'], appendGoals);
   };
   if (!isNavigatorOnline()) { saveOffline(); return rows.length; }
   const { error } = await client.from('goals').insert(rows);
@@ -274,7 +281,11 @@ export async function bulkDeleteWeekItems(taskIds: string[], goalIds: string[], 
   const saveOffline = () => {
     if (userId) enqueueOfflineAction(userId, { type: 'bulk_delete_week', payload: { taskIds, goalIds } }, `Xóa hàng loạt ${taskIds.length + goalIds.length} mục`);
     if (taskIds.length) patchOfflineQueries<TaskRecord[]>(['tasks'], (old) => (Array.isArray(old) ? old.filter((t) => !taskSet.has(t.id)) : old));
-    if (goalIds.length) patchOfflineQueries<GoalRecord[]>(['goals'], (old) => (Array.isArray(old) ? old.filter((g) => !goalSet.has(g.id)) : old));
+    if (goalIds.length) {
+      const dropGoals = (old: GoalRecord[]) => (Array.isArray(old) ? old.filter((g) => !goalSet.has(g.id)) : old);
+      patchOfflineQueries<GoalRecord[]>(['goals', 'list'], dropGoals);
+      patchOfflineQueries<GoalRecord[]>(['goals', 'range'], dropGoals);
+    }
   };
   if (!isNavigatorOnline()) { saveOffline(); return taskIds.length + goalIds.length; }
   const realTasks = taskIds.filter((id) => !id.startsWith('offline-'));
@@ -315,6 +326,8 @@ export async function bulkEditWeekItems(params: BulkEditWeekParams, userId?: str
                     status: status === 'done' ? 'done' : status === 'active' ? 'scheduled' : t.status,
                     priority: priority ?? t.priority,
                     scheduled_date: targetDate ?? t.scheduled_date,
+                    scheduled_start: targetDate ? null : t.scheduled_start,
+                    scheduled_end: targetDate ? null : t.scheduled_end,
                     title: cleanTitle || t.title,
                   }
                 : t,
@@ -323,7 +336,7 @@ export async function bulkEditWeekItems(params: BulkEditWeekParams, userId?: str
       );
     }
     if (goalIds.length) {
-      patchOfflineQueries<GoalRecord[]>(['goals'], (old) =>
+      const editGoals = (old: GoalRecord[]) =>
         Array.isArray(old)
           ? old.map((g) =>
               goalSet.has(g.id)
@@ -335,8 +348,9 @@ export async function bulkEditWeekItems(params: BulkEditWeekParams, userId?: str
                   }
                 : g,
             )
-          : old,
-      );
+          : old;
+      patchOfflineQueries<GoalRecord[]>(['goals', 'list'], editGoals);
+      patchOfflineQueries<GoalRecord[]>(['goals', 'range'], editGoals);
     }
   };
   if (!isNavigatorOnline()) { saveOffline(); return taskIds.length + goalIds.length; }

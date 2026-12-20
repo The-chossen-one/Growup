@@ -11,11 +11,13 @@ import {
   buildTransferNote,
   planCategoryMigration,
 } from '../../lib/finance';
-import { patchOfflineQueries } from '../../lib/offlineCache';
+import { getCachedOfflineQuery, patchOfflineQueries } from '../../lib/offlineCache';
 import {
   enqueueOfflineAction,
   isLikelyOfflineError,
   isNavigatorOnline,
+  removeOfflineQueueItem,
+  updateQueuedOfflineAction,
 } from '../../lib/offlineSync';
 import { supabase } from '../../lib/supabase';
 import {
@@ -101,12 +103,28 @@ export async function updateWallet(
   const safeBalance = Math.round(balance);
 
   const saveOffline = () => {
-    if (userId && !walletId.startsWith('offline-')) {
-      enqueueOfflineAction(
-        userId,
-        { type: 'update_wallet', payload: { walletId, name: cleanName, balance: safeBalance, walletType } },
-        `Sửa ví ${cleanName}: ${safeBalance.toLocaleString('vi-VN')} đ`,
-      );
+    if (userId) {
+      if (walletId.startsWith('offline-')) {
+        updateQueuedOfflineAction(userId, walletId, (action) =>
+          action.type === 'create_wallet'
+            ? {
+                ...action,
+                payload: {
+                  ...action.payload,
+                  name: cleanName,
+                  initialBalance: safeBalance,
+                  walletType: walletType ?? action.payload.walletType,
+                },
+              }
+            : action,
+        );
+      } else {
+        enqueueOfflineAction(
+          userId,
+          { type: 'update_wallet', payload: { walletId, name: cleanName, balance: safeBalance, walletType } },
+          `Sửa ví ${cleanName}: ${safeBalance.toLocaleString('vi-VN')} đ`,
+        );
+      }
     }
     patchOfflineQueries<WalletRecord[]>(['finance', 'wallets'], (old) =>
       old.map((w) =>
@@ -328,18 +346,39 @@ export async function updateTransaction(
   const cleanNote = patch.note.trim();
 
   const saveOffline = () => {
-    if (userId && !transactionId.startsWith('offline-')) {
-      enqueueOfflineAction(
-        userId,
-        {
-          type: 'update_transaction',
-          payload: {
-            transactionId,
-            patch: { ...patch, note: cleanNote },
+    if (userId) {
+      if (transactionId.startsWith('offline-')) {
+        updateQueuedOfflineAction(userId, transactionId, (action) =>
+          action.type === 'create_transaction'
+            ? {
+                ...action,
+                payload: {
+                  ...action.payload,
+                  input: {
+                    ...action.payload.input,
+                    wallet_id: patch.wallet_id,
+                    category_id: patch.category_id,
+                    kind: patch.kind,
+                    amount: patch.amount,
+                    note: cleanNote,
+                  },
+                },
+              }
+            : action,
+        );
+      } else {
+        enqueueOfflineAction(
+          userId,
+          {
+            type: 'update_transaction',
+            payload: {
+              transactionId,
+              patch: { ...patch, note: cleanNote },
+            },
           },
-        },
-        `Sửa giao dịch: ${patch.amount.toLocaleString('vi-VN')} đ`,
-      );
+          `Sửa giao dịch: ${patch.amount.toLocaleString('vi-VN')} đ`,
+        );
+      }
     }
     patchOfflineQueries<TransactionRecord[]>(['finance', 'transactions'], (old) =>
       old.map((t) =>
@@ -563,22 +602,90 @@ export async function scanReceiptWithAi(file: File): Promise<ReceiptScanSuggesti
   return parsed;
 }
 
-export async function deleteTransaction(transactionId: string, userId?: string): Promise<void> {
+function extractTransferTagPrefix(note?: string | null): string | null {
+  if (!note) return null;
+  const match = /^(\[TRANSFER:[^\]]+\])/i.exec(note.trim());
+  return match ? match[1] : null;
+}
+
+export async function deleteTransaction(
+  transactionId: string,
+  userId?: string,
+  tx?: Pick<TransactionRecord, 'wallet_id' | 'kind' | 'amount' | 'note'>,
+): Promise<void> {
   const client = requireClient();
+  const transferPrefix = extractTransferTagPrefix(tx?.note);
+
   const saveOffline = () => {
-    if (userId && !transactionId.startsWith('offline-')) {
-      enqueueOfflineAction(
-        userId,
-        { type: 'delete_transaction', payload: { transactionId } },
-        'Xóa giao dịch',
-      );
+    // Capture all legs being deleted (both legs for [TRANSFER:...]) before removing from cache
+    const cachedTxs = getCachedOfflineQuery<TransactionRecord[]>(['finance', 'transactions'], []);
+    const matchedLegs = transferPrefix
+      ? cachedTxs.filter((t) => (t.note ?? '').trim().startsWith(transferPrefix))
+      : tx
+        ? [tx]
+        : cachedTxs.filter((t) => t.id === transactionId);
+
+    if (userId) {
+      if (transactionId.startsWith('offline-')) {
+        // Offline transfer rows use `${queued.id}-out` / `${queued.id}-in`
+        const queueId = transferPrefix ? transactionId.replace(/-(?:out|in)$/, '') : transactionId;
+        removeOfflineQueueItem(userId, queueId);
+      } else {
+        enqueueOfflineAction(
+          userId,
+          {
+            type: 'delete_transaction',
+            payload: {
+              transactionId,
+              userId,
+              transferPrefix: transferPrefix ?? undefined,
+            },
+          },
+          transferPrefix ? 'Xóa lệnh chuyển ví 2 chiều' : 'Xóa giao dịch',
+        );
+      }
     }
     patchOfflineQueries<TransactionRecord[]>(['finance', 'transactions'], (old) =>
-      old.filter((t) => t.id !== transactionId),
+      old.filter((t) =>
+        transferPrefix ? !(t.note ?? '').trim().startsWith(transferPrefix) : t.id !== transactionId,
+      ),
     );
+    const legsToRevert = matchedLegs.length > 0 ? matchedLegs : tx ? [tx] : [];
+    if (legsToRevert.length > 0) {
+      const deltaByWallet = new Map<string, number>();
+      for (const leg of legsToRevert) {
+        const delta = leg.kind === 'income' ? -Number(leg.amount) : Number(leg.amount);
+        if (Number.isFinite(delta) && delta !== 0) {
+          deltaByWallet.set(leg.wallet_id, (deltaByWallet.get(leg.wallet_id) ?? 0) + delta);
+        }
+      }
+      if (deltaByWallet.size > 0) {
+        patchOfflineQueries<WalletRecord[]>(['finance', 'wallets'], (old) =>
+          old.map((w) => {
+            const delta = deltaByWallet.get(w.id);
+            return delta ? { ...w, balance: w.balance + delta } : w;
+          }),
+        );
+      }
+    }
   };
   if (!isNavigatorOnline() || transactionId.startsWith('offline-')) {
     saveOffline();
+    return;
+  }
+  if (transferPrefix && userId) {
+    const { error } = await client
+      .from('transactions')
+      .delete()
+      .eq('user_id', userId)
+      .like('note', `${transferPrefix}%`);
+    if (error) {
+      if (isLikelyOfflineError(error)) {
+        saveOffline();
+        return;
+      }
+      throw new Error('Không xóa được lệnh chuyển ví 2 chiều.');
+    }
     return;
   }
   const { error } = await client.from('transactions').delete().eq('id', transactionId);

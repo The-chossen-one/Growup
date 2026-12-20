@@ -172,7 +172,9 @@ export async function completeFocusSession(
 ): Promise<void> {
   const endedAt = new Date().toISOString();
   const elapsed = Math.max(1, computeElapsedMinutes(session.started_at, endedAt));
-  const actualMinutes = Math.min(elapsed, Math.max(session.planned_minutes, elapsed));
+  // Guard against overnight forgotten timers corrupting monthly focus stats
+  const maxReasonableMinutes = Math.max(240, session.planned_minutes * 3);
+  const actualMinutes = Math.min(elapsed, maxReasonableMinutes);
 
   const saveOffline = async () => {
     setLocalOfflineFocusSession(session.user_id, null);
@@ -208,6 +210,7 @@ export async function completeFocusSession(
         payload: {
           userId: session.user_id,
           taskId: session.task_id,
+          sessionId: session.id,
           mode: session.mode,
           plannedMinutes: session.planned_minutes,
           actualMinutes,
@@ -252,12 +255,30 @@ export async function abortFocusSession(
   reason: string,
 ): Promise<void> {
   const endedAt = new Date().toISOString();
-  const elapsed = computeElapsedMinutes(session.started_at, endedAt);
+  const rawElapsed = computeElapsedMinutes(session.started_at, endedAt);
+  // Same overnight guard as completeFocusSession
+  const elapsed = Math.min(rawElapsed, Math.max(240, session.planned_minutes * 3));
   const cleanReason = reason.trim() || 'Hủy giữa chừng';
 
   const saveOffline = async () => {
     setLocalOfflineFocusSession(session.user_id, null);
     patchOfflineQueries<FocusSessionWithTask | null>(['focus', 'active'], () => null);
+    const abortedRecord: FocusSessionWithTask = {
+      ...session,
+      status: 'aborted',
+      ended_at: endedAt,
+      actual_minutes: elapsed,
+      abort_reason: cleanReason,
+      task_title: 'task_title' in session ? String((session as FocusSessionWithTask).task_title) : 'Nhiệm vụ',
+    };
+    patchOfflineQueries<FocusSessionWithTask[]>(['focus', 'recent'], (old) =>
+      Array.isArray(old) ? [abortedRecord, ...old.filter((s) => s.id !== abortedRecord.id)] : [abortedRecord],
+    );
+    patchOfflineQueries<TaskRecord[]>(['tasks'], (old) =>
+      Array.isArray(old)
+        ? old.map((t) => (t.id === session.task_id && t.status === 'in_progress' ? { ...t, status: 'scheduled' } : t))
+        : old,
+    );
     enqueueOfflineAction(
       session.user_id,
       {
@@ -265,6 +286,7 @@ export async function abortFocusSession(
         payload: {
           userId: session.user_id,
           taskId: session.task_id,
+          sessionId: session.id,
           mode: session.mode,
           plannedMinutes: session.planned_minutes,
           actualMinutes: elapsed,

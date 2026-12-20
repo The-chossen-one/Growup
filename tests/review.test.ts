@@ -160,4 +160,24 @@ describe('daily review and growth delta helpers', () => {
     expect(growth.prev_net_savings).toBe(6000000);
     expect(growth.delta_net_savings).toBe(3000000);
   });
+
+  it('attributes early-morning ICT (00:30 +07:00) UTC timestamps to the correct local day and month', () => {
+    // 2026-12-01 00:30 +07:00 is stored in Postgres UTC as 2026-11-30T17:30:00.000Z
+    const txs = [
+      { kind: 'expense' as const, amount: 75_000, occurred_at: '2026-11-30T17:30:00.000Z', note: 'Phở sáng mùng 1' },
+    ];
+    const reviews = synthesizeAutoDailyReviews({
+      userId: 'user-1',
+      tasks: [],
+      activeHabitCount: 0,
+      habitLogs: [],
+      transactions: txs,
+      targetPct: 70,
+    });
+    expect(reviews.map((r) => r.review_date)).toEqual(['2026-12-01']);
+    expect(reviews[0]?.day_expense_total).toBe(75_000);
+
+    const growth = buildAutoMonthlyGrowth('2026-12', '2026-11', reviews, txs);
+    expect(growth.total_expense).toBe(75_000);
+  });
 });

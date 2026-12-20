@@ -4,7 +4,7 @@ import { Clock, Flame, Lock, Plus, Target, Trash2 } from 'lucide-react';
 import { encodeGoalTier, parseGoalTier, type GoalTier } from '../../lib/calendar';
 import type { GoalStatus } from '../../lib/domainTypes';
 import {
-  buildRecentDateGrid, canCheckInHabitDate, computeGoalProgress,
+  buildRecentDateGrid, canCheckInHabitDate, computeGoalProgress, computeHabitStreak,
   formatRemainingUntilMidnight, getStreakBadgeInfo, type StreakTierColor,
 } from '../../lib/habits';
 import { useAuth } from '../auth/AuthContext';
@@ -34,6 +34,8 @@ export const TodayHabitsGoalsWidget = memo(function TodayHabitsGoalsWidget({ tod
   const [goalDate, setGoalDate] = useState(todayKey);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showAllGoals, setShowAllGoals] = useState(false);
+  const [confirmDeleteKey, setConfirmDeleteKey] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(() => formatRemainingUntilMidnight());
 
   useEffect(() => {
@@ -191,14 +193,19 @@ export const TodayHabitsGoalsWidget = memo(function TodayHabitsGoalsWidget({ tod
                 const doneSet = logsByHabit.get(h.id) ?? new Set<string>();
                 const doneToday = doneSet.has(todayKey);
                 const canCheckToday = canCheckInHabitDate(todayKey, todayKey, doneToday);
-                const badge = getStreakBadgeInfo(h.current_streak, doneToday);
+                const computedStreak = computeHabitStreak(Array.from(doneSet), todayKey);
+                const liveStreak = doneSet.size > 0 ? computedStreak.currentStreak : 0;
+                const liveBest = Math.max(h.best_streak, computedStreak.bestStreak);
+                const badge = getStreakBadgeInfo(liveStreak, doneToday);
+                const delKey = `habit:${h.id}`;
+                const confirmingDel = confirmDeleteKey === delKey;
                 return (
-                  <li key={h.id} className={`rounded-xl border p-3 transition ${badge.status === 'at_risk' ? 'border-amber-400/70 bg-amber-50/50 dark:border-amber-500/40 dark:bg-amber-950/15' : 'border-stone-200/80 bg-white/50 dark:border-slate-800 dark:bg-slate-950/40'}`}>
+                  <li key={h.id} className={`rounded-xl border p-3 transition-colors ${badge.status === 'at_risk' ? 'border-amber-400/70 bg-amber-50/50 dark:border-amber-500/40 dark:bg-amber-950/15' : 'border-stone-200/80 bg-white/50 dark:border-slate-800 dark:bg-slate-950/40'}`}>
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2.5">
                         <div className={`flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl ${doneToday ? FLAME_STYLE[badge.tierColor] : badge.status === 'at_risk' ? 'animate-pulse bg-amber-500/15 text-amber-600 dark:text-amber-300' : FLAME_STYLE.slate}`}>
                           <Flame className="h-4 w-4" aria-hidden="true" />
-                          <span className="num-tabular text-[10px] leading-none font-bold">{h.current_streak}</span>
+                          <span className="num-tabular text-[10px] leading-none font-bold">{liveStreak}</span>
                         </div>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -208,7 +215,7 @@ export const TodayHabitsGoalsWidget = memo(function TodayHabitsGoalsWidget({ tod
                             </span>
                           </div>
                           <p className="num-tabular mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
-                            <span>Kỷ lục: <strong>{h.best_streak}</strong> ngày</span>
+                            <span>Kỷ lục: <strong>{liveBest}</strong> ngày</span>
                             {badge.status === 'at_risk' && (
                               <span className="inline-flex items-center gap-0.5 font-semibold text-amber-700 dark:text-amber-300">
                                 <Clock className="h-3 w-3" aria-hidden="true" /> Sắp mất chuỗi • Còn {countdown}
@@ -226,13 +233,28 @@ export const TodayHabitsGoalsWidget = memo(function TodayHabitsGoalsWidget({ tod
                           disabled={busy || !user || !canCheckToday}
                           title={doneToday ? 'Đã chốt Streak hôm nay và khóa tới 00:00 ngày mai' : 'Đốt lửa Streak hôm nay (khóa ngay sau khi tích)'}
                           onClick={() => user && canCheckToday && void runAction(() => toggleHabitForDate(user.id, h, todayKey, todayKey, doneToday), 'Không đốt lửa Streak được.')}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition ${doneToday ? 'cursor-not-allowed border-emerald-600 bg-emerald-600 text-white' : 'border-orange-500 bg-orange-500 text-white hover:bg-orange-600'}`}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${doneToday ? 'cursor-not-allowed border-emerald-600 bg-emerald-600 text-white' : 'border-orange-500 bg-orange-500 text-white hover:bg-orange-600'}`}
                         >
                           {doneToday ? <Lock className="h-3 w-3" aria-hidden="true" /> : <Flame className="h-3 w-3" aria-hidden="true" />}
                           <span>{doneToday ? 'Đã khóa' : 'Đốt lửa'}</span>
                         </button>
-                        <button type="button" aria-label="Xóa thói quen" onClick={() => void runAction(() => archiveHabit(h.id, user?.id), 'Không xóa được thói quen.')} className="rounded p-1 text-slate-400 hover:text-rose-500">
-                          <Trash2 className="h-3.5 w-3.5" />
+                        {confirmingDel && (
+                          <button type="button" onClick={() => setConfirmDeleteKey(null)} className="rounded-lg border border-stone-300 px-1.5 py-1 text-[10px] text-slate-600 dark:border-slate-700 dark:text-slate-300">
+                            Hủy
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={confirmingDel ? 'Xác nhận xóa thói quen' : 'Xóa thói quen'}
+                          onClick={() => {
+                            if (!confirmingDel) { setConfirmDeleteKey(delKey); return; }
+                            setConfirmDeleteKey(null);
+                            void runAction(() => archiveHabit(h.id, user?.id), 'Không xóa được thói quen.');
+                          }}
+                          className={confirmingDel ? 'rounded-lg bg-rose-600 px-2 py-1 text-[10px] font-semibold text-white' : 'rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-950/40'}
+                        >
+                          {confirmingDel ? 'Xóa?' : <Trash2 className="h-3.5 w-3.5" />}
                         </button>
                       </div>
                     </div>
@@ -276,40 +298,74 @@ export const TodayHabitsGoalsWidget = memo(function TodayHabitsGoalsWidget({ tod
           {!goals.length ? (
             <p className="text-xs text-slate-500">Chưa có mục tiêu nào.</p>
           ) : (
-            <ul className="space-y-2">
-              {goals.slice(0, 8).map((goal) => {
-                const progress = computeGoalProgress(goal.id, linkedTasks);
-                const { tier } = parseGoalTier(goal.description);
-                const pct = goal.status === 'completed' ? 100 : progress.pct;
-                return (
-                  <li key={goal.id} className="rounded-xl border border-stone-200/80 bg-white/50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/40">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-semibold text-slate-900 dark:text-slate-100">
-                        [{tier === 'main' ? 'Chính' : 'Phụ'}] {goal.title}
-                      </span>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <select
-                          aria-label={`Trạng thái ${goal.title}`}
-                          value={goal.status}
-                          onChange={(e) => void runAction(() => updateGoalStatus(goal.id, e.target.value as GoalStatus, user?.id), 'Không cập nhật được mục tiêu.')}
-                          className="rounded-lg border border-stone-300 bg-white px-1.5 py-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-950"
-                        >
-                          <option value="active">Đang làm</option>
-                          <option value="paused">Tạm dừng</option>
-                          <option value="completed">Hoàn thành</option>
-                        </select>
-                        <button type="button" aria-label="Xóa mục tiêu" onClick={() => void runAction(() => deleteGoal(goal.id, user?.id), 'Không xóa được mục tiêu.')} className="text-slate-400 hover:text-rose-500">
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+            <>
+              <ul className="space-y-2">
+                {(showAllGoals ? goals : goals.slice(0, 8)).map((goal) => {
+                  const progress = computeGoalProgress(goal.id, linkedTasks);
+                  const { tier } = parseGoalTier(goal.description);
+                  const pct = goal.status === 'completed' ? 100 : progress.pct;
+                  const delKey = `goal:${goal.id}`;
+                  const confirmingDel = confirmDeleteKey === delKey;
+                  return (
+                    <li key={goal.id} className="rounded-xl border border-stone-200/80 bg-white/50 p-3 text-xs dark:border-slate-800 dark:bg-slate-950/40">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-semibold text-slate-900 dark:text-slate-100">
+                          [{tier === 'main' ? 'Chính' : 'Phụ'}] {goal.title}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <select
+                            aria-label={`Trạng thái ${goal.title}`}
+                            disabled={busy}
+                            value={goal.status}
+                            onChange={(e) => void runAction(() => updateGoalStatus(goal.id, e.target.value as GoalStatus, user?.id), 'Không cập nhật được mục tiêu.')}
+                            className="rounded-lg border border-stone-300 bg-white px-1.5 py-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-950"
+                          >
+                            <option value="active">Đang làm</option>
+                            <option value="paused">Tạm dừng</option>
+                            <option value="completed">Hoàn thành</option>
+                          </select>
+                          {confirmingDel && (
+                            <button type="button" onClick={() => setConfirmDeleteKey(null)} className="rounded border border-stone-300 px-1.5 py-0.5 text-[10px] text-slate-600 dark:border-slate-700 dark:text-slate-300">
+                              Hủy
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={busy}
+                            aria-label={confirmingDel ? 'Xác nhận xóa mục tiêu' : 'Xóa mục tiêu'}
+                            onClick={() => {
+                              if (!confirmingDel) { setConfirmDeleteKey(delKey); return; }
+                              setConfirmDeleteKey(null);
+                              void runAction(() => deleteGoal(goal.id, user?.id), 'Không xóa được mục tiêu.');
+                            }}
+                            className={confirmingDel ? 'rounded bg-rose-600 px-1.5 py-0.5 text-[10px] font-semibold text-white' : 'rounded p-1 text-slate-400 hover:text-rose-500'}
+                          >
+                            {confirmingDel ? 'Xóa?' : <Trash2 className="h-3.5 w-3.5" />}
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-200/80 dark:bg-slate-800">
-                      <div className="h-full bg-emerald-500 transition-all" style={{ width: `${pct}%` }} />
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                      <div className="mt-2 flex items-center gap-2">
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-stone-200/80 dark:bg-slate-800">
+                          <div className="h-full bg-emerald-500 md:transition-[width]" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="num-tabular shrink-0 text-[10px] text-slate-500 dark:text-slate-400">
+                          {progress.total > 0 ? `${progress.completed}/${progress.total} việc (${pct}%)` : `${pct}%`}
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              {goals.length > 8 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllGoals((prev) => !prev)}
+                  className="w-full rounded-xl border border-stone-200 py-1.5 text-xs font-medium text-slate-600 hover:bg-stone-100 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  {showAllGoals ? 'Thu gọn danh sách mục tiêu' : `Xem tất cả ${goals.length} mục tiêu`}
+                </button>
+              )}
+            </>
           )}
         </div>
       )}

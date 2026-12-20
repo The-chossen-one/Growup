@@ -251,4 +251,52 @@ describe('Read-only Vietnamese bank & e-wallet parser, CSV import, deduplication
       movement: { kind: 'income', amount: 300_000, reportedBalance: 1_500_000, categoryId: 'cat-ck' },
     });
   });
+
+  it('handles tricky bank CSV headers, D/M/YYYY dates, zero balance, word-boundary fuel category, and ICT midnight dedup', () => {
+    const cats = [
+      ...SAMPLE_CATS,
+      { id: 'cat-move', name: 'Di chuyển', kind: 'expense' as const },
+    ];
+    // Headers with "Posting Date" (contains "in") and "Chi tiết" (contains "chi") must not confuse columns
+    const csv = [
+      'Posting Date,Chi tiết,Debit,Credit,Balance',
+      '5/1/2026,"Thanh toan do xang Petrolimex","100,000","","0"',
+    ].join('\n');
+
+    const parsed = parseBankStatementCsv(csv, cats, 'MB Bank');
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0]).toMatchObject({
+      kind: 'expense',
+      amount: 100_000,
+      reportedBalance: 0,
+      categoryId: 'cat-move',
+    });
+    expect(parsed[0].occurredAt.startsWith('2026-01-05')).toBe(true);
+
+    // Early morning 00:30 +07:00 is 17:30Z on the previous UTC day — dedup must compare ICT local date
+    const earlySms = parseVietnameseBankNotifications(
+      'Vietcombank: SD TK 0011xxxx -50,000VND luc 00:30 18/12/2026. SD 500,000VND. ND: An khuya',
+      cats,
+    );
+    expect(earlySms).toHaveLength(1);
+    const dedup = filterDuplicateMovements(earlySms, [
+      {
+        kind: 'expense',
+        amount: 50_000,
+        occurred_at: '2026-12-17T17:30:00.000Z', // 2026-12-18 00:30 +07:00
+        note: '[Vietcombank] An khuya',
+      },
+    ]);
+    expect(dedup.duplicateCount).toBe(1);
+    expect(dedup.unique).toHaveLength(0);
+
+    // Zero or small 3-digit reported balance and clean ND extraction (ignoring VND suffix)
+    const zeroBalSms = parseVietnameseBankNotifications(
+      'Vietcombank: SD TK 0011xxxx -50,000VND luc 12:00 18/12/2026. SD: 0 VND. ND: Cafe sang',
+      cats,
+    );
+    expect(zeroBalSms).toHaveLength(1);
+    expect(zeroBalSms[0].reportedBalance).toBe(0);
+    expect(zeroBalSms[0].note).toBe('[Vietcombank] Cafe sang');
+  });
 });

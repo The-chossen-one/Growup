@@ -235,8 +235,12 @@ export function FinancePage() {
   );
 
   const handleDeleteTx = useCallback(
-    (id: string) => {
-      void runBusy(() => deleteTransaction(id, user?.id), 'Không xóa được giao dịch.', 'Đã xóa giao dịch.');
+    (id: string, tx?: TransactionRecord) => {
+      void runBusy(
+        () => deleteTransaction(id, user?.id, tx),
+        'Không xóa được giao dịch.',
+        'Đã xóa giao dịch.',
+      );
     },
     [runBusy, user?.id],
   );
@@ -252,6 +256,9 @@ export function FinancePage() {
   const cashflow = useMemo(() => summarizeCashflow(transactions), [transactions]);
   const walletNameMap = useMemo(() => new Map(wallets.map((w) => [w.id, w.name])), [wallets]);
   const catNameMap = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+
+  const loadError =
+    walletsQuery.error || categoriesQuery.error || txQuery.error || budgetsQuery.error;
 
   return (
     <div className="space-y-5">
@@ -282,10 +289,21 @@ export function FinancePage() {
         )}
       </div>
 
-      {errorMsg && (
-        <p role="alert" className="rounded-xl bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
-          {errorMsg}
-        </p>
+      {(errorMsg || loadError) && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-50 px-4 py-2 text-xs text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+          <span>
+            {errorMsg || (loadError instanceof Error ? loadError.message : 'Không tải được dữ liệu tài chính.')}
+          </span>
+          {loadError && (
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="rounded-lg border border-rose-300 px-2.5 py-1 text-[11px] font-semibold hover:bg-rose-100 dark:border-rose-800 dark:hover:bg-rose-900/40"
+            >
+              Thử lại
+            </button>
+          )}
+        </div>
       )}
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-4">

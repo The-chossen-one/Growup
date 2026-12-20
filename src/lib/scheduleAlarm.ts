@@ -234,11 +234,22 @@ const TONE_RECIPES: Record<BuiltinAlarmTone, { gain: number; closeMs: number; no
 let activeAudioEl: HTMLAudioElement | null = null;
 let activeAudioUrl: string | null = null;
 let activeAudioStopTimer: number | null = null;
+let activeAudioCtx: AudioContext | null = null;
+let activeCtxCloseTimer: number | null = null;
 
 export function stopActiveAlarmAudio(): void {
   if (activeAudioStopTimer !== null && typeof window !== 'undefined') {
     window.clearTimeout(activeAudioStopTimer);
     activeAudioStopTimer = null;
+  }
+  if (activeCtxCloseTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(activeCtxCloseTimer);
+    activeCtxCloseTimer = null;
+  }
+  if (activeAudioCtx) {
+    const ctx = activeAudioCtx;
+    activeAudioCtx = null;
+    void ctx.close().catch(() => undefined);
   }
   if (activeAudioEl) {
     activeAudioEl.pause();
@@ -263,6 +274,7 @@ export function playAlarmTone(tone: BuiltinAlarmTone = 'standard', volumePct: nu
     const recipe = TONE_RECIPES[tone] ?? TONE_RECIPES.standard;
     const volScale = Math.min(1, Math.max(0.1, volumePct / 100));
     const ctx = new AudioCtx();
+    activeAudioCtx = ctx;
     const now = ctx.currentTime;
     const gainMaster = ctx.createGain();
     gainMaster.gain.value = recipe.gain * volScale;
@@ -282,7 +294,11 @@ export function playAlarmTone(tone: BuiltinAlarmTone = 'standard', volumePct: nu
       osc.stop(now + startOffset + duration + 0.03);
     }
 
-    window.setTimeout(() => {
+    activeCtxCloseTimer = window.setTimeout(() => {
+      activeCtxCloseTimer = null;
+      if (activeAudioCtx === ctx) {
+        activeAudioCtx = null;
+      }
       void ctx.close().catch(() => undefined);
     }, recipe.closeMs);
   } catch { /* ignore autoplay restriction */ }
@@ -433,11 +449,11 @@ export async function requestBrowserNotificationPermission(): Promise<Notificati
   }
 }
 
-export function showSystemNotification(title: string, body: string): void {
+export function showSystemNotification(title: string, body: string, tag?: string): void {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
   try {
-    new Notification(title, { body, icon: '/icon.svg', tag: `novalife-${title}` });
+    new Notification(title, { body, icon: '/icon.svg', tag: tag ?? `novalife-${title}` });
   } catch { /* ignore WebView notification errors */ }
 }
 

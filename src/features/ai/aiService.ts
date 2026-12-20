@@ -121,7 +121,7 @@ export function normalizeAiModelId(raw: string | null | undefined): string {
 }
 
 export async function extractEdgeFunctionError(error: unknown, fnName: string): Promise<string> {
-  const fallback = `Chưa gọi được Edge Function ${fnName}. Kiểm tra bạn đã deploy Edge Functions và cài GEMINI_API_KEY trong Supabase Secrets.`;
+  const fallback = 'Không thể kết nối tới trợ lý AI lúc này. Vui lòng thử lại sau ít phút.';
   if (!error || typeof error !== 'object') return fallback;
 
   const maybeContext = (error as { context?: unknown }).context;
@@ -135,15 +135,15 @@ export async function extractEdgeFunctionError(error: unknown, fnName: string): 
           : typeof parsed.message === 'string'
             ? parsed.message.trim()
             : '';
-      if (detail) return `Lỗi ${fnName} (HTTP ${status}): ${detail}`;
+      if (detail) return detail;
     } catch {
       // Non-JSON response body
     }
     if (status === 404) {
-      return `Edge Function ${fnName} chưa được deploy lên Supabase (HTTP 404).`;
+      return `Tính năng ${fnName} hiện chưa sẵn sàng trên máy chủ (HTTP 404).`;
     }
     if (status === 401) {
-      return `Phiên đăng nhập chưa được ${fnName} xác thực (HTTP 401). Hãy đăng xuất rồi đăng nhập lại hoặc deploy hàm kèm --no-verify-jwt.`;
+      return `Phiên đăng nhập đã hết hạn. Vui lòng đăng xuất rồi đăng nhập lại (nếu vẫn lỗi, quản trị viên cần deploy ${fnName} với --no-verify-jwt).`;
     }
     return `${fallback} (HTTP ${status})`;
   }
@@ -163,6 +163,9 @@ export async function getFreshAccessToken(): Promise<string> {
     const refreshed = await client.auth.refreshSession();
     const nextToken = refreshed.data.session?.access_token;
     if (nextToken) return nextToken;
+    if (session.expires_at <= nowSec) {
+      throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng xuất rồi đăng nhập lại.');
+    }
   }
   return session.access_token;
 }
@@ -200,17 +203,24 @@ export async function pushProposedTasksToSchedule(
   const client = requireClient();
   if (!items.length) return 0;
 
-  const rows = items.map((item) => ({
-    user_id: userId,
-    title: item.title.trim(),
-    description: (item.notes ?? '').trim(),
-    category: item.category ?? 'personal',
-    priority: item.priority ?? 2,
-    estimated_minutes: Math.max(5, Math.min(360, Math.round(item.estimated_minutes || 30))),
-    scheduled_date: scheduledDate,
-    status: scheduledDate ? 'scheduled' : 'backlog',
-    ai_generated: true,
-  }));
+  const rows = items
+    .filter((item) => typeof item?.title === 'string' && item.title.trim().length > 0)
+    .map((item) => {
+      const rawPrio = Math.round(Number(item.priority ?? 2));
+      const safePriority = Math.min(4, Math.max(1, Number.isFinite(rawPrio) ? rawPrio : 2)) as 1 | 2 | 3 | 4;
+      return {
+        user_id: userId,
+        title: item.title.trim().slice(0, 160),
+        description: (typeof item.notes === 'string' ? item.notes : '').trim(),
+        category: item.category ?? 'personal',
+        priority: safePriority,
+        estimated_minutes: Math.max(5, Math.min(360, Math.round(Number(item.estimated_minutes) || 30))),
+        scheduled_date: scheduledDate,
+        status: scheduledDate ? 'scheduled' : 'backlog',
+        ai_generated: true,
+      };
+    });
+  if (!rows.length) return 0;
 
   const { error } = await client.from('tasks').insert(rows);
   if (error) throw new Error('Không đưa được lịch trình AI vào danh sách công việc.');
