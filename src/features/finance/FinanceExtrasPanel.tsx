@@ -53,6 +53,7 @@ export function FinanceExtrasPanel({
   const [billName, setBillName] = useState('');
   const [billKind, setBillKind] = useState<'expense' | 'income'>('expense');
   const [billAmount, setBillAmount] = useState('');
+  const [billDueDay, setBillDueDay] = useState('5');
   const [confirmApplyBills, setConfirmApplyBills] = useState(false);
   const [cloudSynced, setCloudSynced] = useState(false);
 
@@ -184,7 +185,12 @@ export function FinanceExtrasPanel({
     e.preventDefault();
     const amount = parseAmountInput(billAmount);
     if (!billName.trim() || amount <= 0) return;
-    persistBills([...fixedBills, { id: `fix-${Date.now()}`, name: billName.trim(), kind: billKind, amount, note: 'Khoản cố định tháng' }]);
+    const dueNum = Number(billDueDay);
+    const dueDay = Number.isFinite(dueNum) && dueNum >= 1 && dueNum <= 31 ? Math.round(dueNum) : undefined;
+    persistBills([
+      ...fixedBills,
+      { id: `fix-${Date.now()}`, name: billName.trim(), kind: billKind, amount, note: 'Khoản cố định tháng', dueDay },
+    ]);
     setBillName('');
     setBillAmount('');
   };
@@ -196,7 +202,9 @@ export function FinanceExtrasPanel({
       return;
     }
     setConfirmApplyBills(false);
+    const currentMonthKey = todayKey.slice(0, 7);
     let count = 0;
+    const paidIds = new Set<string>();
     for (const bill of fixedBills) {
       const ok = await onAddTransaction({
         wallet_id: activeWalletId,
@@ -205,7 +213,15 @@ export function FinanceExtrasPanel({
         amount: bill.amount,
         note: `${bill.name} (${bill.note})`,
       });
-      if (ok) count += 1;
+      if (ok) {
+        count += 1;
+        paidIds.add(bill.id);
+      }
+    }
+    if (paidIds.size > 0) {
+      persistBills(
+        fixedBills.map((b) => (paidIds.has(b.id) ? { ...b, lastPaidMonth: currentMonthKey } : b)),
+      );
     }
     setNotice(`Đã ghi nhận ${count} khoản cố định vào ví.`);
   };
@@ -360,17 +376,28 @@ export function FinanceExtrasPanel({
               <option value="expense">Chi cố định</option>
               <option value="income">Thu cố định</option>
             </select>
-            <input aria-label="Tên khoản cố định" type="text" required value={billName} onChange={(e) => setBillName(e.target.value)} placeholder="VD: Tiền phòng, Gym, Lương..." className="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:col-span-5 dark:border-slate-700 dark:bg-slate-950" />
-            <input aria-label="Số tiền khoản cố định" type="text" inputMode="numeric" required value={billAmount} onChange={(e) => setBillAmount(e.target.value.replace(/\D/g, ''))} placeholder="Số tiền (VND)" className="num-tabular rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:col-span-3 dark:border-slate-700 dark:bg-slate-950" />
+            <input aria-label="Tên khoản cố định" type="text" required value={billName} onChange={(e) => setBillName(e.target.value)} placeholder="VD: Tiền phòng, Gym, Lương..." className="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:col-span-4 dark:border-slate-700 dark:bg-slate-950" />
+            <input aria-label="Số tiền khoản cố định" type="text" inputMode="numeric" required value={billAmount} onChange={(e) => setBillAmount(e.target.value.replace(/\D/g, ''))} placeholder="Số tiền (VND)" className="num-tabular rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs sm:col-span-2 dark:border-slate-700 dark:bg-slate-950" />
+            <input aria-label="Ngày đến hạn trong tháng" type="number" min={1} max={31} value={billDueDay} onChange={(e) => setBillDueDay(e.target.value)} placeholder="Ngày (1-31)" title="Ngày đến hạn hằng tháng để hiện nhắc tự động" className="num-tabular rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs sm:col-span-2 dark:border-slate-700 dark:bg-slate-950" />
             <button type="submit" className="rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white sm:col-span-2 dark:bg-amber-400 dark:text-slate-950">Thêm mẫu</button>
           </form>
           <ul className="space-y-1.5">
             {fixedBills.map((bill) => (
               <li key={bill.id} className="flex items-center justify-between gap-2 rounded-xl border border-stone-200/80 bg-white/60 px-3 py-2 text-xs dark:border-slate-800 dark:bg-slate-950/50">
-                <span>
-                  <strong className={bill.kind === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>{bill.kind === 'income' ? '+' : '-'}</strong>{' '}
-                  {bill.name}
-                </span>
+                <div className="min-w-0">
+                  <span>
+                    <strong className={bill.kind === 'income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>{bill.kind === 'income' ? '+' : '-'}</strong>{' '}
+                    {bill.name}
+                  </span>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
+                    {bill.dueDay && <span>Hạn ngày {bill.dueDay} hằng tháng</span>}
+                    {bill.lastPaidMonth === todayKey.slice(0, 7) && (
+                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.2 font-medium text-emerald-700 dark:text-emerald-300">
+                        Đã ghi tháng này
+                      </span>
+                    )}
+                  </div>
+                </div>
                 <div className="flex items-center gap-2">
                   <span className="num-tabular font-semibold">{fmt(bill.amount)}</span>
                   <button type="button" aria-label={`Xóa mẫu ${bill.name}`} onClick={() => persistBills(fixedBills.filter((x) => x.id !== bill.id))} className="text-slate-400 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>

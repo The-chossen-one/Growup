@@ -37,6 +37,10 @@ export interface FixedExpenseTemplate {
   kind: 'expense' | 'income';
   amount: number;
   note: string;
+  /** Optional day of month (1..31) when this bill is due */
+  dueDay?: number;
+  /** YYYY-MM when this template was last applied/paid */
+  lastPaidMonth?: string;
 }
 
 const MILESTONE_PREFIX = 'novalife-milestones:v1:';
@@ -63,8 +67,8 @@ const DEFAULT_SCHEDULE_TEMPLATES: ScheduleTemplate[] = [
 ];
 
 const DEFAULT_FIXED_EXPENSES: FixedExpenseTemplate[] = [
-  { id: 'fix-rent', name: 'Tiền phòng / Nhà ở', kind: 'expense', amount: 2_500_000, note: 'Chi cố định đầu tháng' },
-  { id: 'fix-net', name: 'Cước 4G / Internet', kind: 'expense', amount: 150_000, note: 'Cước tháng' },
+  { id: 'fix-rent', name: 'Tiền phòng / Nhà ở', kind: 'expense', amount: 2_500_000, note: 'Chi cố định đầu tháng', dueDay: 5 },
+  { id: 'fix-net', name: 'Cước 4G / Internet', kind: 'expense', amount: 150_000, note: 'Cước tháng', dueDay: 10 },
 ];
 
 export function computeDayCapacity(

@@ -22,6 +22,7 @@ import { BudgetPanel } from './BudgetPanel';
 import { FinanceChartsPanel } from './FinanceChartsPanel';
 import { FinanceExtrasPanel } from './FinanceExtrasPanel';
 import { FinanceQuickAdd } from './FinanceQuickAdd';
+import { MultiMonthFinancePanel } from './MultiMonthFinancePanel';
 import { TransactionHistoryTable } from './TransactionHistoryTable';
 import { WalletTransferModal } from './WalletTransferModal';
 import {
@@ -46,7 +47,7 @@ export function FinancePage() {
   const { user } = useAuth();
   const isOnline = useOnlineStatus();
   const { hideAmounts } = usePrivacy();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const [monthKey, setMonthKey] = useState(() => formatMonthKey(new Date()));
   const [walletName, setWalletName] = useState('');
@@ -334,6 +335,12 @@ export function FinancePage() {
         categories={categories}
         busy={busy}
         autoFocusAmount={searchParams.get('action') === 'quick-expense'}
+        consumeSharedReceipt={searchParams.get('action') === 'shared-receipt'}
+        onConsumedSharedReceipt={() => {
+          const next = new URLSearchParams(searchParams);
+          next.delete('action');
+          setSearchParams(next, { replace: true });
+        }}
         onAdd={handleAddTx}
         onRequestCreateWalletType={handleRequestCreateWalletType}
       />
@@ -596,6 +603,17 @@ export function FinancePage() {
         walletNameMap={walletNameMap}
         catNameMap={catNameMap}
       />
+
+      {user && (
+        <MultiMonthFinancePanel
+          userId={user.id}
+          monthKey={monthKey}
+          wallets={wallets}
+          categories={categories}
+          walletNameMap={walletNameMap}
+          catNameMap={catNameMap}
+        />
+      )}
 
       <TransactionHistoryTable
         monthKey={monthKey}

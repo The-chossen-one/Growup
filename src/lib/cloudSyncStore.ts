@@ -6,7 +6,10 @@ export type CloudSyncNamespace =
   | 'finance-jars'
   | 'finance-fixed-bills'
   | 'recurring-tasks'
-  | 'energy-sleep-logs';
+  | 'energy-sleep-logs'
+  | 'habit-schedules'
+  | 'task-subtasks'
+  | 'goal-metrics';
 
 export const SYSTEM_SYNC_TAG = 'system-sync';
 const MAX_SYNC_PAYLOAD_CHARS = 250_000;

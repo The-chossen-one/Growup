@@ -13,6 +13,7 @@ export interface SecurityAuditEvent {
     | 'mfa_enabled'
     | 'mfa_disabled'
     | 'mfa_verified'
+    | 'password_changed'
     | 'global_signout'
     | 'webhook_created'
     | 'webhook_rotated'

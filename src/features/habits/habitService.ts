@@ -65,11 +65,11 @@ export async function listRecentHabitLogs(
   return (data ?? []) as HabitLogRecord[];
 }
 
-export async function createHabit(userId: string, title: string): Promise<void> {
+export async function createHabit(userId: string, title: string): Promise<string | undefined> {
   const client = requireClient();
   const cleanTitle = title.trim();
   if (!cleanTitle) throw new Error('Tên thói quen không được để trống.');
-  const saveOffline = () => {
+  const saveOffline = (): string => {
     const queued = enqueueOfflineAction(
       userId,
       { type: 'create_habit', payload: { userId, title: cleanTitle } },
@@ -88,22 +88,26 @@ export async function createHabit(userId: string, title: string): Promise<void> 
       updated_at: nowIso,
     };
     patchOfflineQueries<HabitRecord[]>(['habits', 'list'], (old) => [...old, localHabit]);
+    return queued.id;
   };
   if (!isNavigatorOnline()) {
-    saveOffline();
-    return;
+    return saveOffline();
   }
-  const { error } = await client.from('habits').insert({
-    user_id: userId,
-    title: cleanTitle,
-  });
+  const { data, error } = await client
+    .from('habits')
+    .insert({
+      user_id: userId,
+      title: cleanTitle,
+    })
+    .select('id')
+    .single();
   if (error) {
     if (isLikelyOfflineError(error)) {
-      saveOffline();
-      return;
+      return saveOffline();
     }
     throw new Error('Không tạo được thói quen mới.');
   }
+  return data?.id ? String(data.id) : undefined;
 }
 
 export async function archiveHabit(habitId: string, userId?: string): Promise<void> {
@@ -274,11 +278,11 @@ export async function createGoal(
   title: string,
   description: string,
   targetDate: string | null,
-): Promise<void> {
+): Promise<string | undefined> {
   const cleanTitle = title.trim();
   if (!cleanTitle) throw new Error('Tên mục tiêu không được để trống.');
   const cleanDesc = description.trim();
-  const saveOffline = () => {
+  const saveOffline = (): string => {
     const queued = enqueueOfflineAction(
       userId,
       { type: 'create_goal', payload: { userId, title: cleanTitle, description: cleanDesc, targetDate } },
@@ -295,26 +299,31 @@ export async function createGoal(
       created_at: nowIso,
       updated_at: nowIso,
     };
-    patchOfflineQueries<GoalRecord[]>(['goals'], (old) => (Array.isArray(old) ? [localGoal, ...old] : old));
+    patchOfflineQueries<GoalRecord[]>(['goals', 'list'], (old) => (Array.isArray(old) ? [localGoal, ...old] : old));
+    patchOfflineQueries<GoalRecord[]>(['goals', 'range'], (old) => (Array.isArray(old) ? [localGoal, ...old] : old));
+    return queued.id;
   };
   if (!isNavigatorOnline()) {
-    saveOffline();
-    return;
+    return saveOffline();
   }
   const client = requireClient();
-  const { error } = await client.from('goals').insert({
-    user_id: userId,
-    title: cleanTitle,
-    description: cleanDesc,
-    target_date: targetDate || null,
-  });
+  const { data, error } = await client
+    .from('goals')
+    .insert({
+      user_id: userId,
+      title: cleanTitle,
+      description: cleanDesc,
+      target_date: targetDate || null,
+    })
+    .select('id')
+    .single();
   if (error) {
     if (isLikelyOfflineError(error)) {
-      saveOffline();
-      return;
+      return saveOffline();
     }
     throw new Error('Không tạo được mục tiêu mới.');
   }
+  return data?.id ? String(data.id) : undefined;
 }
 
 export async function updateGoalStatus(goalId: string, status: GoalStatus, userId?: string): Promise<void> {

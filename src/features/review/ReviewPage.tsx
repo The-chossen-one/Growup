@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Flame, SlidersHorizontal, Timer, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
+import { FileText, Flame, SlidersHorizontal, Timer, TrendingDown, TrendingUp, Wallet } from 'lucide-react';
 import { usePrivacy } from '../../components/PrivacyContext';
 import { formatMaskedCurrency } from '../../lib/privacyLock';
 import { computeAutoWeeklyGrowthSummary, formatSignedDelta } from '../../lib/review';
@@ -10,6 +10,7 @@ import { DailyReviewPanel } from './DailyReviewPanel';
 import { DisciplineHeatmap } from './DisciplineHeatmap';
 import { EnergyCorrelatorPanel } from './EnergyCorrelatorPanel';
 import { MonthlyGrowthPanel } from './MonthlyGrowthPanel';
+import { MonthlyReportExportModal } from './MonthlyReportExportModal';
 import { fetchMonthlyGrowth, listRecentDailyReviews } from './reviewService';
 import { WeeklyAiCoachPanel } from './WeeklyAiCoachPanel';
 
@@ -19,6 +20,7 @@ export function ReviewPage() {
   const todayKey = useTodayKey();
   const currentMonthKey = todayKey.slice(0, 7);
   const [tab, setTab] = useState<'growth' | 'tools'>('growth');
+  const [exportOpen, setExportOpen] = useState(false);
 
   const historyQuery = useQuery({
     queryKey: ['review', 'history', user?.id, todayKey],
@@ -72,9 +74,19 @@ export function ReviewPage() {
           </button>
         </div>
 
-        <span className="text-[11px] text-slate-500 dark:text-slate-400">
-          Tự động cập nhật từ Lịch, Focus, Thói quen &amp; Chi tiêu
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-stone-300 bg-white/80 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-stone-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <FileText className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+            <span>Xuất báo cáo tháng (PDF)</span>
+          </button>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            Tự động cập nhật từ Lịch, Focus, Thói quen &amp; Chi tiêu
+          </span>
+        </div>
       </div>
 
       {/* Zero-touch automatic growth summary KPIs */}
@@ -160,6 +172,15 @@ export function ReviewPage() {
           <DailyReviewPanel />
         </>
       )}
+      <MonthlyReportExportModal
+        open={exportOpen}
+        monthKey={currentMonthKey}
+        userEmail={user?.email ?? ''}
+        monthData={monthData}
+        weekly={weekly}
+        hideAmounts={hideAmounts}
+        onClose={() => setExportOpen(false)}
+      />
     </div>
   );
 }

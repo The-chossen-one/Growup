@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Check, Copy, KeyRound, LogOut, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
+import { Check, Copy, Eye, EyeOff, KeyRound, Lock, LogOut, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { useOnlineStatus } from '../../components/OfflineStatusBar';
 import { clearShellCachesOnly } from '../../lib/offlineCache';
 import {
@@ -39,12 +39,15 @@ function formatMfaEnrollError(err: { code?: string; status?: number } | null): s
 }
 
 export function SecurityCenterPanel() {
-  const { user, signOut, signOutAllDevices } = useAuth();
+  const { user, signOut, signOutAllDevices, updatePassword } = useAuth();
   const isOnline = useOnlineStatus();
   const [factors, setFactors] = useState<EnrolledFactor[]>([]);
   const [pending, setPending] = useState<PendingEnroll | null>(null);
   const [verifyCode, setVerifyCode] = useState('');
   const [copiedSecret, setCopiedSecret] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -168,6 +171,41 @@ export function SecurityCenterPanel() {
     }
   };
 
+  const handleChangePassword = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!user) return;
+    setError(null);
+    setStatus(null);
+    if (!isOnline) {
+      setError('Cần kết nối Internet để đổi mật khẩu tài khoản.');
+      return;
+    }
+    if (newPassword.length < 6) {
+      setError('Mật khẩu mới cần có tối thiểu 6 ký tự.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('Mật khẩu nhập lại không khớp.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const errMsg = await updatePassword(newPassword);
+      if (errMsg) {
+        setError(errMsg);
+        return;
+      }
+      setNewPassword('');
+      setConfirmPassword('');
+      setAuditLogs(appendSecurityAuditLog(user.id, 'password_changed', 'Đã đổi mật khẩu đăng nhập tài khoản.'));
+      setStatus('Đã cập nhật mật khẩu tài khoản thành công.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể đổi mật khẩu lúc này.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section className="glass-panel animate-fade-up max-w-2xl space-y-4 rounded-2xl p-6">
       <div>
@@ -243,6 +281,60 @@ export function SecurityCenterPanel() {
           </form>
         )}
       </div>
+
+      <form
+        onSubmit={handleChangePassword}
+        className="space-y-2.5 rounded-xl border border-stone-200/80 bg-white/60 p-4 text-xs dark:border-slate-800 dark:bg-slate-950/50"
+      >
+        <p className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
+          <Lock className="h-3.5 w-3.5 text-sky-500" aria-hidden="true" />
+          <span>Đổi mật khẩu tài khoản tại chỗ</span>
+        </p>
+        <p className="text-[11px] text-slate-500">
+          Cập nhật mật khẩu đăng nhập mới (tối thiểu 6 ký tự) mà không cần đăng xuất.
+        </p>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+          <div className="relative sm:col-span-5">
+            <input
+              aria-label="Mật khẩu mới"
+              type={showNewPassword ? 'text' : 'password'}
+              autoComplete="new-password"
+              minLength={6}
+              disabled={busy || !isOnline}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Mật khẩu mới (ít nhất 6 ký tự)"
+              className="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 pr-8 text-xs dark:border-slate-700 dark:bg-slate-950"
+            />
+            <button
+              type="button"
+              aria-label={showNewPassword ? 'Ẩn mật khẩu mới' : 'Hiện mật khẩu mới'}
+              onClick={() => setShowNewPassword((prev) => !prev)}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+            >
+              {showNewPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+          <input
+            aria-label="Xác nhận mật khẩu mới"
+            type={showNewPassword ? 'text' : 'password'}
+            autoComplete="new-password"
+            minLength={6}
+            disabled={busy || !isOnline}
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Nhập lại mật khẩu mới"
+            className="rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs sm:col-span-4 dark:border-slate-700 dark:bg-slate-950"
+          />
+          <button
+            type="submit"
+            disabled={busy || !isOnline || newPassword.length < 6}
+            className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 sm:col-span-3 dark:bg-amber-400 dark:text-slate-950"
+          >
+            Đổi mật khẩu
+          </button>
+        </div>
+      </form>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-300/60 bg-rose-500/8 p-3.5 text-xs dark:border-rose-900/60">
         <div className="min-w-0 flex-1">

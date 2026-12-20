@@ -44,15 +44,22 @@ interface FinanceQuickAddProps {
   categories: ExpenseCategoryRecord[];
   busy: boolean;
   autoFocusAmount?: boolean;
+  consumeSharedReceipt?: boolean;
+  onConsumedSharedReceipt?: () => void;
   onAdd: (input: CreateTransactionInput) => Promise<boolean>;
   onRequestCreateWalletType?: (type: WalletType) => void;
 }
+
+const SHARED_RECEIPT_CACHE = 'novalife-shared-receipt-v1';
+const SHARED_RECEIPT_URL = '/__shared-receipt__';
 
 export const FinanceQuickAdd = memo(function FinanceQuickAdd({
   wallets,
   categories,
   busy,
   autoFocusAmount = false,
+  consumeSharedReceipt = false,
+  onConsumedSharedReceipt,
   onAdd,
   onRequestCreateWalletType,
 }: FinanceQuickAddProps) {
@@ -136,10 +143,7 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
     }
   };
 
-  const handleReceiptPick = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  const processReceiptFile = async (file: File) => {
     setAssistMsg(null);
     setScanningReceipt(true);
     try {
@@ -161,18 +165,53 @@ export const FinanceQuickAdd = memo(function FinanceQuickAdd({
       }
       if (suggestion.products?.length) {
         setAssistMsg(
-          `Đã chụp hóa đơn — tự động ghi tên sản phẩm: ${suggestion.products.join(', ')}. Kiểm tra lại rồi bấm Lưu giao dịch.`,
+          `Đã quét hóa đơn — tự động ghi tên sản phẩm: ${suggestion.products.join(', ')}. Kiểm tra lại rồi bấm Lưu giao dịch.`,
         );
       } else if (autoNote) {
-        setAssistMsg(`Đã chụp hóa đơn — đã ghi: "${autoNote}". Kiểm tra lại rồi bấm Lưu giao dịch.`);
+        setAssistMsg(`Đã quét hóa đơn — đã ghi: "${autoNote}". Kiểm tra lại rồi bấm Lưu giao dịch.`);
       } else {
-        setAssistMsg('Đã chụp hóa đơn bằng Gemini AI — kiểm tra lại rồi bấm Lưu giao dịch.');
+        setAssistMsg('Đã quét hóa đơn bằng Gemini AI — kiểm tra lại rồi bấm Lưu giao dịch.');
       }
     } catch (err) {
       setAssistMsg(err instanceof Error ? err.message : 'Không quét được ảnh hóa đơn.');
     } finally {
       setScanningReceipt(false);
     }
+  };
+
+  useEffect(() => {
+    if (!consumeSharedReceipt || typeof window === 'undefined' || !('caches' in window)) return;
+    let active = true;
+    void (async () => {
+      try {
+        const cache = await window.caches.open(SHARED_RECEIPT_CACHE);
+        const res = await cache.match(SHARED_RECEIPT_URL);
+        if (!res) {
+          onConsumedSharedReceipt?.();
+          return;
+        }
+        await cache.delete(SHARED_RECEIPT_URL);
+        if (!active) return;
+        const blob = await res.blob();
+        const rawName = res.headers.get('X-Receipt-Name');
+        const safeName = rawName ? decodeURIComponent(rawName) : 'shared-receipt.jpg';
+        const file = new File([blob], safeName, { type: blob.type || 'image/jpeg' });
+        onConsumedSharedReceipt?.();
+        await processReceiptFile(file);
+      } catch {
+        onConsumedSharedReceipt?.();
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [consumeSharedReceipt]);
+
+  const handleReceiptPick = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    await processReceiptFile(file);
   };
 
   const filteredCategories = categories.filter((c) => c.kind === kind);

@@ -26,7 +26,9 @@ import {
 } from '../schedule/schedulePlannerService';
 import { listBacklogTasks, carryOverTask, toggleTaskDone } from '../schedule/taskService';
 import { DailyRitualBanner } from './DailyRitualBanner';
+import { FinanceDueRemindersBanner } from './FinanceDueRemindersBanner';
 import { MilestoneCountdownWidget } from './MilestoneCountdownWidget';
+import { OnboardingStarterCard } from './OnboardingStarterCard';
 import { TodayHabitsGoalsWidget } from './TodayHabitsGoalsWidget';
 import { TodayHeroCard } from './TodayHeroCard';
 import { TodayQuickNotesWidget } from './TodayQuickNotesWidget';
@@ -348,6 +350,37 @@ export function TodayPage() {
         todayRemainingCount={todayRemainingCount}
         onCarryOverYesterday={handleCarryOverYesterday}
       />
+
+      {user && (
+        <OnboardingStarterCard
+          key={`onboard-${user.id}`}
+          userId={user.id}
+          todayKey={todayKey}
+          hasAnyHabits={habitsList.length > 0 || habitsQuery.isLoading}
+          hasAnyTodayTasks={todayTasks.length > 0 || recentTwoDaysQuery.isLoading}
+          hasAnyWallets={walletsList.length > 0}
+          onApplied={async () => {
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+              queryClient.invalidateQueries({ queryKey: ['habits'] }),
+              queryClient.invalidateQueries({ queryKey: ['finance'] }),
+            ]);
+          }}
+        />
+      )}
+
+      {user && (
+        <FinanceDueRemindersBanner
+          key={`due-${user.id}`}
+          userId={user.id}
+          todayKey={todayKey}
+          wallets={walletsList}
+          hideAmounts={hideAmounts}
+          onSettled={async () => {
+            await queryClient.invalidateQueries({ queryKey: ['finance'] });
+          }}
+        />
+      )}
 
       {user && <MilestoneCountdownWidget key={user.id} userId={user.id} todayKey={todayKey} />}
 

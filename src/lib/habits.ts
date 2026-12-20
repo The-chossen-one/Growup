@@ -1,3 +1,4 @@
+import { isHabitDueOnDate, type HabitScheduleRule } from './habitSchedules';
 import { shiftDateKey } from './schedule';
 import type { TaskRecord } from './types';
 
@@ -42,6 +43,75 @@ export function computeHabitStreak(completedDates: string[], todayKey: string): 
   }
 
   return { currentStreak, bestStreak };
+}
+
+export interface FlexibleStreakOptions {
+  rule?: HabitScheduleRule;
+  freezeDates?: string[];
+}
+
+/**
+ * Computes habit streak while honoring weekday rest days (e.g. T2-T4-T6)
+ * and Streak Freeze dates without penalizing scheduled off-days.
+ */
+export function computeFlexibleHabitStreak(
+  completedDates: string[],
+  todayKey: string,
+  options?: FlexibleStreakOptions,
+): StreakResult {
+  const rule = options?.rule;
+  const freezeSet = new Set(options?.freezeDates ?? []);
+  const completedSet = new Set(completedDates);
+  const hasFlexible = (rule && rule.mode === 'weekdays') || freezeSet.size > 0;
+  if (!hasFlexible) {
+    return computeHabitStreak(completedDates, todayKey);
+  }
+  if (completedSet.size === 0) {
+    return { currentStreak: 0, bestStreak: 0 };
+  }
+
+  const allSorted = Array.from(completedSet).sort();
+  const firstDate = allSorted[0];
+  const lastDate = allSorted[allSorted.length - 1] > todayKey ? allSorted[allSorted.length - 1] : todayKey;
+
+  let bestStreak = 0;
+  let running = 0;
+  let cursor = firstDate;
+  let guard = 0;
+  while (cursor <= lastDate && guard < 1500) {
+    guard += 1;
+    if (completedSet.has(cursor)) {
+      running += 1;
+      if (running > bestStreak) bestStreak = running;
+    } else if (freezeSet.has(cursor) || !isHabitDueOnDate(rule, cursor)) {
+      // Protected freeze day or scheduled rest day preserves current run
+    } else if (cursor !== todayKey) {
+      running = 0;
+    }
+    cursor = shiftDateKey(cursor, 1);
+  }
+
+  // Compute current active streak walking backward from today
+  let currentStreak = 0;
+  let back = todayKey;
+  let backGuard = 0;
+  let started = false;
+  while (back >= firstDate && backGuard < 1500) {
+    backGuard += 1;
+    if (completedSet.has(back)) {
+      currentStreak += 1;
+      started = true;
+    } else if (freezeSet.has(back) || !isHabitDueOnDate(rule, back)) {
+      // Bridge across freeze/rest day
+    } else if (!started && back === todayKey) {
+      // Today still in progress (grace window)
+    } else {
+      break;
+    }
+    back = shiftDateKey(back, -1);
+  }
+
+  return { currentStreak, bestStreak: Math.max(bestStreak, currentStreak) };
 }
 
 export function buildRecentDateGrid(todayKey: string, days: number = 28): string[] {

@@ -256,6 +256,45 @@ export async function listTransactionsForMonth(
   return (data ?? []).map((tx) => ({ ...tx, amount: Number(tx.amount) })) as TransactionRecord[];
 }
 
+export async function listTransactionsInRange(
+  userId: string,
+  startMonthKey: string,
+  endMonthKey: string,
+): Promise<TransactionRecord[]> {
+  if (!isNavigatorOnline()) {
+    return getCachedOfflineQuery<TransactionRecord[]>(
+      ['finance', 'multi-month', userId, startMonthKey, endMonthKey],
+      [],
+    );
+  }
+  const client = requireClient();
+  const [endYear, endMonth] = endMonthKey.split('-').map(Number);
+  const startIso = `${startMonthKey}-01T00:00:00+07:00`;
+  const nextYear = endMonth === 12 ? endYear + 1 : endYear;
+  const nextMonth = endMonth === 12 ? 1 : endMonth + 1;
+  const endIso = `${nextYear}-${String(nextMonth).padStart(2, '0')}-01T00:00:00+07:00`;
+
+  const { data, error } = await client
+    .from('transactions')
+    .select('*')
+    .eq('user_id', userId)
+    .gte('occurred_at', startIso)
+    .lt('occurred_at', endIso)
+    .order('occurred_at', { ascending: false })
+    .limit(2000);
+
+  if (error) {
+    if (isLikelyOfflineError(error)) {
+      return getCachedOfflineQuery<TransactionRecord[]>(
+        ['finance', 'multi-month', userId, startMonthKey, endMonthKey],
+        [],
+      );
+    }
+    throw new Error('Không tải được lịch sử giao dịch đa tháng.');
+  }
+  return (data ?? []).map((tx) => ({ ...tx, amount: Number(tx.amount) })) as TransactionRecord[];
+}
+
 export interface CreateTransactionInput {
   wallet_id: string;
   category_id: string | null;

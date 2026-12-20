@@ -2,6 +2,8 @@ const CACHE_VERSION = '__NOVALIFE_SW_VERSION__';
 const CACHE_PREFIX = 'novalife-shell-';
 const LEGACY_CACHE_PREFIX = 'kychu-shell-';
 const PRECACHE_URLS = /*__NOVALIFE_PRECACHE_URLS__*/ ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/icon-512.png'];
+const SHARED_RECEIPT_CACHE = 'novalife-shared-receipt-v1';
+const SHARED_RECEIPT_URL = '/__shared-receipt__';
 const NAVIGATE_TIMEOUT_MS = 3500;
 
 function isValidResponseForPath(pathname, response) {
@@ -112,10 +114,38 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return;
-
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Web Share Target: receive shared receipt image from Android Gallery/Zalo and hand off to Finance OCR
+  if (request.method === 'POST' && url.pathname === '/share-receipt') {
+    event.respondWith(
+      (async () => {
+        try {
+          const formData = await request.formData();
+          const file = formData.get('receipt');
+          if (file && typeof file === 'object' && 'arrayBuffer' in file) {
+            const mime = String(file.type || 'image/jpeg').toLowerCase();
+            const size = Number(file.size || 0);
+            if (size > 0 && size <= 15 * 1024 * 1024 && (mime.startsWith('image/') || mime === '')) {
+              const cache = await caches.open(SHARED_RECEIPT_CACHE);
+              const headers = new Headers({
+                'Content-Type': mime || 'image/jpeg',
+                'X-Receipt-Name': encodeURIComponent(String(file.name || 'shared-receipt.jpg').slice(0, 80)),
+              });
+              await cache.put(SHARED_RECEIPT_URL, new Response(await file.arrayBuffer(), { headers }));
+            }
+          }
+        } catch {
+          // Ignore malformed share payloads and still redirect to Finance
+        }
+        return Response.redirect('/finance?action=shared-receipt', 303);
+      })(),
+    );
+    return;
+  }
+
+  if (request.method !== 'GET') return;
   if (url.pathname === '/sw.js') return;
 
   if (request.mode === 'navigate') {

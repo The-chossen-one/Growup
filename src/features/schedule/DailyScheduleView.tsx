@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  BellRing, Check, CheckSquare, ChevronLeft, ChevronRight, Flag, Pencil, Plus,
+  BellRing, Check, CheckSquare, ChevronLeft, ChevronRight, Flag, ListChecks, Pencil, Plus,
   Sparkles, Square, StickyNote, Target, Trash2,
 } from 'lucide-react';
 import {
@@ -9,6 +9,10 @@ import {
 } from '../../lib/calendar';
 import type { GoalRecord } from '../../lib/domainTypes';
 import { buildIcsForDayTasks, downloadIcsFile } from '../../lib/scheduleAlarm';
+import {
+  computeSubtaskSummary, loadAllTaskSubtasks, saveTaskSubtasks, syncTaskSubtasks,
+  type TaskSubtaskItem,
+} from '../../lib/subtasksAndMetrics';
 import type { TaskCategory, TaskRecord } from '../../lib/types';
 import { CapacityGuardBanner } from './CapacityGuardBanner';
 import type { DayNoteEntry } from './schedulePlannerService';
@@ -66,6 +70,42 @@ export function DailyScheduleView({
   const [taskStart, setTaskStart] = useState('');
   const [taskGoalId, setTaskGoalId] = useState('');
   const [putInBacklog, setPutInBacklog] = useState(false);
+  const [subtasksMap, setSubtasksMap] = useState<Record<string, TaskSubtaskItem[]>>(() =>
+    userId ? loadAllTaskSubtasks(userId) : {},
+  );
+  const [openSubtaskId, setOpenSubtaskId] = useState<string | null>(null);
+  const [subtaskDraft, setSubtaskDraft] = useState('');
+
+  useEffect(() => {
+    if (!userId) return;
+    let mounted = true;
+    setSubtasksMap(loadAllTaskSubtasks(userId));
+    void syncTaskSubtasks(userId).then((merged) => { if (mounted) setSubtasksMap(merged); });
+    return () => { mounted = false; };
+  }, [userId]);
+
+  const handleAddSubtask = (taskId: string) => {
+    const clean = subtaskDraft.trim();
+    if (!userId || !clean) return;
+    const current = subtasksMap[taskId] ?? [];
+    const nextItem: TaskSubtaskItem = { id: `sub-${Date.now().toString(36)}`, title: clean.slice(0, 120), done: false };
+    setSubtasksMap(saveTaskSubtasks(userId, taskId, [...current, nextItem]));
+    setSubtaskDraft('');
+  };
+
+  const handleToggleSubtask = (taskId: string, subId: string) => {
+    if (!userId) return;
+    const next = (subtasksMap[taskId] ?? []).map((item) =>
+      item.id === subId ? { ...item, done: !item.done } : item,
+    );
+    setSubtasksMap(saveTaskSubtasks(userId, taskId, next));
+  };
+
+  const handleDeleteSubtask = (taskId: string, subId: string) => {
+    if (!userId) return;
+    const next = (subtasksMap[taskId] ?? []).filter((item) => item.id !== subId);
+    setSubtasksMap(saveTaskSubtasks(userId, taskId, next));
+  };
 
   const [noteDraft, setNoteDraft] = useState(dayNote?.text ?? '');
   useEffect(() => {
@@ -305,14 +345,92 @@ export function DailyScheduleView({
             <p className="mt-4 text-xs text-slate-500">Chưa có nhiệm vụ nào cho ngày {formatDateDmy(selectedDate)}.</p>
           ) : (
             <div role="list" className="mt-3 space-y-2">
-              {sortedTasks.map((task, idx) => (
-                <div key={task.id} role="listitem" className="flex items-start gap-2">
-                  <span className="num-tabular mt-3 w-6 shrink-0 text-center text-[11px] font-bold text-slate-400">#{idx + 1}</span>
-                  <ul className="min-w-0 flex-1 list-none p-0">
-                    <TaskRowItem task={task} busy={busy} allowCarryOver onToggleDone={onToggleTaskDone} onStartFocus={onStartFocus} onCarryOver={onCarryOver} onDelete={onDeleteTask} />
-                  </ul>
-                </div>
-              ))}
+              {sortedTasks.map((task, idx) => {
+                const subItems = subtasksMap[task.id] ?? [];
+                const subSum = computeSubtaskSummary(subItems);
+                const subOpen = openSubtaskId === task.id;
+                return (
+                  <div key={task.id} role="listitem" className="flex items-start gap-2">
+                    <span className="num-tabular mt-3 w-6 shrink-0 text-center text-[11px] font-bold text-slate-400">#{idx + 1}</span>
+                    <div className="min-w-0 flex-1">
+                      <ul className="list-none p-0">
+                        <TaskRowItem task={task} busy={busy} allowCarryOver onToggleDone={onToggleTaskDone} onStartFocus={onStartFocus} onCarryOver={onCarryOver} onDelete={onDeleteTask} />
+                      </ul>
+                      {userId && (
+                        <div className="mt-1 pl-2">
+                          <button
+                            type="button"
+                            onClick={() => { setOpenSubtaskId(subOpen ? null : task.id); setSubtaskDraft(''); }}
+                            className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-slate-500 hover:bg-stone-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                          >
+                            <ListChecks className="h-3 w-3" aria-hidden="true" />
+                            <span>
+                              {subSum.total > 0 ? `Việc con: ${subSum.done}/${subSum.total} (${subSum.pct}%)` : 'Thêm việc con'}
+                            </span>
+                          </button>
+                          {subOpen && (
+                            <div className="mt-1.5 space-y-1.5 rounded-lg border border-stone-200/80 bg-white/60 p-2.5 text-xs dark:border-slate-800 dark:bg-slate-950/60">
+                              {subItems.length > 0 && (
+                                <ul className="space-y-1">
+                                  {subItems.map((sub) => (
+                                    <li key={sub.id} className="flex items-center justify-between gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleSubtask(task.id, sub.id)}
+                                        className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                                      >
+                                        {sub.done ? (
+                                          <CheckSquare className="h-3.5 w-3.5 shrink-0 text-emerald-500" aria-hidden="true" />
+                                        ) : (
+                                          <Square className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                                        )}
+                                        <span className={sub.done ? 'truncate text-slate-400 line-through' : 'truncate text-slate-800 dark:text-slate-200'}>
+                                          {sub.title}
+                                        </span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        aria-label="Xóa việc con"
+                                        onClick={() => handleDeleteSubtask(task.id, sub.id)}
+                                        className="rounded p-0.5 text-slate-400 hover:text-rose-500"
+                                      >
+                                        <Trash2 className="h-3 w-3" />
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                              <div className="flex gap-1.5">
+                                <input
+                                  aria-label={`Thêm việc con cho ${task.title}`}
+                                  type="text"
+                                  value={subtaskDraft}
+                                  onChange={(e) => setSubtaskDraft(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                      e.preventDefault();
+                                      handleAddSubtask(task.id);
+                                    }
+                                  }}
+                                  placeholder="Nhập bước nhỏ rồi bấm Thêm..."
+                                  className="min-w-0 flex-1 rounded-md border border-stone-300 bg-white px-2 py-1 text-[11px] dark:border-slate-700 dark:bg-slate-900"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleAddSubtask(task.id)}
+                                  className="rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white dark:bg-amber-400 dark:text-slate-950"
+                                >
+                                  Thêm
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </section>

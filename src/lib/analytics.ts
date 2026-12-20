@@ -407,3 +407,151 @@ export function buildExpenseSlipText(
 
   return lines.join('\n');
 }
+
+export interface MonthlyCashflowPoint {
+  monthKey: string;
+  shortLabel: string;
+  income: number;
+  expense: number;
+  net: number;
+}
+
+export interface CategoryMoMSpike {
+  categoryId: string;
+  categoryName: string;
+  currentAmount: number;
+  prevAmount: number;
+  deltaAmount: number;
+  deltaPct: number;
+}
+
+export interface MultiMonthSearchFilter {
+  keyword?: string;
+  walletId?: string;
+  categoryId?: string;
+  kind?: 'all' | 'expense' | 'income';
+  minAmount?: number;
+  maxAmount?: number;
+}
+
+function shiftMonthKeyLocal(monthKey: string, deltaMonths: number): string {
+  const [y, m] = monthKey.split('-').map(Number);
+  if (!y || !m) return monthKey;
+  const dt = new Date(Date.UTC(y, m - 1 + deltaMonths, 1));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+export function normalizeVietnameseSearch(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .trim();
+}
+
+export function computeMultiMonthTrend(
+  transactions: Pick<TransactionRecord, 'kind' | 'amount' | 'occurred_at' | 'note'>[],
+  endMonthKey: string,
+  monthCount: number = 6,
+): MonthlyCashflowPoint[] {
+  const count = Math.max(2, Math.min(24, Math.floor(monthCount)));
+  const months: string[] = [];
+  for (let i = count - 1; i >= 0; i -= 1) {
+    months.push(shiftMonthKeyLocal(endMonthKey, -i));
+  }
+  const map = new Map<string, { income: number; expense: number }>();
+  for (const mk of months) map.set(mk, { income: 0, expense: 0 });
+
+  for (const tx of transactions) {
+    if (isTransferTransaction(tx)) continue;
+    const val = Number(tx.amount);
+    if (!Number.isFinite(val) || val <= 0) continue;
+    const mk = resolveTransactionDateKey(tx.occurred_at).slice(0, 7);
+    const bucket = map.get(mk);
+    if (!bucket) continue;
+    if (tx.kind === 'income') bucket.income += val;
+    else bucket.expense += val;
+  }
+
+  return months.map((mk) => {
+    const b = map.get(mk) ?? { income: 0, expense: 0 };
+    const [, m] = mk.split('-');
+    return {
+      monthKey: mk,
+      shortLabel: `T${Number(m)}`,
+      income: Math.round(b.income),
+      expense: Math.round(b.expense),
+      net: Math.round(b.income - b.expense),
+    };
+  });
+}
+
+export function computeCategoryMoMSpikes(
+  transactions: Pick<TransactionRecord, 'kind' | 'category_id' | 'amount' | 'occurred_at' | 'note'>[],
+  currentMonthKey: string,
+  prevMonthKey: string,
+  catMap: Map<string, string>,
+): CategoryMoMSpike[] {
+  const curTotals = new Map<string, number>();
+  const prevTotals = new Map<string, number>();
+
+  for (const tx of transactions) {
+    if (tx.kind !== 'expense' || isTransferTransaction(tx)) continue;
+    const val = Number(tx.amount);
+    if (!Number.isFinite(val) || val <= 0) continue;
+    const mk = resolveTransactionDateKey(tx.occurred_at).slice(0, 7);
+    const cid = tx.category_id ?? '__other__';
+    if (mk === currentMonthKey) curTotals.set(cid, (curTotals.get(cid) ?? 0) + val);
+    else if (mk === prevMonthKey) prevTotals.set(cid, (prevTotals.get(cid) ?? 0) + val);
+  }
+
+  const spikes: CategoryMoMSpike[] = [];
+  for (const [cid, curVal] of curTotals.entries()) {
+    const prevVal = prevTotals.get(cid) ?? 0;
+    const deltaAmount = Math.round(curVal - prevVal);
+    if (prevVal <= 0 || deltaAmount <= 0) continue;
+    const deltaPct = Math.round((deltaAmount / prevVal) * 100);
+    if (deltaPct >= 15) {
+      spikes.push({
+        categoryId: cid,
+        categoryName: (cid !== '__other__' && catMap.get(cid)) || 'Khác',
+        currentAmount: Math.round(curVal),
+        prevAmount: Math.round(prevVal),
+        deltaAmount,
+        deltaPct,
+      });
+    }
+  }
+
+  return spikes.sort((a, b) => b.deltaPct - a.deltaPct || b.deltaAmount - a.deltaAmount).slice(0, 4);
+}
+
+export function searchTransactionsMultiMonth(
+  transactions: TransactionRecord[],
+  filter: MultiMonthSearchFilter,
+  walletMap: Map<string, string>,
+  catMap: Map<string, string>,
+): TransactionRecord[] {
+  const normQuery = filter.keyword ? normalizeVietnameseSearch(filter.keyword) : '';
+  return transactions.filter((tx) => {
+    if (filter.kind && filter.kind !== 'all' && tx.kind !== filter.kind) return false;
+    if (filter.walletId && tx.wallet_id !== filter.walletId) return false;
+    if (filter.categoryId && (tx.category_id ?? '') !== filter.categoryId) return false;
+    const amt = Number(tx.amount) || 0;
+    if (typeof filter.minAmount === 'number' && Number.isFinite(filter.minAmount) && amt < filter.minAmount) {
+      return false;
+    }
+    if (typeof filter.maxAmount === 'number' && Number.isFinite(filter.maxAmount) && amt > filter.maxAmount) {
+      return false;
+    }
+    if (normQuery) {
+      const hay = normalizeVietnameseSearch(
+        `${tx.note ?? ''} ${walletMap.get(tx.wallet_id) ?? ''} ${(tx.category_id && catMap.get(tx.category_id)) || ''}`,
+      );
+      if (!hay.includes(normQuery)) return false;
+    }
+    return true;
+  });
+}
