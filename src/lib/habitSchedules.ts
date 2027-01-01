@@ -14,9 +14,13 @@ export interface HabitScheduleStore {
   rules: Record<string, HabitScheduleRule>;
   /** habitId -> list of YYYY-MM-DD dates protected by Streak Freeze */
   freezeDatesByHabit: Record<string, string[]>;
+  /** YYYY-MM -> bonus Streak Freeze shields earned via Life RPG */
+  bonusFreezesByMonth?: Record<string, number>;
 }
 
 export const MAX_FREEZES_PER_MONTH = 2;
+export const MAX_BONUS_FREEZES_PER_MONTH = 4;
+export const HABIT_SCHEDULES_CHANGE_EVENT = 'novalife-habit-schedules-changed';
 export const DEFAULT_HABIT_RULE: HabitScheduleRule = {
   mode: 'daily',
   daysOfWeek: [1, 2, 3, 4, 5, 6, 7],
@@ -69,7 +73,7 @@ export function describeHabitSchedule(rule?: HabitScheduleRule | null): string {
 }
 
 export function loadHabitScheduleStore(userId: string): HabitScheduleStore {
-  const empty: HabitScheduleStore = { rules: {}, freezeDatesByHabit: {} };
+  const empty: HabitScheduleStore = { rules: {}, freezeDatesByHabit: {}, bonusFreezesByMonth: {} };
   if (typeof window === 'undefined' || !userId) return empty;
   try {
     const raw = window.localStorage.getItem(`${STORAGE_PREFIX}${userId}`);
@@ -81,6 +85,10 @@ export function loadHabitScheduleStore(userId: string): HabitScheduleStore {
         parsed.freezeDatesByHabit && typeof parsed.freezeDatesByHabit === 'object'
           ? parsed.freezeDatesByHabit
           : {},
+      bonusFreezesByMonth:
+        parsed.bonusFreezesByMonth && typeof parsed.bonusFreezesByMonth === 'object'
+          ? parsed.bonusFreezesByMonth
+          : {},
     };
   } catch {
     return empty;
@@ -91,6 +99,7 @@ export function saveHabitScheduleStore(userId: string, store: HabitScheduleStore
   if (typeof window === 'undefined' || !userId) return;
   try {
     window.localStorage.setItem(`${STORAGE_PREFIX}${userId}`, JSON.stringify(store));
+    window.dispatchEvent(new CustomEvent(HABIT_SCHEDULES_CHANGE_EVENT));
   } catch {
     // Ignore storage quota errors
   }
@@ -119,7 +128,15 @@ export async function syncHabitScheduleStore(userId: string): Promise<HabitSched
   for (const [hid, dates] of Object.entries(latestLocal.freezeDatesByHabit)) {
     mergedFreezes[hid] = Array.from(new Set([...(mergedFreezes[hid] ?? []), ...dates])).sort();
   }
-  const merged: HabitScheduleStore = { rules: mergedRules, freezeDatesByHabit: mergedFreezes };
+  const mergedBonus: Record<string, number> = { ...(remote.data.bonusFreezesByMonth ?? {}) };
+  for (const [mk, count] of Object.entries(latestLocal.bonusFreezesByMonth ?? {})) {
+    mergedBonus[mk] = Math.max(Number(mergedBonus[mk]) || 0, Number(count) || 0);
+  }
+  const merged: HabitScheduleStore = {
+    rules: mergedRules,
+    freezeDatesByHabit: mergedFreezes,
+    bonusFreezesByMonth: mergedBonus,
+  };
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(`${STORAGE_PREFIX}${userId}`, JSON.stringify(merged));
@@ -158,11 +175,42 @@ export function getMonthlyFreezeUsage(
       if (d.startsWith(monthKey)) used += 1;
     }
   }
+  const bonus = Math.max(
+    0,
+    Math.min(MAX_BONUS_FREEZES_PER_MONTH, Math.floor(Number(store.bonusFreezesByMonth?.[monthKey] ?? 0))),
+  );
+  const limit = MAX_FREEZES_PER_MONTH + bonus;
   return {
     used,
-    remaining: Math.max(0, MAX_FREEZES_PER_MONTH - used),
-    limit: MAX_FREEZES_PER_MONTH,
+    remaining: Math.max(0, limit - used),
+    limit,
   };
+}
+
+export function grantBonusStreakFreeze(
+  userId: string,
+  store: HabitScheduleStore,
+  monthKey: string,
+  amount: number = 1,
+): { ok: boolean; error?: string; nextStore: HabitScheduleStore } {
+  const safeAmount = Math.max(1, Math.floor(amount));
+  const currentBonus = Math.max(0, Math.floor(Number(store.bonusFreezesByMonth?.[monthKey] ?? 0)));
+  if (currentBonus + safeAmount > MAX_BONUS_FREEZES_PER_MONTH) {
+    return {
+      ok: false,
+      error: `Đã đạt tối đa ${MAX_BONUS_FREEZES_PER_MONTH} Khiên thưởng thêm trong tháng ${monthKey}.`,
+      nextStore: store,
+    };
+  }
+  const nextStore: HabitScheduleStore = {
+    ...store,
+    bonusFreezesByMonth: {
+      ...(store.bonusFreezesByMonth ?? {}),
+      [monthKey]: currentBonus + safeAmount,
+    },
+  };
+  saveHabitScheduleStore(userId, nextStore);
+  return { ok: true, nextStore };
 }
 
 export function applyStreakFreezeForDate(
@@ -180,7 +228,7 @@ export function applyStreakFreezeForDate(
   if (usage.remaining <= 0) {
     return {
       ok: false,
-      error: `Bạn đã dùng hết ${MAX_FREEZES_PER_MONTH} khiên bảo vệ Streak trong tháng ${monthKey}.`,
+      error: `Bạn đã dùng hết ${usage.limit} khiên bảo vệ Streak trong tháng ${monthKey}.`,
       nextStore: store,
     };
   }

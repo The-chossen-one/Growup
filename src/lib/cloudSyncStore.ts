@@ -9,7 +9,8 @@ export type CloudSyncNamespace =
   | 'energy-sleep-logs'
   | 'habit-schedules'
   | 'task-subtasks'
-  | 'goal-metrics';
+  | 'goal-metrics'
+  | 'life-rpg';
 
 export const SYSTEM_SYNC_TAG = 'system-sync';
 const MAX_SYNC_PAYLOAD_CHARS = 250_000;

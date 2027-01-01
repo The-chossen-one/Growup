@@ -9,6 +9,7 @@ import {
   formatRemainingUntilMidnight, getStreakBadgeInfo, type StreakTierColor,
 } from '../../lib/habits';
 import {
+  HABIT_SCHEDULES_CHANGE_EVENT,
   applyStreakFreezeForDate, describeHabitSchedule, getHabitScheduleRule, getMonthlyFreezeUsage,
   isHabitDueOnDate, loadHabitScheduleStore, setHabitScheduleRule, syncHabitScheduleStore,
   type HabitFrequencyMode, type HabitScheduleStore,
@@ -80,11 +81,16 @@ export const TodayHabitsGoalsWidget = memo(function TodayHabitsGoalsWidget({ tod
   useEffect(() => {
     if (!user) return;
     let mounted = true;
-    setScheduleStore(loadHabitScheduleStore(user.id));
+    const syncLocal = () => setScheduleStore(loadHabitScheduleStore(user.id));
+    syncLocal();
     setGoalMetrics(loadAllGoalMetrics(user.id));
     void syncHabitScheduleStore(user.id).then((merged) => { if (mounted) setScheduleStore(merged); });
     void syncGoalMetrics(user.id).then((merged) => { if (mounted) setGoalMetrics(merged); });
-    return () => { mounted = false; };
+    window.addEventListener(HABIT_SCHEDULES_CHANGE_EVENT, syncLocal);
+    return () => {
+      mounted = false;
+      window.removeEventListener(HABIT_SCHEDULES_CHANGE_EVENT, syncLocal);
+    };
   }, [user]);
 
   const habitsQuery = useQuery({

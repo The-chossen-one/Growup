@@ -18,7 +18,7 @@ import { getOrSyncDailyQuote } from '../ai/aiService';
 import { useAuth } from '../auth/AuthContext';
 import { listTransactionsForMonth, listWallets } from '../finance/financeService';
 import { startFocusSession } from '../focus/focusService';
-import { listHabits } from '../habits/habitService';
+import { listHabits, listRecentHabitLogs } from '../habits/habitService';
 import { MonthlyCalendar } from '../schedule/MonthlyCalendar';
 import {
   listDayNotesInRange, listGoalsInRange, listTasksInRange, toggleDatedGoalDone, upsertDayNote,
@@ -27,6 +27,7 @@ import {
 import { listBacklogTasks, carryOverTask, toggleTaskDone } from '../schedule/taskService';
 import { DailyRitualBanner } from './DailyRitualBanner';
 import { FinanceDueRemindersBanner } from './FinanceDueRemindersBanner';
+import { LifeRpgStatusCard } from './LifeRpgStatusCard';
 import { MilestoneCountdownWidget } from './MilestoneCountdownWidget';
 import { OnboardingStarterCard } from './OnboardingStarterCard';
 import { TodayHabitsGoalsWidget } from './TodayHabitsGoalsWidget';
@@ -99,6 +100,11 @@ export function TodayPage() {
   const habitsQuery = useQuery({
     queryKey: ['habits', 'list', user?.id],
     queryFn: () => (user ? listHabits(user.id) : Promise.resolve([])),
+    enabled: Boolean(user),
+  });
+  const recentHabitLogsQuery = useQuery({
+    queryKey: ['habits', 'logs', user?.id, todayKey],
+    queryFn: () => (user ? listRecentHabitLogs(user.id, todayKey, 60) : Promise.resolve([])),
     enabled: Boolean(user),
   });
   const quoteQuery = useQuery({
@@ -379,6 +385,18 @@ export function TodayPage() {
           onSettled={async () => {
             await queryClient.invalidateQueries({ queryKey: ['finance'] });
           }}
+        />
+      )}
+
+      {user && (
+        <LifeRpgStatusCard
+          key={`rpg-${user.id}`}
+          userId={user.id}
+          todayKey={todayKey}
+          tasks={monthTasks}
+          habits={habitsList}
+          habitLogs={Array.isArray(recentHabitLogsQuery.data) ? recentHabitLogsQuery.data : []}
+          transactions={monthTxList}
         />
       )}
 
