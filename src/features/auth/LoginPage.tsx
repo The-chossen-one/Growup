@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CalendarClock, Eye, EyeOff, Flame, KeyRound, Lock, ShieldCheck, Sparkles, UserPlus, Wallet } from 'lucide-react';
+import { CalendarClock, Eye, EyeOff, KeyRound, Lock, ShieldCheck, Sparkles, UserPlus, Wallet } from 'lucide-react';
 import { WallpaperBackdrop } from '../../components/WallpaperBackdrop';
 import { DEFAULT_TIMEZONE } from '../../lib/timezone';
 import { useAuth } from './AuthContext';
@@ -156,8 +156,8 @@ export function LoginPage() {
         <section className="bg-hero-surface order-last flex flex-col justify-between p-6 text-slate-900 sm:p-8 lg:order-first lg:col-span-6 dark:text-slate-100">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <div className="theme-accent-pill inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-semibold">
-                <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+              <div className="theme-accent-pill inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[11px] font-semibold">
+                <img src="/icon.svg" alt="NovaLife" className="h-5 w-5 shrink-0 rounded-md" />
                 <span>NOVALIFE • TRỢ LÝ CUỘC SỐNG AI</span>
               </div>
               <span className="num-tabular font-mono text-xs text-slate-600 dark:text-slate-300">{clockText} ICT</span>

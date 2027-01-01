@@ -1,31 +1,41 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="nl-bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0c1438" />
-      <stop offset="50%" stop-color="#090f24" />
-      <stop offset="100%" stop-color="#041926" />
-    </linearGradient>
-    <radialGradient id="nl-glow" cx="50%" cy="50%" r="52%">
-      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.36" />
-      <stop offset="55%" stop-color="#8b5cf6" stop-opacity="0.15" />
-      <stop offset="100%" stop-color="#000000" stop-opacity="0" />
-    </radialGradient>
-    <linearGradient id="nl-ring" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#8b5cf6" />
-      <stop offset="50%" stop-color="#38bdf8" />
+    <linearGradient id="nl-fresh-bg" x1="12%" y1="92%" x2="88%" y2="8%">
+      <stop offset="0%" stop-color="#06b6d4" />
+      <stop offset="48%" stop-color="#10b981" />
       <stop offset="100%" stop-color="#34d399" />
     </linearGradient>
-    <linearGradient id="nl-star" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff" />
-      <stop offset="55%" stop-color="#bae6fd" />
-      <stop offset="100%" stop-color="#38bdf8" />
+    <radialGradient id="nl-fresh-glow" cx="78%" cy="18%" r="65%">
+      <stop offset="0%" stop-color="#a7f3d0" stop-opacity="0.45" />
+      <stop offset="55%" stop-color="#34d399" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="nl-star-gold" x1="25%" y1="10%" x2="75%" y2="95%">
+      <stop offset="0%" stop-color="#fde047" />
+      <stop offset="55%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#f59e0b" />
     </linearGradient>
+    <filter id="nl-soft-shadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#064e3b" flood-opacity="0.2" />
+    </filter>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#nl-bg)" />
-  <rect width="512" height="512" rx="112" fill="url(#nl-glow)" />
-  <circle cx="256" cy="256" r="154" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="22" />
-  <path d="M 134 348 A 154 154 0 1 1 398 196" fill="none" stroke="url(#nl-ring)" stroke-width="26" stroke-linecap="round" />
-  <circle cx="398" cy="196" r="16" fill="#6ee7b7" />
-  <path d="M256 122 L286 226 L390 256 L286 286 L256 390 L226 286 L122 256 L226 226 Z" fill="url(#nl-star)" />
-  <circle cx="256" cy="256" r="24" fill="#ffffff" />
+  <rect width="512" height="512" rx="112" fill="url(#nl-fresh-bg)" />
+  <rect width="512" height="512" rx="112" fill="url(#nl-fresh-glow)" />
+  <g filter="url(#nl-soft-shadow)">
+    <!-- Rising sprout stem + secondary right shoot -->
+    <path
+      d="M214 398 C214 342 232 300 264 268 C294 238 318 206 326 168 C332 170 338 178 336 190 C328 232 300 272 266 306 C256 316 250 328 248 340 C266 314 294 298 326 296 C292 314 264 342 252 398 Z"
+      fill="#ffffff"
+    />
+    <!-- Stylized left leaf with clean inner vein -->
+    <path
+      d="M242 288 C178 286 140 242 126 184 C194 176 248 212 256 276 C238 244 208 220 176 208 C202 228 226 256 242 288 Z"
+      fill="#ffffff"
+    />
+    <!-- Sunlit 4-point morning star -->
+    <path
+      d="M332 96 C340 144 356 160 404 168 C356 176 340 192 332 240 C324 192 308 176 260 168 C308 160 324 144 332 96 Z"
+      fill="url(#nl-star-gold)"
+    />
+  </g>
 </svg>

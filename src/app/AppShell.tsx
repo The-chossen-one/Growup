@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BarChart3, CalendarClock, CheckCircle2, Compass, Eye, EyeOff, HelpCircle,
+  BarChart3, CalendarClock, CheckCircle2, Eye, EyeOff, HelpCircle,
   Lock, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Settings, Sparkles, Sun, Timer, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { APP_MODULES } from './modules';
@@ -197,9 +197,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <div className={`flex items-center border-b border-stone-200/80 py-4 dark:border-slate-800/80 ${sidebarSlim ? 'justify-center px-2' : 'justify-between gap-2 px-4'}`}>
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="theme-accent-btn flex h-8 w-8 shrink-0 items-center justify-center rounded-lg">
-                <Compass className="h-4 w-4" aria-hidden="true" />
-              </div>
+              <img src="/icon.svg" alt="NovaLife" className="h-8 w-8 shrink-0 rounded-lg shadow-xs" />
               {!sidebarSlim && (
                 <div className="min-w-0">
                   <p className="text-sm font-semibold tracking-tight">NovaLife</p>
