@@ -25,6 +25,7 @@ import {
   type DayNoteEntry,
 } from '../schedule/schedulePlannerService';
 import { listBacklogTasks, carryOverTask, toggleTaskDone } from '../schedule/taskService';
+import { ChallengeSprintCard } from './ChallengeSprintCard';
 import { DailyRitualBanner } from './DailyRitualBanner';
 import { FinanceDueRemindersBanner } from './FinanceDueRemindersBanner';
 import { LifeRpgStatusCard } from './LifeRpgStatusCard';
@@ -34,6 +35,7 @@ import { TodayHabitsGoalsWidget } from './TodayHabitsGoalsWidget';
 import { TodayHeroCard } from './TodayHeroCard';
 import { TodayQuickNotesWidget } from './TodayQuickNotesWidget';
 import { TodaySidebarColumn } from './TodaySidebarColumn';
+import { WorkoutTrackerCard } from './WorkoutTrackerCard';
 
 const TIER_RAIL = { urgent: 'border-l-rose-500', main: 'border-l-amber-500', sub: 'border-l-slate-400' };
 const TIER_LABEL = { urgent: 'Ưu tiên', main: 'Chính', sub: 'Phụ' };
@@ -527,7 +529,14 @@ export function TodayPage() {
         />
       </div>
 
-      {/* Embedded Habits/Goals + Quick Notes/Journal deferred past first paint for instant app launch */}
+      {/* Embedded Workout + Challenge Sprints + Habits/Goals + Quick Notes deferred past first paint */}
+      {belowFoldReady && user && (
+        <div className="perf-section grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
+          <WorkoutTrackerCard key={`wk-${user.id}`} userId={user.id} todayKey={todayKey} />
+          <ChallengeSprintCard key={`chg-${user.id}`} userId={user.id} todayKey={todayKey} />
+        </div>
+      )}
+
       <div className="perf-section grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-2">
         {belowFoldReady ? (
           <>

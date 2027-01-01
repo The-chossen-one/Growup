@@ -10,7 +10,10 @@ export type CloudSyncNamespace =
   | 'habit-schedules'
   | 'task-subtasks'
   | 'goal-metrics'
-  | 'life-rpg';
+  | 'life-rpg'
+  | 'workout-logs'
+  | 'impulse-vault'
+  | 'challenge-sprints';
 
 export const SYSTEM_SYNC_TAG = 'system-sync';
 const MAX_SYNC_PAYLOAD_CHARS = 250_000;

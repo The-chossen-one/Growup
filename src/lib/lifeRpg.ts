@@ -6,9 +6,8 @@ import { getIsoWeekdayFromDateKey, grantBonusStreakFreeze, type HabitScheduleSto
 import { shiftDateKey } from './schedule';
 import type { TaskRecord } from './types';
 
-export const SHIELD_COST_COINS = 150;
-export const BOSS_VICTORY_BONUS_COINS = 100;
-export const BOSS_MAX_HP = 500;
+export const SHIELD_COST_COINS = 150, BOSS_VICTORY_BONUS_COINS = 100, BOSS_MAX_HP = 500;
+export const LIFE_RPG_CHANGE_EVENT = 'novalife-life-rpg-changed';
 export type RpgRank = 'E' | 'D' | 'C' | 'B' | 'A' | 'S';
 export interface RpgStats { str: number; int: number; dis: number; wlh: number; vit: number }
 export interface RpgRewardItem { id: string; title: string; costCoins: number; redeemedCount: number }
@@ -33,8 +32,7 @@ export interface LifeRpgInputs {
   transactions: Pick<TransactionRecord, 'kind' | 'amount' | 'occurred_at' | 'note'>[];
   savingsJarsTotal: number;
   energyLogs: Pick<EnergyLogEntry, 'dateKey' | 'level' | 'sleepHours'>[];
-  todayKey: string;
-  store: LifeRpgStore;
+  todayKey: string; store: LifeRpgStore; workoutSessionsCount?: number; workoutPrCount?: number;
 }
 
 export const DEFAULT_RPG_REWARDS: RpgRewardItem[] = [
@@ -116,8 +114,10 @@ export function computeLifeRpgSnapshot(input: LifeRpgInputs): LifeRpgSnapshot {
   const savingsBonus = positiveCashflow ? Math.min(45, Math.round(((income - expense) / income) * 70)) : 0;
   const jarsBonus = input.savingsJarsTotal > 0 ? Math.min(25, Math.round(Math.log10(Math.max(10_000, input.savingsJarsTotal)) * 4)) : 0;
 
+  const workouts = Math.max(0, Math.floor(input.workoutSessionsCount ?? 0));
+  const prs = Math.max(0, Math.floor(input.workoutPrCount ?? 0));
   const stats: RpgStats = {
-    str: clampStat(15 + doneHealth * 6 + maxHabitStreak * 2.5 + sleep7hDays * 4),
+    str: clampStat(15 + doneHealth * 6 + maxHabitStreak * 2.5 + sleep7hDays * 4 + workouts * 5 + prs * 8),
     int: clampStat(15 + totalFocusMinutes / 10 + doneStudyWork * 3.5),
     dis: clampStat(15 + doneP1 * 7 + doneP2 * 3 + totalActiveStreak * 1.5 - missedTasks * 4),
     wlh: clampStat(20 + savingsBonus + jarsBonus + doneFinance * 4),
@@ -128,14 +128,14 @@ export function computeLifeRpgSnapshot(input: LifeRpgInputs): LifeRpgSnapshot {
   const totalXp =
     doneP1 * 40 + doneP2 * 25 + doneP34 * 15 + Math.floor(totalFocusMinutes * 1.2) +
     totalActiveStreak * 15 + weekHabits * 20 + (positiveCashflow ? 120 : 0) +
-    input.energyLogs.length * 15 + input.store.claimedBossWeeks.length * 150;
+    input.energyLogs.length * 15 + input.store.claimedBossWeeks.length * 150 + workouts * 35 + prs * 50;
 
   const xpForNextLevel = 200;
   const level = Math.max(1, Math.floor(totalXp / xpForNextLevel) + 1);
   const xpInLevel = totalXp % xpForNextLevel;
   const { rank, title } = resolveRankAndTitle(level);
 
-  const damageDealt = weekTaskDmg + Math.round(weekFocusMin) + weekHabits * 20 + (positiveCashflow ? 30 : 0);
+  const damageDealt = weekTaskDmg + Math.round(weekFocusMin) + weekHabits * 20 + (positiveCashflow ? 30 : 0) + Math.min(120, workouts * 20);
   const healedPenalty = weekMissed * 20;
   const remainingHp = Math.max(0, BOSS_MAX_HP - Math.max(0, damageDealt - healedPenalty));
   const bossName = input.store.customBossNamesByWeek[weekKey]?.trim() || getDefaultBossName(weekKey);
@@ -187,8 +187,20 @@ export function loadLifeRpgStore(userId: string): LifeRpgStore {
 
 export function saveLifeRpgStore(userId: string, store: LifeRpgStore): void {
   if (typeof window === 'undefined' || !userId) return;
-  try { window.localStorage.setItem(`${STORAGE_PREFIX}${userId}`, JSON.stringify(store)); } catch { /* ignore */ }
+  try {
+    window.localStorage.setItem(`${STORAGE_PREFIX}${userId}`, JSON.stringify(store));
+    window.dispatchEvent(new CustomEvent(LIFE_RPG_CHANGE_EVENT));
+  } catch { /* ignore */ }
   void pushCloudSyncBlob(userId, 'life-rpg', store);
+}
+
+export function awardLifeRpgBonusCoins(userId: string, coins: number): LifeRpgStore {
+  const safe = Math.max(0, Math.floor(Number(coins) || 0));
+  const current = loadLifeRpgStore(userId);
+  if (!safe) return current;
+  const next: LifeRpgStore = { ...current, bonusCoinsEarned: current.bonusCoinsEarned + safe };
+  saveLifeRpgStore(userId, next);
+  return next;
 }
 
 export async function syncLifeRpgStore(userId: string): Promise<LifeRpgStore> {
@@ -235,26 +247,16 @@ export function claimWeeklyBossReward(
 ): { ok: boolean; error?: string; nextStore: LifeRpgStore } {
   if (!boss.defeated) return { ok: false, error: 'Boss tuần vẫn chưa bị hạ gục.', nextStore: store };
   if (store.claimedBossWeeks.includes(boss.weekKey)) return { ok: false, error: 'Bạn đã nhận thưởng hạ Boss tuần này rồi.', nextStore: store };
-  const nextStore: LifeRpgStore = {
-    ...store, bonusCoinsEarned: store.bonusCoinsEarned + BOSS_VICTORY_BONUS_COINS,
-    claimedBossWeeks: [...store.claimedBossWeeks, boss.weekKey],
-  };
+  const nextStore: LifeRpgStore = { ...store, bonusCoinsEarned: store.bonusCoinsEarned + BOSS_VICTORY_BONUS_COINS, claimedBossWeeks: [...store.claimedBossWeeks, boss.weekKey] };
   saveLifeRpgStore(userId, nextStore);
   return { ok: true, nextStore };
 }
 
-export function redeemRpgReward(
-  userId: string, store: LifeRpgStore, rewardId: string, availableCoins: number,
-): { ok: boolean; error?: string; nextStore: LifeRpgStore } {
+export function redeemRpgReward(userId: string, store: LifeRpgStore, rewardId: string, availableCoins: number): { ok: boolean; error?: string; nextStore: LifeRpgStore } {
   const target = store.rewards.find((r) => r.id === rewardId);
   if (!target) return { ok: false, error: 'Không tìm thấy phần thưởng.', nextStore: store };
-  if (availableCoins < target.costCoins) {
-    return { ok: false, error: `Cần thêm ${target.costCoins - availableCoins} Xu kỷ luật để đổi mục này.`, nextStore: store };
-  }
-  const nextStore: LifeRpgStore = {
-    ...store, coinsSpent: store.coinsSpent + target.costCoins,
-    rewards: store.rewards.map((r) => (r.id === rewardId ? { ...r, redeemedCount: r.redeemedCount + 1 } : r)),
-  };
+  if (availableCoins < target.costCoins) return { ok: false, error: `Cần thêm ${target.costCoins - availableCoins} Xu kỷ luật để đổi mục này.`, nextStore: store };
+  const nextStore: LifeRpgStore = { ...store, coinsSpent: store.coinsSpent + target.costCoins, rewards: store.rewards.map((r) => (r.id === rewardId ? { ...r, redeemedCount: r.redeemedCount + 1 } : r)) };
   saveLifeRpgStore(userId, nextStore);
   return { ok: true, nextStore };
 }

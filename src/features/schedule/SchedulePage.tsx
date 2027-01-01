@@ -8,7 +8,7 @@ import {
 } from '../../lib/calendar';
 import type { GoalRecord } from '../../lib/domainTypes';
 import { findLightestFutureDateInWeek } from '../../lib/productivityUtils';
-import { autoPlaceTasksInDay, shiftDateKey } from '../../lib/schedule';
+import { autoPlaceTasksInDay, buildIsoWithOffset, parseTimeToMinutes, shiftDateKey } from '../../lib/schedule';
 import { useTodayKey } from '../../lib/useTodayKey';
 import type { TaskRecord } from '../../lib/types';
 import { useAuth } from '../auth/AuthContext';
@@ -272,6 +272,27 @@ export function SchedulePage() {
     }, 'Không dời được nhiệm vụ.');
   };
 
+  const handleAssignTaskToSlot = (task: TaskRecord, startHm: string) => {
+    if (!user) return;
+    void runBusy(async () => {
+      const startMin = parseTimeToMinutes(startHm, 8 * 60);
+      const duration = Math.max(15, Math.min(360, Number(task.estimated_minutes) || 30));
+      const endMin = Math.min(23 * 60 + 55, startMin + duration);
+      await applySchedulePlacements(
+        [{
+          taskId: task.id,
+          scheduledDate: selectedDate,
+          scheduledStart: buildIsoWithOffset(selectedDate, startMin),
+          scheduledEnd: buildIsoWithOffset(selectedDate, endMin),
+          startMinutes: startMin,
+          endMinutes: endMin,
+        }],
+        user.id,
+      );
+      return `Đã xếp "${task.title}" vào khung ${startHm} ngày ${selectedDate}.`;
+    }, 'Không gắn được nhiệm vụ vào khung giờ.');
+  };
+
   return (
     <div className="space-y-5">
       <div className="glass-panel flex flex-wrap items-center gap-1.5 rounded-2xl p-2" role="tablist" aria-label="Phân hệ con Lịch và Nhiệm vụ">
@@ -305,7 +326,7 @@ export function SchedulePage() {
       )}
 
       {tab === 'day' && (
-        <DailyScheduleView userId={user?.id} selectedDate={selectedDate} todayKey={todayKey} dayTasks={dayTasksQuery.data ?? []} backlogTasks={backlogQuery.data ?? []} dayGoals={dayGoals} dayNote={dayNotes[selectedDate]} lightestNextDate={lightestNextDate} busy={busy} onSelectDate={handleSelectDate} onJumpToday={handleJumpToday} onCreateTask={handleCreateTask} onAutoSchedule={handleAutoSchedule} onToggleTaskDone={(t) => void runBusy(() => toggleTaskDone(t), 'Không cập nhật được trạng thái.')} onStartFocus={handleStartFocus} onCarryOver={(t) => void runBusy(() => carryOverTask(t, shiftDateKey(selectedDate, 1)), 'Không dời được nhiệm vụ.')} onDeferTasks={handleDeferLowPriority} onDeleteTask={(id) => void runBusy(() => deleteTask(id, user?.id), 'Không xóa được nhiệm vụ.')} onCreateGoal={(title, tier) => handleCreateGoal(title, tier)} onUpdateGoalTitle={handleUpdateGoalTitle} onToggleGoalDone={(g: GoalRecord) => void runBusy(() => toggleDatedGoalDone(g), 'Không cập nhật được mục tiêu.')} onDeleteGoal={(id) => void runBusy(() => deleteGoal(id, user?.id), 'Không xóa được mục tiêu.')} onSaveDayNote={handleSaveDayNote} />
+        <DailyScheduleView userId={user?.id} selectedDate={selectedDate} todayKey={todayKey} dayTasks={dayTasksQuery.data ?? []} backlogTasks={backlogQuery.data ?? []} dayGoals={dayGoals} dayNote={dayNotes[selectedDate]} lightestNextDate={lightestNextDate} busy={busy} onSelectDate={handleSelectDate} onJumpToday={handleJumpToday} onCreateTask={handleCreateTask} onAutoSchedule={handleAutoSchedule} onAssignTaskToSlot={handleAssignTaskToSlot} onToggleTaskDone={(t) => void runBusy(() => toggleTaskDone(t), 'Không cập nhật được trạng thái.')} onStartFocus={handleStartFocus} onCarryOver={(t) => void runBusy(() => carryOverTask(t, shiftDateKey(selectedDate, 1)), 'Không dời được nhiệm vụ.')} onDeferTasks={handleDeferLowPriority} onDeleteTask={(id) => void runBusy(() => deleteTask(id, user?.id), 'Không xóa được nhiệm vụ.')} onCreateGoal={(title, tier) => handleCreateGoal(title, tier)} onUpdateGoalTitle={handleUpdateGoalTitle} onToggleGoalDone={(g: GoalRecord) => void runBusy(() => toggleDatedGoalDone(g), 'Không cập nhật được mục tiêu.')} onDeleteGoal={(id) => void runBusy(() => deleteGoal(id, user?.id), 'Không xóa được mục tiêu.')} onSaveDayNote={handleSaveDayNote} />
       )}
 
       {tab === 'week' && (

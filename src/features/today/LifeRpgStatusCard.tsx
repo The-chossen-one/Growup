@@ -8,11 +8,12 @@ import { loadEnergyLogs } from '../../lib/energyAndBackup';
 import { loadSavingsJars } from '../../lib/financeExtras';
 import { getMonthlyFreezeUsage, loadHabitScheduleStore } from '../../lib/habitSchedules';
 import {
-  BOSS_VICTORY_BONUS_COINS, SHIELD_COST_COINS, addCustomRpgReward, claimWeeklyBossReward,
+  BOSS_VICTORY_BONUS_COINS, LIFE_RPG_CHANGE_EVENT, SHIELD_COST_COINS, addCustomRpgReward, claimWeeklyBossReward,
   computeLifeRpgSnapshot, getWeekBoundsFromDateKey, loadLifeRpgStore, redeemRpgReward,
   redeemStreakShieldWithCoins, removeRpgReward, saveLifeRpgStore, setCustomBossName,
   syncLifeRpgStore, type LifeRpgStore, type RpgRank, type RpgStats,
 } from '../../lib/lifeRpg';
+import { WORKOUT_CHANGE_EVENT, loadWorkoutStore, summarizeWorkoutStats } from '../../lib/workoutTracker';
 import type { TaskRecord } from '../../lib/types';
 
 interface LifeRpgStatusCardProps {
@@ -52,30 +53,32 @@ export const LifeRpgStatusCard = memo(function LifeRpgStatusCard({
   const [bossDraft, setBossDraft] = useState('');
   const [newRewardTitle, setNewRewardTitle] = useState('');
   const [newRewardCost, setNewRewardCost] = useState('150');
+  const [syncTick, setSyncTick] = useState(0);
 
   useEffect(() => {
     let mounted = true;
     setStore(loadLifeRpgStore(userId));
     void syncLifeRpgStore(userId).then((merged) => { if (mounted) setStore(merged); });
-    return () => { mounted = false; };
+    const onRpg = () => { if (mounted) setStore(loadLifeRpgStore(userId)); };
+    const onWorkout = () => { if (mounted) setSyncTick((t) => t + 1); };
+    window.addEventListener(LIFE_RPG_CHANGE_EVENT, onRpg);
+    window.addEventListener(WORKOUT_CHANGE_EVENT, onWorkout);
+    return () => { mounted = false; window.removeEventListener(LIFE_RPG_CHANGE_EVENT, onRpg); window.removeEventListener(WORKOUT_CHANGE_EVENT, onWorkout); };
   }, [userId]);
 
   const currentMonthKey = todayKey.slice(0, 7);
   const { weekKey, weekEndKey } = useMemo(() => getWeekBoundsFromDateKey(todayKey), [todayKey]);
-
-  const weekHabitCompletedCount = useMemo(
-    () => habitLogs.filter((l) => l.completed && l.log_date >= weekKey && l.log_date <= weekEndKey).length,
-    [habitLogs, weekKey, weekEndKey],
-  );
+  const weekHabitCompletedCount = useMemo(() => habitLogs.filter((l) => l.completed && l.log_date >= weekKey && l.log_date <= weekEndKey).length, [habitLogs, weekKey, weekEndKey]);
 
   const snapshot = useMemo(() => {
-    const jars = loadSavingsJars(userId);
-    const savingsJarsTotal = jars.reduce((sum, j) => sum + (Number(j.savedAmount) || 0), 0);
-    const energyLogs = loadEnergyLogs(userId);
+    const savingsJarsTotal = loadSavingsJars(userId).reduce((sum, j) => sum + (Number(j.savedAmount) || 0), 0);
+    const workoutStats = summarizeWorkoutStats(loadWorkoutStore(userId));
     return computeLifeRpgSnapshot({
-      tasks, habits, weekHabitCompletedCount, transactions, savingsJarsTotal, energyLogs, todayKey, store,
+      tasks, habits, weekHabitCompletedCount, transactions, savingsJarsTotal,
+      energyLogs: loadEnergyLogs(userId), todayKey, store,
+      workoutSessionsCount: workoutStats.totalSessions, workoutPrCount: workoutStats.totalPrs,
     });
-  }, [userId, tasks, habits, weekHabitCompletedCount, transactions, todayKey, store]);
+  }, [userId, tasks, habits, weekHabitCompletedCount, transactions, todayKey, store, syncTick]);
 
   const toggleCollapsed = () => {
     const next: LifeRpgStore = { ...store, collapsed: !store.collapsed };

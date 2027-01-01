@@ -22,6 +22,7 @@ import { BudgetPanel } from './BudgetPanel';
 import { FinanceChartsPanel } from './FinanceChartsPanel';
 import { FinanceExtrasPanel } from './FinanceExtrasPanel';
 import { FinanceQuickAdd } from './FinanceQuickAdd';
+import { ImpulseCoolingVaultPanel } from './ImpulseCoolingVaultPanel';
 import { MultiMonthFinancePanel } from './MultiMonthFinancePanel';
 import { TransactionHistoryTable } from './TransactionHistoryTable';
 import { WalletTransferModal } from './WalletTransferModal';
@@ -581,6 +582,21 @@ export function FinancePage() {
           wallets={wallets}
           busy={busy}
           hideAmounts={hideAmounts}
+          onAddTransaction={handleAddTx}
+        />
+      )}
+
+      {user && (
+        <ImpulseCoolingVaultPanel
+          key={`imp-${user.id}`}
+          userId={user.id}
+          monthKey={monthKey}
+          budgets={budgets}
+          transactions={transactions}
+          wallets={wallets}
+          categories={categories}
+          hideAmounts={hideAmounts}
+          busy={busy}
           onAddTransaction={handleAddTx}
         />
       )}

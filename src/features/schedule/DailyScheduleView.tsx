@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  BellRing, Check, CheckSquare, ChevronLeft, ChevronRight, Flag, ListChecks, Pencil, Plus,
+  BellRing, CalendarClock, Check, CheckSquare, ChevronLeft, ChevronRight, Flag, ListChecks, Pencil, Plus,
   Sparkles, Square, StickyNote, Target, Trash2,
 } from 'lucide-react';
 import {
@@ -15,6 +15,7 @@ import {
 } from '../../lib/subtasksAndMetrics';
 import type { TaskCategory, TaskRecord } from '../../lib/types';
 import { CapacityGuardBanner } from './CapacityGuardBanner';
+import { DayTimelineBoard } from './DayTimelineBoard';
 import type { DayNoteEntry } from './schedulePlannerService';
 import { CATEGORY_LABELS } from './TaskQuickAddForm';
 import { TaskRowItem } from './TaskRowItem';
@@ -34,6 +35,7 @@ interface DailyScheduleViewProps {
   onJumpToday: () => void;
   onCreateTask: (input: CreateTaskInput) => Promise<boolean>;
   onAutoSchedule: () => void;
+  onAssignTaskToSlot?: (task: TaskRecord, startHm: string) => void;
   onToggleTaskDone: (task: TaskRecord) => void;
   onStartFocus: (task: TaskRecord) => void;
   onCarryOver: (task: TaskRecord) => void;
@@ -54,7 +56,7 @@ const TASK_BOARDS: { tier: TaskImportanceTier; priority: 1 | 2 | 3; label: strin
 
 export function DailyScheduleView({
   userId, selectedDate, todayKey, dayTasks, backlogTasks, dayGoals, dayNote, lightestNextDate, busy,
-  onSelectDate, onJumpToday, onCreateTask, onAutoSchedule, onToggleTaskDone,
+  onSelectDate, onJumpToday, onCreateTask, onAutoSchedule, onAssignTaskToSlot, onToggleTaskDone,
   onStartFocus, onCarryOver, onDeferTasks, onDeleteTask, onCreateGoal, onUpdateGoalTitle,
   onToggleGoalDone, onDeleteGoal, onSaveDayNote,
 }: DailyScheduleViewProps) {
@@ -75,6 +77,7 @@ export function DailyScheduleView({
   );
   const [openSubtaskId, setOpenSubtaskId] = useState<string | null>(null);
   const [subtaskDraft, setSubtaskDraft] = useState('');
+  const [viewMode, setViewMode] = useState<'list' | 'timeline'>('list');
 
   useEffect(() => {
     if (!userId) return;
@@ -336,12 +339,46 @@ export function DailyScheduleView({
               </h2>
               <p className="text-[11px] text-slate-500">Thứ tự thực hiện: Ưu tiên (P1) &gt; Chính (P2) &gt; Phụ (P3–P4)</p>
             </div>
-            <button type="button" disabled={busy} onClick={onAutoSchedule} className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Tự động xếp giờ</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex rounded-xl border border-stone-300 p-0.5 dark:border-slate-700" role="group" aria-label="Chế độ xem lịch ngày">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('list')}
+                  className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${viewMode === 'list' ? 'bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950' : 'text-slate-600 dark:text-slate-300'}`}
+                >
+                  Danh sách ưu tiên
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('timeline')}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${viewMode === 'timeline' ? 'bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950' : 'text-slate-600 dark:text-slate-300'}`}
+                >
+                  <CalendarClock className="h-3 w-3" aria-hidden="true" />
+                  <span>Trục giờ 06:00–23:00</span>
+                </button>
+              </div>
+              <button type="button" disabled={busy} onClick={onAutoSchedule} className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-amber-400 dark:text-slate-950">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Tự động xếp giờ</span>
+              </button>
+            </div>
           </div>
-          {!sortedTasks.length ? (
+          {viewMode === 'timeline' ? (
+            <DayTimelineBoard
+              selectedDate={selectedDate}
+              todayKey={todayKey}
+              dayTasks={dayTasks}
+              backlogTasks={backlogTasks}
+              busy={busy}
+              onToggleTaskDone={onToggleTaskDone}
+              onStartFocus={onStartFocus}
+              onPickSlotForNewTask={(hm) => {
+                setPutInBacklog(false);
+                setTaskStart(hm);
+              }}
+              onAssignTaskToSlot={onAssignTaskToSlot}
+            />
+          ) : !sortedTasks.length ? (
             <p className="mt-4 text-xs text-slate-500">Chưa có nhiệm vụ nào cho ngày {formatDateDmy(selectedDate)}.</p>
           ) : (
             <div role="list" className="mt-3 space-y-2">
